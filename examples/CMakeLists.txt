@@ -28,5 +28,6 @@ if(TACHYON_BUILD_EXAMPLES)
 endif()
 
 if(TACHYON_BUILD_SHOWCASE)
+  add_subdirectory(app_controls)
   add_subdirectory(showcase)
 endif()

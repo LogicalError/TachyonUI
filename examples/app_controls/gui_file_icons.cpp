@@ -1,4 +1,4 @@
-#include <gui_controls/gui_file_icons.h>
+#include <app_controls/gui_file_icons.h>
 
 #include <gui_core/text/gui_text_system.h>
 

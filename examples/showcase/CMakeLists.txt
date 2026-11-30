@@ -81,7 +81,9 @@ tachyon_add_example(showcase
   "${PROJECT_SOURCE_DIR}/workdirectory/themes/dark.css"
   "${PROJECT_SOURCE_DIR}/workdirectory/themes/light.css"
   "${PROJECT_SOURCE_DIR}/workdirectory/themes/styles.css"
-  "${PROJECT_SOURCE_DIR}/workdirectory/themes/showcase.css")
+  "${PROJECT_SOURCE_DIR}/workdirectory/themes/showcase.css"
+
+  LIBS tachyon_app_controls)
 
 tachyon_precompile_headers(showcase <gui_controls/gui_application.h>)
 if(TACHYON_METAL)

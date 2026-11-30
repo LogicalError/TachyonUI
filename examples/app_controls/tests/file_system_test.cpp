@@ -3,8 +3,8 @@
 
 #include <gtest/gtest.h>
 
-#include <gui_controls/gui_file_icons.h>
-#include <gui_controls/gui_file_system.h>
+#include <app_controls/gui_file_icons.h>
+#include <app_controls/gui_file_system.h>
 
 #include "gui_text_system_stub.h"
 

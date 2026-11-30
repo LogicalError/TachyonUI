@@ -1,7 +1,7 @@
 #include "application.h"
-#include <gui_controls/gui_file_icons.h>
-#include <gui_controls/gui_file_system.h>
-#include <gui_controls/gui_file_thumbnails.h>
+#include <app_controls/gui_file_icons.h>
+#include <app_controls/gui_file_system.h>
+#include <app_controls/gui_file_thumbnails.h>
 
 #include <algorithm>
 #include <cctype>

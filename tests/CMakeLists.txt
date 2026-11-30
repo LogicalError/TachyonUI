@@ -5,8 +5,6 @@ list(APPEND GUI_CORE_TEST_FILES
   skribidi_text_measurement_test.cpp
   skribidi_glyph_quad_test.cpp
   controls_grid_view_test.cpp
-  file_system_test.cpp
-  file_thumbnails_test.cpp
   controls_menu_test.cpp
   controls_settings_test.cpp
   transition_manager_test.cpp
@@ -241,6 +239,26 @@ set_target_properties(gui_ui_only_tests PROPERTIES
   FOLDER "Tests"
   VS_DEBUGGER_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/workdirectory"
 )
+
+
+# The examples' app-level parts (examples/app_controls), tested with the examples' code.
+if(TARGET tachyon_app_controls)
+  set(_app_controls_test_dir "${PROJECT_SOURCE_DIR}/examples/app_controls/tests")
+  add_executable(app_controls_tests
+    "${_app_controls_test_dir}/file_system_test.cpp"
+    "${_app_controls_test_dir}/file_thumbnails_test.cpp"
+    main.cpp)
+  # The tests share this folder's helpers (gui_text_system_stub.h, fake_clock.h).
+  target_include_directories(app_controls_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(app_controls_tests PRIVATE tachyon_app_controls GTest::gtest GTest::gmock)
+  tachyon_apply_compile_options(app_controls_tests)
+  tachyon_copy_runtime_dlls(app_controls_tests)
+  gtest_discover_tests(app_controls_tests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
+  set_target_properties(app_controls_tests PROPERTIES
+    FOLDER "Tests"
+    VS_DEBUGGER_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/workdirectory"
+  )
+endif()
 
 
 # Tests on a real GPU, in two programs. They drive real windows through SDL, and SKIP

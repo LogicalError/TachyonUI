@@ -197,8 +197,14 @@ gridState.onOpen = [this](ID itemID) {
 
 ## File views
 
-The file views show a tree and a grid of files. They read the files through an
-`IFileSystem` (`gui_controls/gui_file_system.h`), so the files don't have to be on disk:
+A tree list and a grid view can browse files, as the showcase's Files panel does.
+
+- The file code is part of the examples, not the library: it belongs to one kind of app.
+  - It's in `examples/app_controls/`, a small library the showcase links
+    (`tachyon_app_controls`).
+  - Copy it into your app, or use it as a model for your own.
+- The panel reads the files through an `IFileSystem` (`app_controls/gui_file_system.h`), so
+  the files don't have to be on disk:
 
 | Method | Effect |
 | --- | --- |
@@ -228,7 +234,7 @@ if (!files.Move("TachyonUI/notes.txt", "Archive", error))
     ShowToast(ToastDesc{ .severity = Severity::Error, .title = "Can't move it", .body = error });
 ```
 
-`FileIcons` (`gui_controls/gui_file_icons.h`) gets the OS icon for a file or folder.
+`FileIcons` (`app_controls/gui_file_icons.h`) gets the OS icon for a file or folder.
 
 - On Windows it uses the shell's icons:
   - one per extension
@@ -256,7 +262,7 @@ const IconID square = textSystem->RegisterIconFromPixels("white-square", uint2{ 
 Button(square, [this] { Fill(); });
 ```
 
-`FileThumbnails` (`gui_controls/gui_file_thumbnails.h`) gets a file's thumbnail: a small
+`FileThumbnails` (`app_controls/gui_file_thumbnails.h`) gets a file's thumbnail: a small
 picture of a photo's contents or of a video frame, as Explorer shows it.
 
 - On Windows it reads them from the shell on a background thread.

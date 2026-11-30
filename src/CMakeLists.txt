@@ -532,13 +532,6 @@ list(APPEND GUI_CONTROLS_FILES
 
   gui_controls/gui_tree_utils.h
 
-  gui_controls/gui_file_system.h
-  gui_controls/gui_file_system.cpp
-  gui_controls/gui_file_icons.h
-  gui_controls/gui_file_icons.cpp
-  gui_controls/gui_file_thumbnails.h
-  gui_controls/gui_file_thumbnails.cpp
-
   gui_controls/controls.cpp
   gui_controls/controls_box_fields.cpp
   gui_controls/controls_curve.cpp

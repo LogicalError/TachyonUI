@@ -1,5 +1,5 @@
 #include "application.h"
-#include <gui_controls/gui_file_thumbnails.h>
+#include <app_controls/gui_file_thumbnails.h>
 #include <gui_controls/gui_node_view_helpers.h>
 #include <gui_core/diagnostics/gui_logging.h>
 

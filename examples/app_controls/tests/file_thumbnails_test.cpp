@@ -3,7 +3,7 @@
 
 #include <gtest/gtest.h>
 
-#include <gui_controls/gui_file_thumbnails.h>
+#include <app_controls/gui_file_thumbnails.h>
 
 #include "fake_clock.h"
 #include "gui_text_system_stub.h"

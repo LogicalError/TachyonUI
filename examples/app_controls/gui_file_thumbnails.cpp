@@ -1,4 +1,4 @@
-#include <gui_controls/gui_file_thumbnails.h>
+#include <app_controls/gui_file_thumbnails.h>
 
 #include <gui_core/gui_base_types.h>
 #include <gui_core/text/gui_text_system.h>
