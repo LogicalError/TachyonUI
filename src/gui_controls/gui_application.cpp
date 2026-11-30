@@ -2143,14 +2143,7 @@ namespace tachyon
             state.droppedFiles = drop->files;
             state.textInput    = drop->text;
         }
-        for (ElementRef cur = elementStorage.FindElementRefByID(overID); cur.IsValid(); cur = elementStorage.GetParentRef(cur))
-        {
-            const Element& elem = elementStorage.GetElementUnsafe(cur);
-            if (elem.eventHandler &&
-                elem.eventHandler(ElementEvent{ .id = elem.id, .type = type, .state = state, .rect = &elementStorage.GetElementRectUnsafe(cur), .elementRef = cur }))
-                return elem.id;
-        }
-        return ID::Invalid();
+        return DispatchToElementChain(elementStorage, overID, type, state);
     }
 
     void GUIApplication::DispatchFileDrops(const FrameInput& input)

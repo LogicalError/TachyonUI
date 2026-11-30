@@ -800,6 +800,12 @@ payload: a type number, and a value of any C++ type that goes with it.
     struct DraggedAsset { AssetID id; };
     ```
 
+- The handlers below are in `gui_core/input/gui_drag_drop.h`, part of `gui_core`, so every
+  control and extension uses the same drag and drop.
+  - `gui_controls/gui_default_handlers.h` includes it.
+  - Drag events, and files dropped from other applications, go to the element under the
+    pointer first, then up through its parents until one takes them
+    (`DispatchToElementChain`). So a drop target gets them over the elements inside it.
 - A drag source is an element with `MakeDragSourceHandler<T>`.
   - a left press arms it, and it becomes a drag once the pointer moves the drag distance. A
     click stays a click.

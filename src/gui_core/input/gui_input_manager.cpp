@@ -6,6 +6,7 @@
 #include <gui_core/state/gui_tab_chain_manager.h>
 
 #include <gui_core/input/gui_input_manager.h>
+#include <gui_core/input/gui_drag_drop.h>
 
 #include <gui_core/layout/gui_layout_helpers.h>
 
@@ -150,48 +151,21 @@ namespace tachyon
         return false;
     }
 
-    // Returns the element that took the event: the target or an ancestor; Invalid when none did.
+    // The element that took the drag event: the target or an ancestor; Invalid when none did.
     static ID DispatchDragEventToElement(GUIStateManager& guiStateManager,
-                                           ElementStorage& storage,
-                                           ID targetID,
-                                           EventType type,
-                                           int2 screenPos)
+                                         ElementStorage& storage,
+                                         ID targetID,
+                                         EventType type,
+                                         int2 screenPos)
     {
-        if (targetID == ID::Invalid() || type == EventType::None)
-            return ID::Invalid();
-
-        ElementRef ref = storage.FindElementRefByID(targetID);
-        if (!ref.IsValid())
-            return ID::Invalid();
-
         InputState state{};
-        state.screenPos       = screenPos;
-        state.prevScreenPos   = screenPos;
-        state.dragSourceID    = guiStateManager.Drag().GetEventSourceID();
-        state.dragPayloadType = guiStateManager.Drag().GetEventPayloadType();
+        state.screenPos        = screenPos;
+        state.prevScreenPos    = screenPos;
+        state.dragSourceID     = guiStateManager.Drag().GetEventSourceID();
+        state.dragPayloadType  = guiStateManager.Drag().GetEventPayloadType();
         state.dragPayloadValue = guiStateManager.Drag().GetEventPayloadValue();
         state.dragPayload      = &guiStateManager.Drag().GetEventPayload();
-
-        // Bubble up like the hover chain, so a parent drop target (e.g. a tree row)
-        // receives drag events over its inner children.
-        while (ref.IsValid())
-        {
-            const Element&     elem = storage.GetElementUnsafe(ref);
-            const ElementRect& rect = storage.GetElementRectUnsafe(ref);
-            if (elem.eventHandler && elem.eventHandler(ElementEvent
-                {
-                    .id = elem.id,
-                    .type = type,
-                    .state = state,
-                    .rect = &rect,
-                    .elementRef = ref
-                }))
-            {
-                return elem.id;
-            }
-            ref = storage.GetParentRef(ref);
-        }
-        return ID::Invalid();
+        return DispatchToElementChain(storage, targetID, type, state);
     }
 
     // ---------------------------------------------------------------------------

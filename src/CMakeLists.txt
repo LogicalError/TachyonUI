@@ -112,6 +112,8 @@ list(APPEND GUI_FILES
   gui_core/input/gui_input_manager.h
   gui_core/input/gui_undo_history.h
   gui_core/input/gui_input_manager.cpp
+  gui_core/input/gui_drag_drop.h
+  gui_core/input/gui_drag_drop.cpp
   gui_core/input/gui_platform_input_handler.h
   gui_core/input/gui_input_handler_func.h
   gui_core/input/gui_pointer_drag.h
