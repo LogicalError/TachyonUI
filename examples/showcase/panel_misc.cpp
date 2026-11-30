@@ -1,4 +1,5 @@
 #include "application.h"
+#include <gui_dialogs/gui_dialogs.h>
 #include <app_controls/gui_file_thumbnails.h>
 #include <gui_controls/gui_node_view_helpers.h>
 #include <gui_core/diagnostics/gui_logging.h>
@@ -34,7 +35,7 @@ namespace tachyon
     {
         const ClipboardImage image{ MiscPanel::kPictureWidth, MiscPanel::kPictureHeight, misc.picturePixels };
         if (!clipboard || !clipboard->SetImage(image))
-            ShowToast(ToastDesc{ .severity = Severity::Warning, .title = "Image not copied", .body = "This clipboard takes no images." });
+            ShowToast(*this, ToastDesc{ .severity = Severity::Warning, .title = "Image not copied", .body = "This clipboard takes no images." });
     }
 
     void Application::PasteImage()
@@ -42,7 +43,7 @@ namespace tachyon
         const ClipboardImage image = clipboard ? clipboard->GetImage() : ClipboardImage{};
         if (image.Empty())
         {
-            ShowToast(ToastDesc{ .severity = Severity::Info, .title = "No image to paste", .body = "The clipboard holds no image." });
+            ShowToast(*this, ToastDesc{ .severity = Severity::Info, .title = "No image to paste", .body = "The clipboard holds no image." });
             return;
         }
         ShowPastedImage(image.rgba.data(), uint2{ image.width, image.height });
@@ -55,7 +56,7 @@ namespace tachyon
         FileThumbnails::Picture picture;
         if (!reader || !reader(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())), 512, picture) || picture.rgba.empty())
         {
-            ShowToast(ToastDesc{ .severity = Severity::Info, .title = "No image to paste",
+            ShowToast(*this, ToastDesc{ .severity = Severity::Info, .title = "No image to paste",
                                  .body = "That file has no picture to show." });
             return;
         }
@@ -68,7 +69,7 @@ namespace tachyon
                                                                ImageFormat::R8G8B8A8, Sampler::LinearClampToEdge, true);
         if (created == nullptr)
         {
-            ShowToast(ToastDesc{ .severity = Severity::Error, .title = "Image not pasted",
+            ShowToast(*this, ToastDesc{ .severity = Severity::Error, .title = "Image not pasted",
                                  .body = std::format("A {} x {} image can't be made here.", size.x, size.y) });
             return;
         }
@@ -350,8 +351,8 @@ namespace tachyon
 
         // Still loading: a skeleton for the picture and for the name.
         BeginVertical(idManager.AllocateDynamicID("thumbLoading"), misc.thumbTile);
-        Skeleton(idManager.AllocateDynamicID("thumbSkeleton"), misc.thumbLoading);
-        Skeleton(idManager.AllocateDynamicID("nameSkeleton"), LayoutOverride::FixedSize(52, 8));
+        Skeleton(*this, idManager.AllocateDynamicID("thumbSkeleton"), misc.thumbLoading);
+        Skeleton(*this, idManager.AllocateDynamicID("nameSkeleton"), LayoutOverride::FixedSize(52, 8));
         EndVertical();
 
         // A file with no picture to show: the image icon on the well.

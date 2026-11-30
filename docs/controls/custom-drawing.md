@@ -108,7 +108,7 @@ draw function like the one above):
 ```cpp
 const IntRect r = ctx.ElementInnerRect();
 const float2 center{ float(r.x) + float(r.w) * 0.5f, float(r.y) + float(r.h) * 0.5f };
-ctx.RenderArc(center, 30.0f, 4.0f, -0.25f, 1.0f / 3.0f, theme.progressArcColor);
+ctx.RenderArc(center, 30.0f, 4.0f, -0.25f, 1.0f / 3.0f, theme.accentColor);
 ```
 
 An image, or part of one, is a quad with an image and a texture color style:

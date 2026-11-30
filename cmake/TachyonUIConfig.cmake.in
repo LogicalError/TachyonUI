@@ -1,12 +1,13 @@
 @PACKAGE_INIT@
 
-# TachyonUI: C++ GUI library (gui_core, gui_controls, and the backends).
+# TachyonUI: C++ GUI library (gui_core, gui_controls, the extensions, and the backends).
 #
 #   find_package(TachyonUI 1.1 CONFIG REQUIRED)
 #   target_link_libraries(my_app PRIVATE TachyonUI::gui_controls TachyonUI::gui_backend_default)
 #
 # Provides:
 #   TachyonUI::gui_core, TachyonUI::gui_controls   static libraries: the UI, with no backend
+#   TachyonUI::gui_dialogs                           message dialogs, toasts, banners and progress
 #   TachyonUI::gui_backend_default                    the backends the package has, registered
 #                                                        before main (link it directly)
 #   TachyonUI::gui_backend_vulkan, _d3d12, _sdlgpu,   each backend on its own, for an app that

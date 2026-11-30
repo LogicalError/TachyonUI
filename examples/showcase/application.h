@@ -1,6 +1,7 @@
 #pragma once
 
 #include <gui_controls/gui_application.h>
+#include <gui_dialogs/gui_dialogs.h>
 #include <gui_controls/controls_toolbar_dock.h>
 #include <gui_core/input/gui_pointer_drag.h>
 

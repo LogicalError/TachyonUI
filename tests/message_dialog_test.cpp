@@ -3,6 +3,7 @@
 // on the next call.
 
 #include <gtest/gtest.h>
+#include <gui_dialogs/gui_dialogs.h>
 
 #include "headless_gui_app.h"
 
@@ -34,7 +35,7 @@ namespace
                 app.BeginRootWindow({ 1200, 800 });
                 app.Button(aboveID, "Above", [] {});
                 if (asking)
-                choice = app.MessageDialog(dialogID, MessageDialogDesc{
+                choice = MessageDialog(app, dialogID, MessageDialogDesc{
                     .icon = MessageIcon::Quit, .title = "Quit Test?", .message = "Running tasks will be stopped.",
                     .buttons = kButtons, .defaultButton = 0, .cancelButton = 0 });
                 app.Button(belowID, "Below", [] {});
@@ -87,7 +88,7 @@ namespace
     {
         Emit();
         Emit();
-        const ID close = FindByStyle(app.theme.messageBoxCloseStyleRef);
+        const ID close = FindByStyle(GetDialogStyles(app).messageBoxCloseStyleRef);
         ASSERT_NE(close, ID::Invalid());
         app.mouseWindow = dialogID;   // the dialog is a window of its own
         app.InjectMouseMove(app.CenterOf(close));
@@ -130,7 +131,7 @@ namespace
         auto emit = [&] {
             app.Frame([&] {
                 app.BeginRootWindow({ 1200, 800 });
-                choice = app.MessageDialog(dialogID, MessageDialogDesc{
+                choice = MessageDialog(app, dialogID, MessageDialogDesc{
                     .title = "Quit Test?", .message = "Running tasks will be stopped.",
                     .buttons = kButtons, .defaultButton = 0, .cancelButton = 0, .dontAskAgain = &dontAsk, .details = "Task 3 of 5" });
                 app.EndRootWindow();
@@ -181,7 +182,7 @@ namespace
         auto emit = [&] {
             app.Frame([&] {
                 app.BeginRootWindow({ 1200, 800 });
-                choice = app.MessageDialog(dialogID, MessageDialogDesc{
+                choice = MessageDialog(app, dialogID, MessageDialogDesc{
                     .title = "Save this layout as?", .message = "Saved layouts can be picked for any document.",
                     .buttons = kButtons, .defaultButton = 1, .cancelButton = 0, .input = &name });
                 app.EndRootWindow();
@@ -236,7 +237,7 @@ namespace
         auto emit = [&] {
             app.Frame([&] {
                 app.BeginRootWindow({ 1200, 800 });
-                (void)app.MessageDialog(dialogID, MessageDialogDesc{
+                (void)MessageDialog(app, dialogID, MessageDialogDesc{
                     .icon = MessageIcon::Quit, .title = "Quit Test?",
                     .message = "These documents have unsaved changes. Quitting without saving discards them.",
                     .buttons = kButtons, .defaultButton = 2, .cancelButton = 1, .items = items });

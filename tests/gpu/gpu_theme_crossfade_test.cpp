@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <gui_controls/gui_application_internal.h>
+#include <gui_dialogs/gui_dialogs.h>
 
 #include <chrono>
 #include <cstdlib>
@@ -79,7 +80,7 @@ namespace
             {
                 if (barID != ID::Invalid())
                 {
-                    ProgressBar(barID, 1.0f, false, theme.progressBarStyleRef, LayoutOverride{}.Width(Pixels{ 160 }));
+                    ProgressBar(*this, barID, 1.0f, false, GetDialogStyles(*this).progressBarStyleRef, LayoutOverride{}.Width(Pixels{ 160 }));
                     // Laid out once the frame is built; noted then.
                     VERIFY(elementStorage.AddPostLayout(elementStorage.FindElementRefByID(barID),
                                                         [this](PostLayoutContext& ctx) { barRect = ctx.ElementRect(); }));

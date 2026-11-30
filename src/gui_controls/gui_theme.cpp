@@ -460,8 +460,6 @@ namespace tachyon
         lineDarkStyle      = lineColorFromCSS("--bg-app", color4f{ 0.1f, 0.1f, 0.1f, 1.0f });
         treeGuideLineStyle = lineColorFromCSS("--tree-guide", color4f{ 0.5f, 0.5f, 0.5f, 1.0f });
         dividerHoverLineStyle = lineColorFromCSS("--divider-hover", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
-        progressTrackColor    = lineColorFromCSS("--line-subtle", color4f{ 0.14f, 0.15f, 0.18f, 1.0f });
-        progressArcColor      = lineColorFromCSS("--accent", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
         tooltipArrowFill      = lineColorFromCSS("--tooltip-bg", color4f{ 0.16f, 0.18f, 0.22f, 1.0f });
         tooltipArrowLine      = lineColorFromCSS("--tooltip-border", color4f{ 0.21f, 0.24f, 0.28f, 1.0f });
         popupArrowFill        = lineColorFromCSS("--bg-popup", color4f{ 0.10f, 0.11f, 0.14f, 1.0f });
@@ -699,22 +697,6 @@ namespace tachyon
         dialogButtonStyleRef              = registerCSS("dialog-button");
         dialogPrimaryButtonStyleRef       = registerCSS("dialog-button-primary");
         dialogDangerButtonStyleRef        = registerCSS("dialog-button-danger");
-        messageBoxStyleRef                = registerCSS("message-box");
-        messageBoxCloseStyleRef           = registerCSS("message-box-close");
-        messageBoxBodyStyleRef            = registerCSS("message-box-body");
-        messageBoxWarningStyleRef         = registerCSS("message-box-warning");
-        messageBoxQuestionStyleRef        = registerCSS("message-box-question");
-        messageBoxErrorStyleRef           = registerCSS("message-box-error");
-        messageBoxTextStyleRef            = registerCSS("message-box-text");
-        messageBoxTitleStyleRef           = registerCSS("message-box-title");
-        messageBoxMessageStyleRef         = registerCSS("message-box-message");
-        messageBoxWellStyleRef            = registerCSS("message-box-well");
-        messageBoxItemStyleRef            = registerCSS("message-box-item");
-        messageBoxItemDotStyleRef         = registerCSS("message-box-item-dot");
-        messageBoxItemNameStyleRef        = registerCSS("message-box-item-name");
-        messageBoxItemMetaStyleRef        = registerCSS("message-box-item-meta");
-        messageBoxDetailsToggleStyleRef   = registerCSS("message-box-details-toggle");
-        messageBoxDetailsStyleRef         = registerCSS("message-box-details");
         checkboxStyleRef                  = registerCSS("checkbox");
         checkboxBoxStyleRef               = registerCSS("checkbox-box");
         checkboxLabelStyleRef             = registerCSS("checkbox-label");
@@ -916,48 +898,7 @@ namespace tachyon
         tabContentStyleRef                = registerCSS("tab-content");
         tabCloseStyleRef                  = registerCSS("tab-close");
 
-        progressBarStyleRef               = registerCSS("progress-bar");
-        progressBarSmallStyleRef          = registerCSS("progress-bar-small");
-        progressFillStyleRef              = registerCSS("progress-fill");
-        progressFillFailedStyleRef        = registerCSS("progress-fill-failed");
-        progressSegmentStyleRef           = registerCSS("progress-segment");
-        circularProgressStyleRef          = registerCSS("circular-progress");
-        skeletonStyleRef                  = registerCSS("skeleton");
-        skeletonShineStyleRef             = registerCSS("skeleton-shine");
-        progressFillPausedStyleRef        = registerCSS("progress-fill-paused");
-        taskProgressStyleRef              = registerCSS("task-progress");
-        taskProgressHeaderStyleRef        = registerCSS("task-progress-header");
-        taskProgressNameStyleRef          = registerCSS("task-progress-name");
-        taskProgressFailedStyleRef        = registerCSS("task-progress-failed");
-        taskProgressDoneStyleRef          = registerCSS("task-progress-done");
-        taskProgressPercentStyleRef       = registerCSS("task-progress-percent");
-        taskProgressNoteStyleRef          = registerCSS("task-progress-note");
-        taskProgressCancelStyleRef        = registerCSS("task-progress-cancel");
-        taskProgressRetryStyleRef         = registerCSS("task-progress-retry");
-        taskProgressPauseStyleRef         = registerCSS("task-progress-pause");
-        taskProgressDetailStyleRef        = registerCSS("task-progress-detail");
-        taskProgressErrorStyleRef         = registerCSS("task-progress-error");
-        progressStepsStyleRef             = registerCSS("progress-steps");
-        progressStepStyleRef              = registerCSS("progress-step");
-        progressStepDoneStyleRef          = registerCSS("progress-step-done");
-        progressStepFailedStyleRef        = registerCSS("progress-step-failed");
-        progressStepWaitingStyleRef       = registerCSS("progress-step-waiting");
-        progressStepPausedStyleRef        = registerCSS("progress-step-paused");
-        progressStepBodyStyleRef          = registerCSS("progress-step-body");
-        progressStepNameStyleRef          = registerCSS("progress-step-name");
-        progressStepPendingStyleRef       = registerCSS("progress-step-pending");
-        progressStepHeaderStyleRef        = registerCSS("progress-step-header");
-        progressStepErrorStyleRef         = registerCSS("progress-step-error");
-        statusProgressStyleRef            = registerCSS("status-progress");
         statusTextMonoStyleRef            = registerCSS("status-text-mono");
-        tasksPillStyleRef                 = registerCSS("tasks-pill");
-        tasksPopoverStyleRef              = registerCSS("tasks-popover");
-        tasksPopoverHeaderStyleRef        = registerCSS("tasks-popover-header");
-        tasksPopoverTitleStyleRef         = registerCSS("tasks-popover-title");
-        tasksPopoverCountStyleRef         = registerCSS("tasks-popover-count");
-        tasksRowStyleRef                  = registerCSS("tasks-row");
-        tasksRowBodyStyleRef              = registerCSS("tasks-row-body");
-        tasksRowStateStyleRef             = registerCSS("tasks-row-state");
         timelineStyleRef                  = registerCSS("timeline");
         timelineTransportStyleRef         = registerCSS("timeline-transport");
         timelineButtonStyleRef            = registerCSS("timeline-button");
@@ -1043,33 +984,6 @@ namespace tachyon
         timelineScrollStyleRef            = registerCSS("timeline-scroll");
         timelineScrollThumbStyleRef       = registerCSS("timeline-scroll-thumb");
 
-        toastStackStyleRef                = registerCSS("toast-stack");
-        toastStyleRef                     = registerCSS("toast");
-        toastContentStyleRef              = registerCSS("toast-content");
-        toastHeaderStyleRef               = registerCSS("toast-header");
-        toastTitleStyleRef                = registerCSS("toast-title");
-        toastTimeStyleRef                 = registerCSS("toast-time");
-        toastBodyStyleRef                 = registerCSS("toast-body");
-        toastBodyMonoStyleRef             = registerCSS("toast-body-mono");
-        toastProgressStyleRef             = registerCSS("toast-progress");
-        toastProgressFillStyleRef         = registerCSS("toast-progress-fill");
-        toastActionsStyleRef              = registerCSS("toast-actions");
-        toastActionStyleRef               = registerCSS("toast-action");
-        toastActionSecondaryStyleRef      = registerCSS("toast-action-secondary");
-        toastDismissStyleRef              = registerCSS("toast-dismiss");
-        toastEarlierStyleRef              = registerCSS("toast-earlier");
-        bannerPrimaryStyleRef             = registerCSS("banner-primary");
-        bannerSecondaryStyleRef           = registerCSS("banner-secondary");
-        bannerLinkStyleRef                = registerCSS("banner-link");
-        {
-            static constexpr const char* kSeverities[] = { "info", "success", "warning", "error" };
-            for (int s = 0; s < 4; ++s)
-            {
-                toastCircleStyleRefs[s]   = registerCSS(std::string("toast-circle-") + kSeverities[s]);
-                bannerStyleRefs[s]        = registerCSS(std::string("banner-") + kSeverities[s]);
-                bannerMessageStyleRefs[s] = registerCSS(std::string("banner-message-") + kSeverities[s]);
-            }
-        }
 
         documentsStyleRef                 = registerCSS("documents");
         documentBarStyleRef               = registerCSS("document-bar");

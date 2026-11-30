@@ -474,6 +474,7 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/gui_application.h
   gui_controls/gui_application_internal.h
   gui_controls/gui_application.cpp
+  gui_controls/gui_app_extension.h
   gui_controls/gui_content.h
   gui_controls/gui_widget_state_types.h
   gui_controls/gui_node_view_types.h
@@ -548,7 +549,6 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/controls_viewport.cpp
   gui_controls/controls_color_internal.h
   gui_controls/controls_color.cpp
-  gui_controls/controls_message_box.cpp
   gui_controls/controls_gradient.cpp
   gui_controls/controls_menus.cpp
   gui_controls/controls_node_view.cpp
@@ -564,12 +564,9 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/controls_table_internal.h
   gui_controls/controls_tabs.cpp
   gui_controls/controls_documents.cpp
-  gui_controls/controls_notifications.cpp
-  gui_controls/controls_progress.cpp
   gui_controls/controls_timeline.cpp
   gui_controls/controls_timeline_editor.cpp
   gui_controls/gui_timeline_helpers.cpp
-  gui_controls/gui_progress_types.h
   gui_controls/gui_timeline_types.h
   gui_controls/gui_timeline_internal.h
   gui_controls/controls_docking.cpp
@@ -589,6 +586,23 @@ add_library(gui_controls STATIC ${GUI_CONTROLS_FILES})
 add_library(TachyonUI::gui_core ALIAS gui_core)
 add_library(TachyonUI::gui_controls ALIAS gui_controls)
 
+# Dialogs: message boxes, toasts and banners, and progress. An extension on gui_controls: its
+# controls are free functions that take the application.
+set(GUI_DIALOGS_FILES
+  gui_dialogs/gui_dialogs.h
+  gui_dialogs/gui_dialogs_internal.h
+  gui_dialogs/gui_dialogs_extension.cpp
+  gui_dialogs/gui_message_dialog_types.h
+  gui_dialogs/gui_message_dialog.cpp
+  gui_dialogs/gui_notification_types.h
+  gui_dialogs/gui_notifications.cpp
+  gui_dialogs/gui_progress_types.h
+  gui_dialogs/gui_progress.cpp)
+add_library(gui_dialogs STATIC ${GUI_DIALOGS_FILES})
+add_library(TachyonUI::gui_dialogs ALIAS gui_dialogs)
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_DIALOGS_FILES})
+target_link_libraries(gui_dialogs PUBLIC gui_controls)
+
 # Where GUIApplication::SetResourceRoot finds the resources in this build; the
 # installed package defines it for its own folder.
 target_compile_definitions(gui_controls INTERFACE
@@ -604,9 +618,10 @@ target_link_libraries(gui_controls PUBLIC gui_core)
 
 tachyon_apply_compile_options(gui_core)
 tachyon_apply_compile_options(gui_controls)
+tachyon_apply_compile_options(gui_dialogs)
 tachyon_precompile_headers(gui_core <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector>)
 tachyon_precompile_headers(gui_controls <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector> <gui_controls/gui_application.h>)
-set_target_properties(gui_core gui_controls PROPERTIES FOLDER "Core")
+set_target_properties(gui_core gui_controls gui_dialogs PROPERTIES FOLDER "Core")
 
 # For the install rules and the package.
 set(TACHYON_BACKEND_TARGETS ${TACHYON_BACKEND_TARGETS} PARENT_SCOPE)

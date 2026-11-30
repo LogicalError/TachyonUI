@@ -49,6 +49,18 @@ EndStatusBar();
 
 Controls that show work is under way. None of them take clicks.
 
+- These are in the dialogs library, not in `GUIApplication`:
+  - link `TachyonUI::gui_dialogs` and include `<gui_dialogs/gui_dialogs.h>`
+  - each is a free function whose first argument is the app: inside your app class that's
+    `*this`, elsewhere your app object
+
+    ```cpp
+    ProgressBar(*this, 0.5f);   // in OnGUI
+    ProgressBar(app, 0.5f);     // anywhere else
+    ```
+
+  - their styles are in `GetDialogStyles(app)`, for example
+    `GetDialogStyles(*this).progressBarSmallStyleRef`
 - A value is a fraction from 0 to 1. Values outside that range are clamped, and NaN
   counts as 0.
 - The moving ones (the indeterminate bar, the spinner and the skeleton's shine) move by
@@ -63,25 +75,25 @@ Controls that show work is under way. None of them take clicks.
 A bar filled `value` of the way, for work whose length you know.
 
 ```cpp
-void ProgressBar(ID id, float value, bool failed, StyleRef style, LayoutOverride&& constraints = {});
+void ProgressBar(GUIApplication& app, ID id, float value, bool failed, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
 - `failed` fills it in the error color instead, for work that stopped part way.
 - The theme's bar is 6px high.
-  - `theme.progressBarSmallStyleRef` is 4px high, for lists and status bars.
+  - `GetDialogStyles(*this).progressBarSmallStyleRef` is 4px high, for lists and status bars.
 - It fills the width it's given.
   - Give it a width when it shares a row.
 
 ```cpp
-ProgressBar(float(filesDone) / float(fileCount));
+ProgressBar(*this, float(filesDone) / float(fileCount));
 ```
 
 ```cpp
-ProgressBar(bakeID, bakeDone, bakeFailed, theme.progressBarStyleRef);
+ProgressBar(*this, bakeID, bakeDone, bakeFailed, GetDialogStyles(*this).progressBarStyleRef);
 ```
 
 ```cpp
-ProgressBar(indexID, indexDone, false, theme.progressBarSmallStyleRef, LayoutOverride::Auto().Width(120));
+ProgressBar(*this, indexID, indexDone, false, GetDialogStyles(*this).progressBarSmallStyleRef, LayoutOverride::Auto().Width(120));
 ```
 
 Classes:
@@ -97,12 +109,12 @@ A bar for work whose length you don't know.
 - It takes the same bar styles as ProgressBar.
 
 ```cpp
-void IndeterminateProgressBar(ID id, StyleRef style, LayoutOverride&& constraints = {});
+void IndeterminateProgressBar(GUIApplication& app, ID id, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
 ```cpp
 Text("Compiling shaders...");
-IndeterminateProgressBar();
+IndeterminateProgressBar(*this);
 ```
 
 Classes: `progress-bar` (the track), `progress-segment` (the sliding segment).
@@ -112,19 +124,19 @@ Classes: `progress-bar` (the track), `progress-segment` (the sliding segment).
 A faint ring with an arc going round it, a turn every 0.8 s.
 
 ```cpp
-void Spinner(ID id, SpinnerSize size = SpinnerSize::Medium, LayoutOverride&& constraints = {});
+void Spinner(GUIApplication& app, ID id, SpinnerSize size = SpinnerSize::Medium, LayoutOverride&& constraints = {});
 ```
 
 - `SpinnerSize::Small`, `Medium` and `Large` are 12, 16 and 18px across.
 - A width or height in `constraints` overrides the size.
   - The ring scales to fit the space it gets.
-- The colors are `theme.progressTrackColor` (the ring) and `theme.progressArcColor` (the
+- The colors are `GetDialogStyles(*this).progressTrackColor` (the ring) and `GetDialogStyles(*this).progressArcColor` (the
   arc).
   - These come from `--line-subtle` and `--accent` in the theme.
 
 ```cpp
 BeginHorizontal();
-Spinner(SpinnerSize::Small);
+Spinner(*this, SpinnerSize::Small);
 Text("Loading preview");
 EndHorizontal();
 ```
@@ -135,14 +147,14 @@ A ring that fills clockwise from the top as `value` grows, with the percentage i
 middle.
 
 ```cpp
-void CircularProgress(ID id, float value, StyleRef style, LayoutOverride&& constraints = {});
+void CircularProgress(GUIApplication& app, ID id, float value, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
 - The percentage is rounded down, so it only shows 100 once the work is done.
 - The theme's is 36px across.
 
 ```cpp
-CircularProgress(uploadDone);
+CircularProgress(*this, uploadDone);
 ```
 
 Class: `circular-progress`.
@@ -158,15 +170,15 @@ across it every 1.5 s.
 - Under reduced motion it doesn't shine.
 
 ```cpp
-void Skeleton(ID id, StyleRef style, LayoutOverride&& constraints = {});
+void Skeleton(GUIApplication& app, ID id, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
 ```cpp
 if (!profileLoaded)
 {
     BeginHorizontal();
-    Skeleton(LayoutOverride::Auto().Size(14, 14));    // the avatar
-    Skeleton(LayoutOverride::Auto().Width(160));      // the name
+    Skeleton(*this, LayoutOverride::Auto().Size(14, 14));    // the avatar
+    Skeleton(*this, LayoutOverride::Auto().Width(160));      // the name
     EndHorizontal();
 }
 ```
@@ -205,7 +217,7 @@ ProgressTask task{ .name = "Exporting level", .value = exportDone, .detail = exp
 A piece of work in full, for a panel or a dialog.
 
 ```cpp
-void TaskProgress(ID id, const ProgressTask& task, LayoutOverride&& constraints = {});
+void TaskProgress(GUIApplication& app, ID id, const ProgressTask& task, LayoutOverride&& constraints = {});
 ```
 
 - Running or paused:
@@ -220,17 +232,17 @@ void TaskProgress(ID id, const ProgressTask& task, LayoutOverride&& constraints 
 - Done: one line with a check, the name and the note, such as how long it took. No bar.
 
 ```cpp
-TaskProgress(ProgressTask{ .name = "Importing character.fbx", .value = importDone,
+TaskProgress(*this, ProgressTask{ .name = "Importing character.fbx", .value = importDone,
                            .detail = "12.4 MB of 19.3 MB", .onCancel = [this] { CancelImport(); } });
 ```
 
 ```cpp
-TaskProgress(ProgressTask{ .name = "Bake failed at 73%", .value = 0.73f, .state = TaskState::Failed,
+TaskProgress(*this, ProgressTask{ .name = "Bake failed at 73%", .value = 0.73f, .state = TaskState::Failed,
                            .detail = bakeError, .onRetry = [this] { StartBake(); } });
 ```
 
 ```cpp
-TaskProgress(ProgressTask{ .name = "Import complete", .state = TaskState::Done, .note = "2.1 s" });
+TaskProgress(*this, ProgressTask{ .name = "Import complete", .state = TaskState::Done, .note = "2.1 s" });
 ```
 
 Classes:
@@ -247,7 +259,7 @@ Classes:
 The steps of a longer job, one per row.
 
 ```cpp
-void ProgressSteps(ID id, std::span<const ProgressTask> steps, LayoutOverride&& constraints = {});
+void ProgressSteps(GUIApplication& app, ID id, std::span<const ProgressTask> steps, LayoutOverride&& constraints = {});
 ```
 
 - Each step's line starts with an 18px glyph for its state:
@@ -268,7 +280,7 @@ const ProgressTask steps[] = {
       .detail = "Lightmap atlas, about 1 min left" },
     { .name = "Package assets",  .state = TaskState::Pending },
 };
-ProgressSteps(steps);
+ProgressSteps(*this, steps);
 ```
 
 Classes: `progress-steps`, `progress-step`, `progress-step-header` (a step's line),
@@ -282,12 +294,12 @@ A piece of work in a [status bar](#status-bar): a 12px spinner while it runs, it
 120px bar and its note or percent.
 
 ```cpp
-void StatusProgress(ID id, const ProgressTask& task, LayoutOverride&& constraints = {});
+void StatusProgress(GUIApplication& app, ID id, const ProgressTask& task, LayoutOverride&& constraints = {});
 ```
 
 ```cpp
 BeginStatusBar();
-StatusProgress(ProgressTask{ .name = "Indexing assets", .value = indexed, .note = indexCount });
+StatusProgress(*this, ProgressTask{ .name = "Indexing assets", .value = indexed, .note = indexCount });
 EndStatusBar();
 ```
 
@@ -301,7 +313,7 @@ in the background.
 - Its chevron points up, where the popover opens, and down while it's open.
 
 ```cpp
-bool BackgroundTasks(ID id, std::span<const ProgressTask> tasks, LayoutOverride&& constraints = {});
+bool BackgroundTasks(GUIApplication& app, ID id, std::span<const ProgressTask> tasks, LayoutOverride&& constraints = {});
 ```
 
 - A click on the pill opens the popover above it, and another click closes it.
@@ -315,7 +327,7 @@ bool BackgroundTasks(ID id, std::span<const ProgressTask> tasks, LayoutOverride&
 ```cpp
 BeginStatusBar();
 StatusText("Ready", LayoutOverride::Auto().FlexGrow(1));
-BackgroundTasks(backgroundTasksID, backgroundTasks);   // member: std::vector<ProgressTask>
+BackgroundTasks(*this, backgroundTasksID, backgroundTasks);   // member: std::vector<ProgressTask>
 EndStatusBar();
 ```
 

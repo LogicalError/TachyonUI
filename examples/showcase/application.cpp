@@ -1,4 +1,5 @@
 #include "application.h"
+#include <gui_dialogs/gui_dialogs.h>
 
 #include <gui_core/diagnostics/gui_logging.h>
 #include <gui_core/input/gui_command_manager.h> // CommandMode enum (why is this defined here?)
@@ -1546,7 +1547,7 @@ namespace tachyon
             const std::string message = unsaved.size() == 1
                 ? std::format("{} has unsaved changes. Changes you don't save are lost.", names[0])
                 : std::format("{} documents have unsaved changes. Changes you don't save are lost.", unsaved.size());
-            choice = MessageDialog(showcase.exitDialogID, MessageDialogDesc{
+            choice = MessageDialog(*this, showcase.exitDialogID, MessageDialogDesc{
                 .icon = MessageIcon::Warning, .title = "Save changes before closing?", .message = message, .buttons = kButtons,
                 .defaultButton = 2, .cancelButton = 1, .items = items });
             if (choice == 2)
@@ -1574,7 +1575,7 @@ namespace tachyon
                 items.push_back({ .name = task.name, .meta = task.state });
             const std::string message = running.size() == 1 ? "A background task is still running. Quitting stops it."
                                                             : std::format("{} background tasks are still running. Quitting stops them.", running.size());
-            choice = MessageDialog(showcase.exitDialogID, MessageDialogDesc{
+            choice = MessageDialog(*this, showcase.exitDialogID, MessageDialogDesc{
                 .icon = MessageIcon::Quit, .title = "Quit Test?", .message = message, .buttons = kButtons,
                 .defaultButton = 0, .cancelButton = 0, .items = items, .dontAskAgain = &showcase.quitDontAsk });
             if (choice == 1) applicationQuit = true;
@@ -1833,11 +1834,11 @@ namespace tachyon
             { .label = "Cancel" },
             { .label = "Save", .kind = MessageButtonKind::Primary },
         };
-        const int choice = MessageDialog(showcase.layoutNameDialogID, MessageDialogDesc{
+        const int choice = MessageDialog(*this, showcase.layoutNameDialogID, MessageDialogDesc{
             .icon = MessageIcon::Question, .title = "Save this layout as?", .message = message,
             .buttons = kButtons, .defaultButton = 1, .cancelButton = 0, .input = &showcase.layoutNameInput });
         if (choice == 1 && !showcase.layoutPresets.Save(name, SaveDockLayout(document->layout)))
-            ShowToast(ToastDesc{ .severity = Severity::Warning, .title = "Layout not saved",
+            ShowToast(*this, ToastDesc{ .severity = Severity::Warning, .title = "Layout not saved",
                                  .body = name.empty() ? std::string("It needs a name.") : std::format("\"{}\" is a built-in layout.", name) });
         if (choice >= 0)
             showcase.namingLayoutDocument = ID::Invalid();
@@ -1988,25 +1989,25 @@ namespace tachyon
     {
         // Shown again: the last ones make way.
         for (const ToastID toast : showcase.demoToasts)
-            DismissToast(toast);
+            DismissToast(*this, toast);
         showcase.demoToasts.clear();
         // Two older ones, folded into "+2 earlier" under the four shown.
-        showcase.demoToasts.push_back(ShowToast(ToastDesc{ .severity = Severity::Success, .title = "Lightmaps baked", .body = "Forest.level · 6 atlases",
+        showcase.demoToasts.push_back(ShowToast(*this, ToastDesc{ .severity = Severity::Success, .title = "Lightmaps baked", .body = "Forest.level · 6 atlases",
                              .age = 12.0f * 60.0f }));
-        showcase.demoToasts.push_back(ShowToast(ToastDesc{ .severity = Severity::Info, .title = "Autosaved", .body = "Forest.level, Terrain.mat",
+        showcase.demoToasts.push_back(ShowToast(*this, ToastDesc{ .severity = Severity::Info, .title = "Autosaved", .body = "Forest.level, Terrain.mat",
                              .age = 10.0f * 60.0f }));
-        showcase.demoToasts.push_back(ShowToast(ToastDesc{ .severity = Severity::Success, .title = "Build succeeded", .body = "Windows x64 \u00B7 1 m 42 s",
+        showcase.demoToasts.push_back(ShowToast(*this, ToastDesc{ .severity = Severity::Success, .title = "Build succeeded", .body = "Windows x64 \u00B7 1 m 42 s",
                              .actions = { { "Open folder", {} }, { "Run", {} } },
                              .age = 4.0f * 60.0f }));
-        showcase.demoToasts.push_back(ShowToast(ToastDesc{ .severity = Severity::Error, .title = "Shader compile failed",
+        showcase.demoToasts.push_back(ShowToast(*this, ToastDesc{ .severity = Severity::Error, .title = "Shader compile failed",
                              .body = "Terrain.shader:118 \u2014 undeclared identifier 'uv2'", .monospaceBody = true,
                              .actions = { { "Show log", {} }, { "Copy error", {} } },
                              .age = 2.0f * 60.0f }));
-        showcase.demoToasts.push_back(ShowToast(ToastDesc{ .severity = Severity::Warning, .title = "3 textures exceed 4K", .body = "They will be downscaled on import.",
+        showcase.demoToasts.push_back(ShowToast(*this, ToastDesc{ .severity = Severity::Warning, .title = "3 textures exceed 4K", .body = "They will be downscaled on import.",
                              .actions = { { "Review", {} }, { "Ignore", {} } },
                              .age = 60.0f }));
         showcase.uploadStart = guiStateManager.Interaction().GetFrameTime();
-        showcase.uploadToast = ShowToast(ToastDesc{ .severity = Severity::Info, .title = "Uploading build",
+        showcase.uploadToast = ShowToast(*this, ToastDesc{ .severity = Severity::Info, .title = "Uploading build",
                                                     .body = "build-0.8.3-win64.zip \u00B7 0%", .progress = 0.0f,
                                                     .actions = { { "Cancel", {} } }, .icon = showcase.uploadIcon });
         showcase.demoToasts.push_back(showcase.uploadToast);
@@ -2015,7 +2016,7 @@ namespace tachyon
     // The upload's progress, over about 20 s.
     void Application::UpdateDemoToasts()
     {
-        ToastDesc* upload = FindToast(showcase.uploadToast);
+        ToastDesc* upload = FindToast(*this, showcase.uploadToast);
         if (!upload || !upload->progress)
             return;
         const float done = std::min(1.0f, (guiStateManager.Interaction().GetFrameTime() - showcase.uploadStart) / 20.0f);
@@ -2111,7 +2112,7 @@ namespace tachyon
                     RenderStatusBar();
                     EmitFloatingDockWindows(window.documents);
                     if (!showcase.mainWindowOpen)
-                        Toasts();   // in the first document window while the main one is closed
+                        Toasts(*this);   // in the first document window while the main one is closed
                 }
                 EndWindow();
             }
@@ -2155,7 +2156,7 @@ namespace tachyon
             { .label = "Reload", .kind = MessageButtonKind::Primary },
         };
         const std::string title = std::format("Reload {}{}?", document->name, document->extension);
-        const int choice = MessageDialog(showcase.reloadDialogID, MessageDialogDesc{
+        const int choice = MessageDialog(*this, showcase.reloadDialogID, MessageDialogDesc{
             .icon = MessageIcon::Question, .title = title,
             .message = "Reloading replaces the open version with the one on disk; its unsaved changes will be lost.",
             .buttons = kButtons, .defaultButton = 1, .cancelButton = 0 });
@@ -2178,7 +2179,7 @@ namespace tachyon
             { .label = "OK", .kind = MessageButtonKind::Primary },
         };
         const std::string title = std::format("Couldn't open {}", showcase.openErrorFile);
-        const int choice = MessageDialog(showcase.openErrorDialogID, MessageDialogDesc{
+        const int choice = MessageDialog(*this, showcase.openErrorDialogID, MessageDialogDesc{
             .icon = MessageIcon::Error, .title = title,
             .message = "It's a compiled shader, which the showcase has no reader for.",
             .buttons = kButtons, .defaultButton = 1, .cancelButton = 1, .details = showcase.openErrorDetails });
@@ -2206,7 +2207,7 @@ namespace tachyon
             { .label = "Save", .kind = MessageButtonKind::Primary },
         };
         const std::string title = std::format("Close {}{}?", document->name, document->extension);
-        const int choice = MessageDialog(showcase.closeDocumentDialogID, MessageDialogDesc{
+        const int choice = MessageDialog(*this, showcase.closeDocumentDialogID, MessageDialogDesc{
             .icon = MessageIcon::Warning, .title = title, .message = "It has unsaved changes. Closing it without saving discards them.",
             .buttons = kButtons, .defaultButton = 2, .cancelButton = 1 });
         if (choice == 2)
@@ -2403,7 +2404,7 @@ namespace tachyon
                     EmitFloatingDockWindows(showcase.documents);
                     EmitViewportFloatingToolbars();
                     UpdateDemoToasts();
-                    Toasts();
+                    Toasts(*this);
                 } else
                 {
                     // BeginWindow returned false - window is closing

@@ -2,8 +2,11 @@
 
 TachyonUI is a set of static libraries:
 
-- `gui_controls`: `GUIApplication` and the controls
-- `gui_core`: what they are built on, such as layout, styles and text
+- `gui_controls`: `GUIApplication` and the basic controls
+- `gui_core`: what they are built on, such as layout, styles, text, and drag and drop
+- the extensions, more controls on top of `gui_controls`, each a library of its own that an
+  app links only when it uses it:
+  - `gui_dialogs`: message dialogs, toasts, banners and progress (bars, spinners, tasks)
 - the backends, each a library of its own:
   - `gui_backend_vulkan`, `gui_backend_d3d12`, `gui_backend_metal` and `gui_backend_sdlgpu`:
     the graphics backends, the part that draws

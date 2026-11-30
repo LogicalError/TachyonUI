@@ -510,17 +510,26 @@ namespace tachyon
         const IconID           icon = content.icon;
         const std::string_view text = content.text;
         ShowContentTooltip(id, content);
-        auto* gs = m_buttonGroup->GetActiveButton();
-        if (gs) style = m_buttonGroup->NextItemStyleRef(*gs);
         auto ref = RegisterControl(
-            tachyon::Element{ .id = id, .eventHandler = MakeButtonHandler(onClick), .styleRef = style },
+            tachyon::Element{ .id = id, .eventHandler = MakeButtonHandler(onClick), .styleRef = ButtonGroupItemStyle(style) },
             [this, icon, text](tachyon::Element& element) {
                 return textSystem->RegisterText(element.id, icon, text, element.styleRef, element.state);
             },
             std::move(constraints));
-        if (gs && gs->itemCount == 1)
-            gs->firstRef = ref;
+        NoteButtonGroupItem(ref);
         return guiStateManager.Interaction().HasBeenClicked(id);
+    }
+
+    StyleRef GUIApplication::ButtonGroupItemStyle(StyleRef style)
+    {
+        auto* group = m_buttonGroup->GetActiveButton();
+        return group ? m_buttonGroup->NextItemStyleRef(*group) : style;
+    }
+
+    void GUIApplication::NoteButtonGroupItem(ElementRef ref)
+    {
+        if (auto* group = m_buttonGroup->GetActiveButton(); group && group->itemCount == 1)
+            group->firstRef = ref;
     }
 
     bool GUIApplication::ShortcutButton(ID id, const CommandManager::Command& command, std::function<void()> onClick,

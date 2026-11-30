@@ -72,7 +72,7 @@ if (editorOpen)
         if (askingToClose)
         {
             static constexpr MessageButton kButtons[] = { { .label = "Cancel" }, { .label = "Close" } };
-            const int choice = MessageDialog(MessageDialogDesc{ .title = "Close the editor?", .buttons = kButtons });
+            const int choice = MessageDialog(*this, MessageDialogDesc{ .title = "Close the editor?", .buttons = kButtons });
             if (choice == 1) editorOpen = false;
             if (choice >= 0) askingToClose = false;
         }

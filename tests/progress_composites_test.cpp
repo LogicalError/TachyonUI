@@ -3,6 +3,7 @@
 // the tasks running in the background (BackgroundTasks).
 
 #include <gtest/gtest.h>
+#include <gui_dialogs/gui_dialogs.h>
 
 #include "headless_gui_app.h"
 #include "skribidi_test_fixture.h"
@@ -92,7 +93,7 @@ namespace tachyon
             int cancels = 0;
             auto frame = [&] {
                 Frame([&] {
-                    app.TaskProgress(task, ProgressTask{ .name = "Importing character.fbx", .value = 0.648f,
+                    TaskProgress(app, task, ProgressTask{ .name = "Importing character.fbx", .value = 0.648f,
                                                          .detail = "12.4 MB of 19.3 MB", .onCancel = [&] { ++cancels; } },
                                      LayoutOverride{}.Width(Pixels{ 300 }));
                 });
@@ -103,12 +104,12 @@ namespace tachyon
             ASSERT_TRUE(name != ID::Invalid());
             ASSERT_TRUE(percent != ID::Invalid()) << "rounded down";
             ASSERT_TRUE(detail != ID::Invalid());
-            EXPECT_EQ(ElementOf(name).styleRef, app.theme.taskProgressNameStyleRef);
-            EXPECT_EQ(ElementOf(percent).styleRef, app.theme.taskProgressPercentStyleRef);
-            EXPECT_EQ(ElementOf(detail).styleRef, app.theme.taskProgressDetailStyleRef);
-            const std::vector<ID> cancel = WithStyle(app.theme.taskProgressCancelStyleRef);
+            EXPECT_EQ(ElementOf(name).styleRef, GetDialogStyles(app).taskProgressNameStyleRef);
+            EXPECT_EQ(ElementOf(percent).styleRef, GetDialogStyles(app).taskProgressPercentStyleRef);
+            EXPECT_EQ(ElementOf(detail).styleRef, GetDialogStyles(app).taskProgressDetailStyleRef);
+            const std::vector<ID> cancel = WithStyle(GetDialogStyles(app).taskProgressCancelStyleRef);
             ASSERT_EQ(cancel.size(), 1u);
-            const std::vector<ID> bars = WithStyle(app.theme.progressBarStyleRef);
+            const std::vector<ID> bars = WithStyle(GetDialogStyles(app).progressBarStyleRef);
             ASSERT_EQ(bars.size(), 1u);
 
             // One row over the bar, the detail under it.
@@ -122,7 +123,7 @@ namespace tachyon
             EXPECT_EQ(b.w, 300);
             const Fill fill = FillOf(bars[0]);
             EXPECT_EQ(fill.w, 194);
-            EXPECT_EQ(fill.style, SlotOf(app.theme.progressFillStyleRef));
+            EXPECT_EQ(fill.style, SlotOf(GetDialogStyles(app).progressFillStyleRef));
 
             Click(cancel[0]);
             frame();
@@ -135,30 +136,30 @@ namespace tachyon
         TEST_F(ProgressCompositesTest, ATaskShowsANoteOrPausedOrSlides)
         {
             ProgressTask task{ .name = "Export", .value = 0.5f, .note = "about 3 s left" };
-            Frame([&] { app.TaskProgress(task); });
+            Frame([&] { TaskProgress(app, task); });
             ASSERT_TRUE(app.FindByText("about 3 s left") != ID::Invalid());
-            EXPECT_EQ(ElementOf(app.FindByText("about 3 s left")).styleRef, app.theme.taskProgressNoteStyleRef);
+            EXPECT_EQ(ElementOf(app.FindByText("about 3 s left")).styleRef, GetDialogStyles(app).taskProgressNoteStyleRef);
             EXPECT_FALSE(app.FindByText("50%") != ID::Invalid());
-            EXPECT_TRUE(WithStyle(app.theme.taskProgressCancelStyleRef).empty()) << "no cancel without onCancel";
+            EXPECT_TRUE(WithStyle(GetDialogStyles(app).taskProgressCancelStyleRef).empty()) << "no cancel without onCancel";
 
             task.note  = {};
             task.state = TaskState::Paused;
-            Frame([&] { app.TaskProgress(task); });
+            Frame([&] { TaskProgress(app, task); });
             EXPECT_TRUE(app.FindByText("paused") != ID::Invalid());
-            EXPECT_EQ(FillOf(WithStyle(app.theme.progressBarStyleRef).at(0)).style, SlotOf(app.theme.progressFillPausedStyleRef));
+            EXPECT_EQ(FillOf(WithStyle(GetDialogStyles(app).progressBarStyleRef).at(0)).style, SlotOf(GetDialogStyles(app).progressFillPausedStyleRef));
 
             task.state = TaskState::Running;
             task.value = -1.0f;
-            Frame([&] { app.TaskProgress(task); });
-            const std::vector<ID> bars = WithStyle(app.theme.progressBarStyleRef);
+            Frame([&] { TaskProgress(app, task); });
+            const std::vector<ID> bars = WithStyle(GetDialogStyles(app).progressBarStyleRef);
             ASSERT_EQ(bars.size(), 1u);
             EXPECT_TRUE(Animated(bars[0])) << "sliding";
             EXPECT_FALSE(app.FindByText("0%") != ID::Invalid());
 
             // Only running work slides: paused with nothing known, it's an empty bar.
             task.state = TaskState::Paused;
-            Frame([&] { app.TaskProgress(task); });
-            const ID paused = WithStyle(app.theme.progressBarStyleRef).at(0);
+            Frame([&] { TaskProgress(app, task); });
+            const ID paused = WithStyle(GetDialogStyles(app).progressBarStyleRef).at(0);
             EXPECT_FALSE(Animated(paused));
             EXPECT_EQ(FillOf(paused).w, 0);
         }
@@ -170,7 +171,7 @@ namespace tachyon
             int retries = 0, cancels = 0;
             auto frame = [&] {
                 Frame([&] {
-                    app.TaskProgress(app.idManager.AllocateDynamicID("bake"),
+                    TaskProgress(app, app.idManager.AllocateDynamicID("bake"),
                                      ProgressTask{ .name = "Bake failed at 73%", .value = 0.73f, .state = TaskState::Failed,
                                                    .note = "1:02", .detail = "Out of GPU memory", .onCancel = [&] { ++cancels; },
                                                    .onRetry = [&] { ++retries; } },
@@ -180,19 +181,19 @@ namespace tachyon
             frame();
             const ID name = app.FindByText("Bake failed at 73%");
             ASSERT_TRUE(name != ID::Invalid());
-            EXPECT_EQ(ElementOf(name).styleRef, app.theme.taskProgressFailedStyleRef);
+            EXPECT_EQ(ElementOf(name).styleRef, GetDialogStyles(app).taskProgressFailedStyleRef);
             EXPECT_EQ(IconOf(name), app.theme.invalidIcon);
-            EXPECT_EQ(ElementOf(app.FindByText("Out of GPU memory")).styleRef, app.theme.taskProgressErrorStyleRef);
+            EXPECT_EQ(ElementOf(app.FindByText("Out of GPU memory")).styleRef, GetDialogStyles(app).taskProgressErrorStyleRef);
             EXPECT_FALSE(app.FindByText("73%") != ID::Invalid());
             EXPECT_FALSE(app.FindByText("1:02") != ID::Invalid()) << "Retry in place of the note";
-            EXPECT_TRUE(WithStyle(app.theme.taskProgressCancelStyleRef).empty());
-            const Fill fill = FillOf(WithStyle(app.theme.progressBarStyleRef).at(0));
+            EXPECT_TRUE(WithStyle(GetDialogStyles(app).taskProgressCancelStyleRef).empty());
+            const Fill fill = FillOf(WithStyle(GetDialogStyles(app).progressBarStyleRef).at(0));
             EXPECT_EQ(fill.w, 146);
-            EXPECT_EQ(fill.style, SlotOf(app.theme.progressFillFailedStyleRef));
+            EXPECT_EQ(fill.style, SlotOf(GetDialogStyles(app).progressFillFailedStyleRef));
 
             const ID retry = app.FindByText("Retry");
             ASSERT_TRUE(retry != ID::Invalid());
-            EXPECT_EQ(ElementOf(retry).styleRef, app.theme.taskProgressRetryStyleRef);
+            EXPECT_EQ(ElementOf(retry).styleRef, GetDialogStyles(app).taskProgressRetryStyleRef);
             EXPECT_EQ(IconOf(retry), app.theme.retryIcon) << "the refresh arrow before Retry";
             Click(retry);
             frame();
@@ -205,17 +206,17 @@ namespace tachyon
         TEST_F(ProgressCompositesTest, ADoneTaskIsOneLineWithACheck)
         {
             Frame([&] {
-                app.TaskProgress(ProgressTask{ .name = "Import complete", .value = 1.0f, .state = TaskState::Done,
+                TaskProgress(app, ProgressTask{ .name = "Import complete", .value = 1.0f, .state = TaskState::Done,
                                                .note = "2.1 s", .detail = "not shown", .onCancel = [] {} });
             });
             const ID name = app.FindByText("Import complete");
             ASSERT_TRUE(name != ID::Invalid());
-            EXPECT_EQ(ElementOf(name).styleRef, app.theme.taskProgressDoneStyleRef);
+            EXPECT_EQ(ElementOf(name).styleRef, GetDialogStyles(app).taskProgressDoneStyleRef);
             EXPECT_EQ(IconOf(name), app.theme.menuCheckIcon);
-            EXPECT_EQ(ElementOf(app.FindByText("2.1 s")).styleRef, app.theme.taskProgressNoteStyleRef);
-            EXPECT_TRUE(WithStyle(app.theme.progressBarStyleRef).empty());
+            EXPECT_EQ(ElementOf(app.FindByText("2.1 s")).styleRef, GetDialogStyles(app).taskProgressNoteStyleRef);
+            EXPECT_TRUE(WithStyle(GetDialogStyles(app).progressBarStyleRef).empty());
             EXPECT_FALSE(app.FindByText("not shown") != ID::Invalid());
-            EXPECT_TRUE(WithStyle(app.theme.taskProgressCancelStyleRef).empty());
+            EXPECT_TRUE(WithStyle(GetDialogStyles(app).taskProgressCancelStyleRef).empty());
         }
 
         // ---------------------------------------------------------------------
@@ -232,31 +233,31 @@ namespace tachyon
                 { .name = "Upload",          .state = TaskState::Paused },
                 { .name = "Notify",          .state = TaskState::Failed },
             };
-            Frame([&] { app.ProgressSteps(steps, LayoutOverride{}.Width(Pixels{ 300 })); });
+            Frame([&] { ProgressSteps(app, steps, LayoutOverride{}.Width(Pixels{ 300 })); });
 
-            const std::vector<ID> done = WithStyle(app.theme.progressStepDoneStyleRef);
+            const std::vector<ID> done = WithStyle(GetDialogStyles(app).progressStepDoneStyleRef);
             ASSERT_EQ(done.size(), 1u);
             EXPECT_EQ(ElementOf(done[0]).iconID, app.theme.boldCheckIcon);
-            const std::vector<ID> failed = WithStyle(app.theme.progressStepFailedStyleRef);
+            const std::vector<ID> failed = WithStyle(GetDialogStyles(app).progressStepFailedStyleRef);
             ASSERT_EQ(failed.size(), 1u);
             EXPECT_EQ(ElementOf(failed[0]).iconID, app.theme.boldCrossIcon);
-            EXPECT_EQ(WithStyle(app.theme.progressStepWaitingStyleRef).size(), 1u);
-            EXPECT_EQ(WithStyle(app.theme.progressStepPausedStyleRef).size(), 1u);
+            EXPECT_EQ(WithStyle(GetDialogStyles(app).progressStepWaitingStyleRef).size(), 1u);
+            EXPECT_EQ(WithStyle(GetDialogStyles(app).progressStepPausedStyleRef).size(), 1u);
 
-            EXPECT_EQ(ElementOf(app.FindByText("Package assets")).styleRef, app.theme.progressStepPendingStyleRef);
-            EXPECT_EQ(ElementOf(app.FindByText("Bake lighting")).styleRef, app.theme.progressStepNameStyleRef);
-            EXPECT_EQ(ElementOf(app.FindByText("Upload")).styleRef, app.theme.progressStepNameStyleRef);
+            EXPECT_EQ(ElementOf(app.FindByText("Package assets")).styleRef, GetDialogStyles(app).progressStepPendingStyleRef);
+            EXPECT_EQ(ElementOf(app.FindByText("Bake lighting")).styleRef, GetDialogStyles(app).progressStepNameStyleRef);
+            EXPECT_EQ(ElementOf(app.FindByText("Upload")).styleRef, GetDialogStyles(app).progressStepNameStyleRef);
             EXPECT_TRUE(app.FindByText("4.2 s") != ID::Invalid());
             EXPECT_TRUE(app.FindByText("42%") != ID::Invalid());
             EXPECT_TRUE(app.FindByText("paused") != ID::Invalid());
             EXPECT_FALSE(app.FindByText("50%") != ID::Invalid()) << "a percent only while running";
             const ID failedText = app.FindByText("failed");
             ASSERT_TRUE(failedText != ID::Invalid()) << "a failed step says so";
-            EXPECT_EQ(ElementOf(failedText).styleRef, app.theme.progressStepErrorStyleRef);
+            EXPECT_EQ(ElementOf(failedText).styleRef, GetDialogStyles(app).progressStepErrorStyleRef);
 
             // The running step's spinner, left of its name, and its bar under the name.
             const ID name = app.FindByText("Bake lighting");
-            const std::vector<ID> bars = WithStyle(app.theme.progressBarSmallStyleRef);
+            const std::vector<ID> bars = WithStyle(GetDialogStyles(app).progressBarSmallStyleRef);
             ASSERT_EQ(bars.size(), 1u);
             EXPECT_GE(app.GetElementRect(bars[0]).y, app.GetElementRect(name).y + app.GetElementRect(name).h);
             EXPECT_EQ(app.GetElementRect(bars[0]).x, app.GetElementRect(name).x);
@@ -286,12 +287,12 @@ namespace tachyon
                 { .name = "Package",         .state = TaskState::Pending },
             };
             const ID list = app.idManager.CreateStaticID();
-            Frame([&] { app.ProgressSteps(list, steps, LayoutOverride{}.Width(Pixels{ 300 })); });
-            Frame([&] { app.ProgressSteps(list, steps, LayoutOverride{}.Width(Pixels{ 300 })); });
+            Frame([&] { ProgressSteps(app, list, steps, LayoutOverride{}.Width(Pixels{ 300 })); });
+            Frame([&] { ProgressSteps(app, list, steps, LayoutOverride{}.Width(Pixels{ 300 })); });
             const IntRect all = app.GetElementRect(list);
             auto middle = [](IntRect r) { return r.y * 2 + r.h; };   // twice the middle, kept whole
 
-            const IntRect doneGlyph = app.GetElementRect(WithStyle(app.theme.progressStepDoneStyleRef).at(0));
+            const IntRect doneGlyph = app.GetElementRect(WithStyle(GetDialogStyles(app).progressStepDoneStyleRef).at(0));
             const IntRect doneName  = app.GetElementRect(app.FindByText("Compile scripts"));
             const IntRect doneNote  = app.GetElementRect(app.FindByText("4.2 s"));
             EXPECT_NEAR(middle(doneGlyph), middle(doneName), 2) << "the glyph level with its name";
@@ -302,13 +303,13 @@ namespace tachyon
             const IntRect percent = app.GetElementRect(app.FindByText("42%"));
             EXPECT_NEAR(middle(percent), middle(name), 2);
             EXPECT_EQ(percent.x + percent.w, all.x + all.w) << "the percent at the end";
-            const IntRect bar = app.GetElementRect(WithStyle(app.theme.progressBarSmallStyleRef).at(0));
+            const IntRect bar = app.GetElementRect(WithStyle(GetDialogStyles(app).progressBarSmallStyleRef).at(0));
             EXPECT_EQ(bar.x, name.x) << "the bar from under the name";
             EXPECT_EQ(bar.x + bar.w, all.x + all.w) << "to the end";
             EXPECT_GE(bar.y, name.y + name.h);
             const ID detail = app.FindByText("Lightmap atlas, about 1 min left");
             ASSERT_TRUE(detail != ID::Invalid());
-            EXPECT_EQ(ElementOf(detail).styleRef, app.theme.taskProgressDetailStyleRef);
+            EXPECT_EQ(ElementOf(detail).styleRef, GetDialogStyles(app).taskProgressDetailStyleRef);
             EXPECT_EQ(app.GetElementRect(detail).x, name.x);
             EXPECT_GE(app.GetElementRect(detail).y, bar.y + bar.h);
 
@@ -325,7 +326,7 @@ namespace tachyon
             ProgressTask task{ .name = "Indexing assets", .value = 0.33f, .note = "1,240 / 3,800" };
             Frame([&] {
                 app.BeginStatusBar();
-                app.StatusProgress(task);
+                StatusProgress(app, task);
                 app.EndStatusBar();
             });
             const ID name = app.FindByText("Indexing assets"), count = app.FindByText("1,240 / 3,800");
@@ -333,7 +334,7 @@ namespace tachyon
             ASSERT_TRUE(count != ID::Invalid());
             EXPECT_EQ(ElementOf(name).styleRef, app.theme.statusTextStyleRef);
             EXPECT_EQ(ElementOf(count).styleRef, app.theme.statusTextMonoStyleRef);
-            const std::vector<ID> bars = WithStyle(app.theme.progressBarSmallStyleRef);
+            const std::vector<ID> bars = WithStyle(GetDialogStyles(app).progressBarSmallStyleRef);
             ASSERT_EQ(bars.size(), 1u);
             EXPECT_EQ(app.GetElementRect(bars[0]).w, app.styleManager.Px(120));
             EXPECT_EQ(app.GetElementRect(bars[0]).h, app.styleManager.Px(4));
@@ -357,7 +358,7 @@ namespace tachyon
             task.note  = {};
             Frame([&] {
                 app.BeginStatusBar();
-                app.StatusProgress(task);
+                StatusProgress(app, task);
                 app.EndStatusBar();
             });
             EXPECT_TRUE(spinners().empty()) << "no spinner while paused";
@@ -367,10 +368,10 @@ namespace tachyon
             task.state = TaskState::Done;
             Frame([&] {
                 app.BeginStatusBar();
-                app.StatusProgress(task);
+                StatusProgress(app, task);
                 app.EndStatusBar();
             });
-            EXPECT_EQ(FillOf(WithStyle(app.theme.progressBarSmallStyleRef).at(0)).w, app.styleManager.Px(120));
+            EXPECT_EQ(FillOf(WithStyle(GetDialogStyles(app).progressBarSmallStyleRef).at(0)).w, app.styleManager.Px(120));
         }
 
         // In a status bar too narrow for all of it, the bar gives way, not the task's name:
@@ -381,22 +382,22 @@ namespace tachyon
             auto draw = [&](int width) {
                 Frame([&] {
                     app.BeginStatusBar(LayoutOverride{}.Width(Pixels{ width }).NoGrow());
-                    app.StatusProgress(task);
+                    StatusProgress(app, task);
                     app.EndStatusBar();
                 });
                 Frame([&] {
                     app.BeginStatusBar(LayoutOverride{}.Width(Pixels{ width }).NoGrow());
-                    app.StatusProgress(task);
+                    StatusProgress(app, task);
                     app.EndStatusBar();
                 });
             };
             draw(800);
             const int32_t fullName = app.GetElementRect(app.FindByText("Indexing assets")).w;
-            const int32_t fullBar  = app.GetElementRect(WithStyle(app.theme.progressBarSmallStyleRef).at(0)).w;
+            const int32_t fullBar  = app.GetElementRect(WithStyle(GetDialogStyles(app).progressBarSmallStyleRef).at(0)).w;
 
             draw(260);
             const int32_t name = app.GetElementRect(app.FindByText("Indexing assets")).w;
-            const int32_t bar  = app.GetElementRect(WithStyle(app.theme.progressBarSmallStyleRef).at(0)).w;
+            const int32_t bar  = app.GetElementRect(WithStyle(GetDialogStyles(app).progressBarSmallStyleRef).at(0)).w;
             EXPECT_EQ(name, fullName) << "the name in full";
             EXPECT_LT(bar, fullBar) << "the bar gave way";
             EXPECT_GE(bar, app.styleManager.Px(32)) << "and kept a little of itself";
@@ -431,14 +432,14 @@ namespace tachyon
                     app.EndVertical();
                     app.BeginStatusBar();
                     app.StatusText("Ready", LayoutOverride::Auto().FlexGrow(1));
-                    open = app.BackgroundTasks(pill, tasks);
+                    open = BackgroundTasks(app, pill, tasks);
                     app.EndStatusBar();
                     app.EndVertical();
                 });
             };
             frame();
             EXPECT_EQ(app.TextOf(pill), "3 tasks");
-            EXPECT_EQ(ElementOf(pill).styleRef, app.theme.tasksPillStyleRef);
+            EXPECT_EQ(ElementOf(pill).styleRef, GetDialogStyles(app).tasksPillStyleRef);
             EXPECT_EQ(IconOf(pill), app.theme.dropdownArrowUpIcon) << "a chevron pointing where it opens";
             EXPECT_FALSE(open);
             EXPECT_FALSE(app.FindByText("Background tasks") != ID::Invalid());
@@ -452,15 +453,15 @@ namespace tachyon
             EXPECT_TRUE(app.FindByText("2 running") != ID::Invalid());
             for (const char* text : { "Bake lighting", "Generate thumbnails", "Upload build", "42%", "78%", "paused" })
                 EXPECT_TRUE(app.FindByText(text) != ID::Invalid()) << text;
-            const std::vector<ID> bars = WithStyle(app.theme.progressBarSmallStyleRef);
+            const std::vector<ID> bars = WithStyle(GetDialogStyles(app).progressBarSmallStyleRef);
             ASSERT_EQ(bars.size(), 3u);
-            EXPECT_EQ(FillOf(bars[2]).style, SlotOf(app.theme.progressFillPausedStyleRef));
-            const std::vector<ID> cancels = WithStyle(app.theme.taskProgressCancelStyleRef);
+            EXPECT_EQ(FillOf(bars[2]).style, SlotOf(GetDialogStyles(app).progressFillPausedStyleRef));
+            const std::vector<ID> cancels = WithStyle(GetDialogStyles(app).taskProgressCancelStyleRef);
             ASSERT_EQ(cancels.size(), 2u) << "none for the task without onCancel";
 
             // Above the pill, its right edge on the pill's.
             const IntRect p = app.GetElementRect(pill);
-            const std::vector<ID> popover = WithStyle(app.theme.tasksPopoverStyleRef);
+            const std::vector<ID> popover = WithStyle(GetDialogStyles(app).tasksPopoverStyleRef);
             ASSERT_EQ(popover.size(), 1u);
             const IntRect w = app.GetElementRect(popover[0]);
             EXPECT_LE(w.y + w.h, p.y) << "popover " << w.x << "," << w.y << " " << w.w << "x" << w.h
@@ -513,12 +514,12 @@ namespace tachyon
             frame();
             frame();
             ASSERT_TRUE(open);
-            const std::vector<ID> pauses = WithStyle(app.theme.taskProgressPauseStyleRef);
+            const std::vector<ID> pauses = WithStyle(GetDialogStyles(app).taskProgressPauseStyleRef);
             ASSERT_EQ(pauses.size(), 2u);
             EXPECT_EQ(IconOf(pauses[0]), app.theme.timelinePauseIcon) << "running: pause";
             EXPECT_EQ(IconOf(pauses[1]), app.theme.timelinePlayIcon) << "paused: resume";
-            EXPECT_LT(app.GetElementRect(pauses[0]).x, app.GetElementRect(WithStyle(app.theme.taskProgressCancelStyleRef).at(0)).x);
-            app.mouseWindow = WithStyle(app.theme.tasksPopoverStyleRef).at(0);
+            EXPECT_LT(app.GetElementRect(pauses[0]).x, app.GetElementRect(WithStyle(GetDialogStyles(app).taskProgressCancelStyleRef).at(0)).x);
+            app.mouseWindow = WithStyle(GetDialogStyles(app).tasksPopoverStyleRef).at(0);
             Click(pauses[1]);
             frame();
             frame();
@@ -534,7 +535,7 @@ namespace tachyon
             frame();
             frame();
             ASSERT_TRUE(open);
-            closeWindow = WithStyle(app.theme.tasksPopoverStyleRef).at(0);
+            closeWindow = WithStyle(GetDialogStyles(app).tasksPopoverStyleRef).at(0);
             frame();
             EXPECT_FALSE(open);
 

@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <gui_controls/gui_application_internal.h>
+#include <gui_dialogs/gui_dialogs.h>
 #include <gui_core/graphics/gui_primitive_renderer.h>
 #include <gui_core/graphics/null/gui_null_graphics_context.h>
 #include <gui_core/windows/null/gui_null_window_backend.h>
@@ -224,7 +225,7 @@ namespace tachyon
                     if (cached)
                         EndCached();
                     if (spinner)
-                        Spinner(idManager.AllocateDynamicID("spinner"));
+                        Spinner(*this, idManager.AllocateDynamicID("spinner"));
                     if (still)
                         RegisterElement(Element{ .id = idManager.AllocateDynamicID("still"), .styleRef = theme.emptyHorzStyleRef,
                                                  .flags = ElementFlags::NoInput | ElementFlags::Animated },
@@ -415,11 +416,11 @@ namespace tachyon
         TEST_F(RedrawTest, AToastAsksForAFrame)
         {
             app.Settle();
-            const ToastID toast = app.ShowToast(ToastDesc{ .title = "Saved" });
+            const ToastID toast = ShowToast(app, ToastDesc{ .title = "Saved" });
             EXPECT_TRUE(app.NeedsFrame());
             app.Settle();
             EXPECT_FALSE(app.NeedsFrame());
-            app.DismissToast(toast);
+            DismissToast(app, toast);
             EXPECT_TRUE(app.NeedsFrame());
         }
 

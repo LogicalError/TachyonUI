@@ -970,6 +970,56 @@ A pen on a tablet or pen display drives the pointer as a mouse does.
   app.InjectMouseDown(at);
   ```
 
+## Controls outside GUIApplication
+
+A library of controls on top of `gui_controls` (such as `gui_dialogs`), or an app's own,
+can't add members to `GUIApplication`. Its controls are free functions that take the app.
+
+- The app comes first; the rest is as a member control's would be:
+
+  ```cpp
+  void Rating(GUIApplication& app, ID id, int& stars, LayoutOverride&& constraints = {});
+  ```
+
+- What it keeps from frame to frame, and its styles, live in an `AppExtension`
+  (`gui_controls/gui_app_extension.h`): one per app, made the first time
+  `app.Extension<T>()` asks for it, kept until `Cleanup`.
+
+  ```cpp
+  class Ratings : public AppExtension
+  {
+  public:
+      explicit Ratings(GUIApplication& app) : AppExtension(app) {}
+      void OnStylesLoaded() override { starStyle = app.theme.GetStyle("rating-star"); }
+      StyleRef starStyle{};
+  };
+
+  void Rating(GUIApplication& app, ID id, int& stars, LayoutOverride&& constraints)
+  {
+      Ratings& ratings = app.Extension<Ratings>();
+      app.BeginHorizontal(id, std::move(constraints));
+      ...
+  }
+  ```
+
+- Its hooks run with the app, in the order the extensions were made:
+  - `OnStylesLoaded`: after each theme load, which clears every `StyleRef`; look the
+    extension's styles up here by their CSS classes
+  - `OnPostConstruct`: every element of the frame is declared, before layout
+  - `OnEndFrame`: drop the state of controls no longer built
+  - `OnCleanup`: give back static IDs and close windows, before the extension is destroyed
+- A lambda that runs later (an event handler, a post-layout callback) captures `&app` and
+  gets the extension again inside, rather than holding on to it.
+- What a control inside `GUIApplication` uses that isn't otherwise public is in the
+  Extensions group of `gui_application.h`:
+  - `ScheduleFrameAt`: a frame at a later time, for a control that changes by itself
+  - `CloseOnPressOutside`: a popover that closes on a press elsewhere
+  - `RetireWindow`: close a popup window whose state went
+  - `AppColorStyle`: a color style of the control's own, for a color the app gives
+  - `ButtonGroupItemStyle` and `NoteButtonGroupItem`: a button of its own inside
+    `BeginButtonGroup`
+  - `LastStatusBar`: where a window's status bar is
+
 ## Decide for each control
 
 Do it the same way as similar controls:

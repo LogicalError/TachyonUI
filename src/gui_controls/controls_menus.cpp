@@ -787,4 +787,11 @@ namespace tachyon
         if (menuManager.currentDepth <= -1)
             menuManager.requestCloseAll = false;
     }
+
+    bool GUIApplication::CloseRequested(ID windowID)
+    {
+        const bool fromTitleBar = m_closeRequests.erase(windowID) > 0;
+        const bool fromOS       = windowManager->TakeCloseRequest(windowID);
+        return fromTitleBar || fromOS;
+    }
 }

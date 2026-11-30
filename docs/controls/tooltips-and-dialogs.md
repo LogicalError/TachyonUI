@@ -200,13 +200,24 @@ automatic: there's nothing to declare.
 
 ## Message dialogs
 
+Message dialogs, toasts and banners are in the dialogs library, not in `GUIApplication`:
+
+- link `TachyonUI::gui_dialogs` and include `<gui_dialogs/gui_dialogs.h>`
+- each is a free function whose first argument is the app: inside your app class that's
+  `*this`, elsewhere your app object
+
+  ```cpp
+  ShowToast(*this, ToastDesc{ .title = "Saved" });   // in your app class
+  ShowToast(app, ToastDesc{ .title = "Saved" });     // anywhere else
+  ```
+
 ### MessageDialog
 
 A message dialog asks the user a question, with a button for each answer, such as
 "Cancel" and "Quit".
 
 ```cpp
-int MessageDialog(ID id, const MessageDialogDesc& desc, StyleRef style);
+int MessageDialog(GUIApplication& app, ID id, const MessageDialogDesc& desc, StyleRef style);
 ```
 
 - It's centered, and modal: the user can't use the rest of the app until they answer.
@@ -243,7 +254,7 @@ static constexpr MessageButton kButtons[] = {
     { .label = "Cancel" },
     { .label = "Quit", .kind = MessageButtonKind::Danger },
 };
-const int choice = MessageDialog(quitDialogID, MessageDialogDesc{
+const int choice = MessageDialog(*this, quitDialogID, MessageDialogDesc{
     .icon = MessageIcon::Quit, .title = "Quit?", .message = "Unsaved edits will be lost.",
     .buttons = kButtons, .defaultButton = 0, .cancelButton = 0 });
 if (choice == 1) applicationQuit = true;
@@ -262,7 +273,7 @@ static constexpr MessageButton kSaveButtons[] = {
     { .label = "Cancel" },
     { .label = "Save", .kind = MessageButtonKind::Primary },
 };
-const int answer = MessageDialog(MessageDialogDesc{
+const int answer = MessageDialog(*this, MessageDialogDesc{
     .icon = MessageIcon::Warning, .title = "Save changes before closing?",
     .buttons = kSaveButtons, .defaultButton = 2, .cancelButton = 1,
     .items = affected, .dontAskAgain = &dontAskAgain });
@@ -277,7 +288,7 @@ static constexpr MessageButton kNameButtons[] = {
     { .label = "Cancel" },
     { .label = "Save", .kind = MessageButtonKind::Primary },
 };
-const int answer = MessageDialog(MessageDialogDesc{
+const int answer = MessageDialog(*this, MessageDialogDesc{
     .icon = MessageIcon::Question, .title = "Save this layout as?",
     .message = "Saved layouts can be picked for any document.",
     .buttons = kNameButtons, .defaultButton = 1, .cancelButton = 0, .input = &layoutName });
@@ -293,14 +304,14 @@ A toast is a short message that pops up in a corner of the window and goes away 
 itself, such as "Build succeeded". It doesn't interrupt the user.
 
 ```cpp
-ToastID    ShowToast(ToastDesc desc);
-ToastDesc* FindToast(ToastID toast);
-void       DismissToast(ToastID toast);
-void       Toasts();
+ToastID    ShowToast(GUIApplication& app, ToastDesc desc);
+ToastDesc* FindToast(GUIApplication& app, ToastID toast);
+void       DismissToast(GUIApplication& app, ToastID toast);
+void       Toasts(GUIApplication& app);
 ```
 
 - `ShowToast` adds a toast.
-- Call `Toasts()` last in a window. It draws the toasts:
+- Call `Toasts(app)` last in a window. It draws the toasts:
   - in the bottom-right corner, 16 px from the edges
   - or, in a window with a status bar (`BeginStatusBar`), 16 px above it, so it stays readable
   - over the content
@@ -338,7 +349,7 @@ The CSS classes:
 - `toast-earlier`
 
 ```cpp
-ShowToast(ToastDesc{ .severity = Severity::Error, .title = "Shader compile failed",
+ShowToast(*this, ToastDesc{ .severity = Severity::Error, .title = "Shader compile failed",
                      .body = "Terrain.shader:118", .monospaceBody = true,
                      .actions = { { "Show log", [this] { ShowLog(); } } } });
 ```
@@ -347,20 +358,20 @@ A toast with a progress bar, updated every frame, and drawn last in the window:
 
 ```cpp
 // Once: member ToastID uploadToast
-uploadToast = ShowToast(ToastDesc{ .title = "Uploading build", .progress = 0.0f });
+uploadToast = ShowToast(*this, ToastDesc{ .title = "Uploading build", .progress = 0.0f });
 
 // Each frame, inside the window:
-if (ToastDesc* upload = FindToast(uploadToast))
+if (ToastDesc* upload = FindToast(*this, uploadToast))
 {
     upload->progress = uploadDone;   // member: float uploadDone, 0 to 1
     if (uploadDone >= 1.0f)
         upload->title = "Uploaded build";
 }
-Toasts();
+Toasts(*this);
 ```
 
 ```cpp
-Button("Cancel upload", [this] { DismissToast(uploadToast); });
+Button("Cancel upload", [this] { DismissToast(*this, uploadToast); });
 ```
 
 ### Banner
@@ -368,7 +379,7 @@ Button("Cancel upload", [this] { DismissToast(uploadToast); });
 A banner is a message across the top of a panel, tinted in the color of its severity.
 
 ```cpp
-void Banner(ID id, Severity severity, const GUIContent& message, std::span<const BannerAction> actions = {},
+void Banner(GUIApplication& app, ID id, Severity severity, const GUIContent& message, std::span<const BannerAction> actions = {},
             LayoutOverride&& constraints = {});
 ```
 
@@ -387,12 +398,12 @@ const BannerAction actions[] = {
     { "Discard", [this] { Discard(); } },
     { "Save",    [this] { Save(); }, BannerActionKind::Primary },
 };
-Banner(idManager.AllocateDynamicID("unsaved"), Severity::Warning, "Scene has unsaved changes", actions);
+Banner(*this, idManager.AllocateDynamicID("unsaved"), Severity::Warning, "Scene has unsaved changes", actions);
 ```
 
 ```cpp
 const BannerAction links[] = { { "Learn more", [this] { showHelp = true; }, BannerActionKind::Link } };
-Banner(Severity::Info, "This project uses an older file format.", links);
+Banner(*this, Severity::Info, "This project uses an older file format.", links);
 ```
 
 ---

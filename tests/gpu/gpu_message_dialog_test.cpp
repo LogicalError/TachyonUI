@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <gui_controls/gui_application_internal.h>
+#include <gui_dialogs/gui_dialogs.h>
 
 #include <algorithm>
 #include <string>
@@ -35,7 +36,7 @@ namespace
             const MessageDialogItem items[] = { { .name = names[0] }, { .name = names[1] } };
             if (BeginWindow(windowID, "Owner", theme.windowStyleRef, LayoutOverride{}.Size(900, 600)))
             {
-                (void)MessageDialog(dialogID, MessageDialogDesc{
+                (void)MessageDialog(*this, dialogID, MessageDialogDesc{
                     .icon = MessageIcon::Quit, .title = "Quit Test?", .message = kMessage,
                     .buttons = kButtons, .defaultButton = 2, .cancelButton = 1, .items = items });
             }

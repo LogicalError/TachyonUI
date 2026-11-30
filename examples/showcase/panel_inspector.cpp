@@ -1,4 +1,5 @@
 #include "application.h"
+#include <gui_dialogs/gui_dialogs.h>
 
 #include <gui_core/diagnostics/gui_logging.h>
 
@@ -420,7 +421,7 @@ namespace tachyon
                 { "Discard", [this] { showcase.inspectorUnsaved = false; } },
                 { "Save",    [this] { showcase.inspectorUnsaved = false; }, BannerActionKind::Primary },
             };
-            Banner(idManager.AllocateDynamicID("inspectorUnsaved"), Severity::Warning, "Scene has unsaved changes", actions,
+            Banner(*this, idManager.AllocateDynamicID("inspectorUnsaved"), Severity::Warning, "Scene has unsaved changes", actions,
                    tachyon::LayoutOverride::Auto().NoShrink());
         }
         if (showcase.inspectorReadOnly)
@@ -428,7 +429,7 @@ namespace tachyon
             const BannerAction actions[] = {
                 { "Make editable", [this] { showcase.inspectorReadOnly = false; }, BannerActionKind::Link },
             };
-            Banner(idManager.AllocateDynamicID("inspectorReadOnly"), Severity::Info,
+            Banner(*this, idManager.AllocateDynamicID("inspectorReadOnly"), Severity::Info,
                    { showcase.visibilityLockIcon, "Read-only \u2014 this asset comes from a package" }, actions,
                    tachyon::LayoutOverride::Auto().NoShrink());
         }

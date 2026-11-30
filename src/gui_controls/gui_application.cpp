@@ -10,6 +10,7 @@
 #include <gui_core/graphics/gui_default_graphics_context.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <thread>
 #include <filesystem>
@@ -290,32 +291,48 @@ namespace tachyon
             m_listItemIndexByID.clear();
             m_gridItemRenameByID.clear();
         });
-        // Scrims go over windows once everything in them is declared.
-        // The toasts over everything their window built, wherever in it Toasts was called; a
-        // modal's scrim, after them, still dims them.
-        m_frame.OnPostConstruct([this](FrameContext&)
-        {
-            if (!std::exchange(m_toastsBuilt, false))
-                return;
-            ElementRef stack = elementStorage.FindElementRefByID(m_toastStackID);
-            if (!elementStorage.IsValidRef(stack))
-                return;
-            // Its window's last child, so the pointer finds it first; then drawn last.
-            const IndexRange siblings = elementStorage.GetChildRange(elementStorage.GetParentRef(stack));
-            if (!siblings.Empty() && stack.index + 1 < siblings.end)
-            {
-                if (elementStorage.MoveChild(stack.depth, siblings.begin, stack.index - siblings.begin,
-                                             siblings.end - 1 - siblings.begin) == ElementStorageResult::Success)
-                {
-                    windowRegistry.ApplyElementMove(elementStorage.LastMove());
-                    stack = elementStorage.FindElementRefByID(m_toastStackID);
-                }
-            }
-            if (elementStorage.IsValidRef(stack))
-                windowRegistry.MoveSubtreeToEnd(stack);
-        });
-        m_frame.OnPostConstruct([this](FrameContext& ctx) { DrawScrims(ctx.elapsedTimeSecs); });
         m_frame.OnEndFrame([this](FrameContext&) { PruneStaleControlState(); });
+        // The extensions', after the app's own. An extension made during a frame's construction
+        // takes part from that frame's post-construct on.
+        m_frame.OnPostConstruct([this](FrameContext& ctx)
+        {
+            for (size_t i = 0; i < m_extensionOrder.size(); ++i)   // a hook may make another
+                m_extensionOrder[i]->OnPostConstruct(ctx.elapsedTimeSecs);
+        });
+        m_frame.OnEndFrame([this](FrameContext&)
+        {
+            for (size_t i = 0; i < m_extensionOrder.size(); ++i)
+                m_extensionOrder[i]->OnEndFrame();
+        });
+    }
+
+    void GUIApplication::AddExtension(size_t slot, std::unique_ptr<AppExtension> extension)
+    {
+        AppExtension* made = extension.get();
+        m_extensions[slot] = std::move(extension);
+        m_extensionOrder.push_back(made);
+        if (m_stylesLoaded)
+            made->OnStylesLoaded();
+    }
+
+    void GUIApplication::CleanupExtensions()
+    {
+        for (size_t i = 0; i < m_extensionOrder.size(); ++i)
+            m_extensionOrder[i]->OnCleanup();
+        for (size_t i = m_extensionOrder.size(); i-- > 0; )
+            for (std::unique_ptr<AppExtension>& owned : m_extensions)
+                if (owned.get() == m_extensionOrder[i])
+                    owned.reset();
+        m_extensionOrder.clear();
+        m_extensions.clear();
+    }
+
+    void GUIApplication::RetireWindow(ID windowID)
+    {
+        if (windowID == ID::Invalid())
+            return;
+        (void)windowManager->RequestClose(windowID);
+        m_retiredWindows.push_back({ windowID, 4 });
     }
 
     void GUIApplication::PruneStaleControlState()
@@ -323,7 +340,6 @@ namespace tachyon
         m_menuRects->EndFrame();
         m_sliderFieldTrack->EndFrame();
         m_panelContentIDs.EndFrame();
-        m_busyButtonWidths.EndFrame();
         m_titleBars.EndFrame();
 
         // A popup window of state that went is closed now and its ID given back later, once
@@ -335,14 +351,7 @@ namespace tachyon
                 m_retiredWindows[i] = m_retiredWindows.back();
                 m_retiredWindows.pop_back();
             }
-        auto retire = [this](ID windowID) {
-            if (windowID == ID::Invalid())
-                return;
-            (void)windowManager->RequestClose(windowID);
-            m_retiredWindows.push_back({ windowID, 4 });
-        };
-        m_tasksPopovers.EndFrame([&](ID, TasksPopover& popover) { retire(popover.windowID); return true; });
-        m_autocomplete.EndFrame([&](ID, AutocompleteState& state) { retire(state.listWindowID); return true; });
+        m_autocomplete.EndFrame([&](ID, AutocompleteState& state) { RetireWindow(state.listWindowID); return true; });
     }
 
     void GUIApplication::ReportMisuse(const char* message) { Diagnostics::ReportMisuse(kLogApp, message); }
@@ -416,6 +425,12 @@ namespace tachyon
         });
     }
 
+    size_t detail::NextAppExtensionSlot()
+    {
+        static std::atomic<size_t> next{ 0 };
+        return next.fetch_add(1, std::memory_order_relaxed);
+    }
+
     GUIApplication::~GUIApplication()
     {
         // This class's Cleanup: a derived one's members are gone by now.
@@ -425,6 +440,8 @@ namespace tachyon
 
     void GUIApplication::ReleaseOwnIDs()
     {
+        // The extensions give back theirs first, while the windows and the rest they use are here.
+        CleanupExtensions();
         // Torn-off windows: their panels are hidden and destroyed with them, and their IDs and
         // trees' go back.
         while (!m_floatingDockWindows.empty())
@@ -440,12 +457,6 @@ namespace tachyon
         release(tabDragGhostWindowID);
         release(m_colorPickerSub->State().windowID);
         release(m_gradientEditorSub->State().windowID);
-        for (ShownToast& toast : m_toasts)
-            release(toast.id);
-        m_toasts.clear();
-        release(m_toastStackID);
-        m_tasksPopovers.ForEach([&](ID, TasksPopover& popover) { release(popover.windowID); });
-        m_tasksPopovers.Clear();
         m_autocomplete.ForEach([&](ID, AutocompleteState& state) { release(state.listWindowID); });
         m_autocomplete.Clear();
         for (RetiredWindow& retired : m_retiredWindows)
@@ -460,6 +471,8 @@ namespace tachyon
         // The IDs it made for itself go back while what holds them is still here.
         if (m_initialized)
             ReleaseOwnIDs();
+        else
+            CleanupExtensions();
         // A theme switch still crossfading holds images of its windows.
         if (graphicsContext != nullptr)
             EndThemeCrossfade();
@@ -502,8 +515,12 @@ namespace tachyon
             m_loadedThemePath = m_themePath;
             m_loadedFontScale = m_globalFontScale;
             m_loadedAccent    = m_accent;
+            m_stylesLoaded    = true;
+            for (size_t i = 0; i < m_extensionOrder.size(); ++i)   // a hook may make another
+                m_extensionOrder[i]->OnStylesLoaded();
             return {};
         }
+        m_stylesLoaded = false;
         TACHYON_LOG_ERROR(kLogApp, "could not load theme {}", m_themePath);
         return Error{ ErrorCode::ParseFailed, "could not load theme " + m_themePath };
     }
@@ -754,8 +771,6 @@ namespace tachyon
         styleManager.ClearAll();
         m_colorPickerSub->ForgetStyles();
         m_gradientEditorSub->ForgetStyles();
-        for (auto& [window, scrim] : m_scrims)
-            scrim.color = VisualColorStyleIndex::Invalid;
         if (textSystem) textSystem->ClearCache();
         m_themeReload = InitializeStyles();
         bool loaded = m_themeReload.HasValue();

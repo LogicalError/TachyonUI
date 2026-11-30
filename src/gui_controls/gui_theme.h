@@ -183,22 +183,6 @@ namespace tachyon
         StyleRef dialogButtonStyleRef {};               ///< dialog: a secondary button (Cancel)
         StyleRef dialogPrimaryButtonStyleRef {};        ///< dialog: the primary button (OK); .dialog-button-primary
         StyleRef dialogDangerButtonStyleRef {};         ///< dialog: a destructive button (Quit, Delete); .dialog-button-danger
-        StyleRef messageBoxStyleRef {};                 ///< MessageDialog: the window
-        StyleRef messageBoxCloseStyleRef {};            ///< MessageDialog: the close button, top right
-        StyleRef messageBoxBodyStyleRef {};             ///< MessageDialog: the icon and text row
-        StyleRef messageBoxWarningStyleRef {};          ///< MessageDialog: severity circle, warning / quit
-        StyleRef messageBoxQuestionStyleRef {};         ///< MessageDialog: severity circle, question / info
-        StyleRef messageBoxErrorStyleRef {};            ///< MessageDialog: severity circle, error
-        StyleRef messageBoxTextStyleRef {};             ///< MessageDialog: title, message and extras
-        StyleRef messageBoxTitleStyleRef {};            ///< MessageDialog: the title
-        StyleRef messageBoxMessageStyleRef {};          ///< MessageDialog: the message
-        StyleRef messageBoxWellStyleRef {};             ///< MessageDialog: the affected items
-        StyleRef messageBoxItemStyleRef {};             ///< MessageDialog: an affected item's row
-        StyleRef messageBoxItemDotStyleRef {};          ///< MessageDialog: an affected item's dot
-        StyleRef messageBoxItemNameStyleRef {};         ///< MessageDialog: an affected item's name
-        StyleRef messageBoxItemMetaStyleRef {};         ///< MessageDialog: an affected item's extra info
-        StyleRef messageBoxDetailsToggleStyleRef {};    ///< MessageDialog: "Details" with its chevron
-        StyleRef messageBoxDetailsStyleRef {};          ///< MessageDialog: the details, monospace in a well
         StyleRef checkboxStyleRef {};                   ///< Checkbox: the control
         StyleRef checkboxBoxStyleRef {};                ///< Checkbox: the box
         StyleRef checkboxLabelStyleRef {};              ///< Checkbox: its label
@@ -509,50 +493,7 @@ namespace tachyon
 
         /// @name Progress and loading
         ///@{
-        StyleRef progressBarStyleRef {};         ///< ProgressBar's track, 6px high
-        StyleRef progressBarSmallStyleRef {};    ///< the 4px track, for lists and the status bar
-        StyleRef progressFillStyleRef {};        ///< the part done
-        StyleRef progressFillFailedStyleRef {};  ///< the part done of a failed one, in the error color
-        StyleRef progressSegmentStyleRef {};     ///< the segment sliding along a bar of unknown length
-        StyleRef circularProgressStyleRef {};    ///< CircularProgress: its size and its percentage's text
-        StyleRef skeletonStyleRef {};            ///< Skeleton: a placeholder bar
-        StyleRef skeletonShineStyleRef {};       ///< the shine sweeping across it
-        tachyon::VisualColorStyleIndex progressTrackColor {};   ///< --line-subtle: a spinner's ring
-        tachyon::VisualColorStyleIndex progressArcColor {};     ///< --accent: a spinner's arc
-        StyleRef progressFillPausedStyleRef {};  ///< the part done of a paused one, in the warning color
-        StyleRef taskProgressStyleRef {};        ///< TaskProgress: name row, bar, detail
-        StyleRef taskProgressHeaderStyleRef {};  ///< its name row
-        StyleRef taskProgressNameStyleRef {};    ///< the name
-        StyleRef taskProgressFailedStyleRef {};  ///< the name with the error icon
-        StyleRef taskProgressDoneStyleRef {};    ///< the name with the check
-        StyleRef taskProgressPercentStyleRef {}; ///< the percent, monospace
-        StyleRef taskProgressNoteStyleRef {};    ///< a note such as the time taken, monospace
-        StyleRef taskProgressCancelStyleRef {};  ///< the cancel button
-        StyleRef taskProgressRetryStyleRef {};   ///< the Retry button
-        StyleRef taskProgressPauseStyleRef {};   ///< a background task's pause / resume button
-        StyleRef taskProgressDetailStyleRef {};  ///< the line under the bar
-        StyleRef taskProgressErrorStyleRef {};   ///< the line under the bar once failed: why
-        StyleRef progressStepsStyleRef {};       ///< ProgressSteps: the rows
-        StyleRef progressStepStyleRef {};        ///< a step's row
-        StyleRef progressStepDoneStyleRef {};    ///< a done step's glyph: a check on an --ok disc
-        StyleRef progressStepFailedStyleRef {};  ///< a failed step's: a cross on an --error disc
-        StyleRef progressStepWaitingStyleRef {}; ///< a pending step's: a dashed ring
-        StyleRef progressStepPausedStyleRef {};  ///< a paused step's: a dashed ring in --warn
-        StyleRef progressStepBodyStyleRef {};    ///< its name and bar
-        StyleRef progressStepNameStyleRef {};    ///< the name of a step started or done
-        StyleRef progressStepPendingStyleRef {}; ///< the name of a step to come
-        StyleRef progressStepHeaderStyleRef {};  ///< a step's line: glyph, name and note
-        StyleRef progressStepErrorStyleRef {};   ///< "failed", at the end of a failed step's line
-        StyleRef statusProgressStyleRef {};      ///< StatusProgress: spinner, name, bar, count
         StyleRef statusTextMonoStyleRef {};      ///< a status bar's count, monospace
-        StyleRef tasksPillStyleRef {};           ///< BackgroundTasks' "3 tasks" pill
-        StyleRef tasksPopoverStyleRef {};        ///< its popover
-        StyleRef tasksPopoverHeaderStyleRef {};  ///< "Background tasks" and the count running
-        StyleRef tasksPopoverTitleStyleRef {};   ///< "Background tasks"
-        StyleRef tasksPopoverCountStyleRef {};   ///< the count running
-        StyleRef tasksRowStyleRef {};            ///< a task's row
-        StyleRef tasksRowBodyStyleRef {};        ///< its name and bar
-        StyleRef tasksRowStateStyleRef {};       ///< its percent or state, monospace
         StyleRef timelineStyleRef {};            ///< Timeline: the row
         StyleRef timelineTransportStyleRef {};   ///< its buttons
         StyleRef timelineButtonStyleRef {};      ///< a transport button: start, step, end
@@ -644,32 +585,6 @@ namespace tachyon
         IconID spinnerIcons[kSpinnerFrames] {};
         /// The spinner frame at `timeSecs`: a turn every 0.8 s.
         IconID SpinnerIcon(float timeSecs) const;
-        ///@}
-
-        /// @name Toasts and banners
-        /// The circle, banner and banner message come per severity, indexed by Severity.
-        ///@{
-        StyleRef toastStackStyleRef {};       ///< the toasts, a column in the window's corner
-        StyleRef toastStyleRef {};            ///< one toast, on the popup surface
-        StyleRef toastCircleStyleRefs[4] {};  ///< .toast-circle-info, -success, -warning, -error
-        StyleRef toastContentStyleRef {};     ///< title row, body, progress and actions
-        StyleRef toastHeaderStyleRef {};      ///< the title and its time
-        StyleRef toastTitleStyleRef {};
-        StyleRef toastTimeStyleRef {};        ///< "now", "4 min"
-        StyleRef toastBodyStyleRef {};
-        StyleRef toastBodyMonoStyleRef {};    ///< a body of code or file locations
-        StyleRef toastProgressStyleRef {};    ///< the progress bar's track
-        StyleRef toastProgressFillStyleRef {};
-        StyleRef toastActionsStyleRef {};     ///< the row of actions
-        StyleRef toastActionStyleRef {};      ///< the first action, in the link color
-        StyleRef toastActionSecondaryStyleRef {};
-        StyleRef toastDismissStyleRef {};
-        StyleRef toastEarlierStyleRef {};     ///< "+N earlier"
-        StyleRef bannerStyleRefs[4] {};       ///< .banner-info, -success, -warning, -error
-        StyleRef bannerMessageStyleRefs[4] {}; ///< .banner-message-info, ...: the icon in the severity's color
-        StyleRef bannerPrimaryStyleRef {};    ///< BannerActionKind::Primary
-        StyleRef bannerSecondaryStyleRef {};
-        StyleRef bannerLinkStyleRef {};
         ///@}
 
         /// @name Documents
@@ -907,6 +822,12 @@ namespace tachyon
 
         /// Measures the font-dependent metrics above. Call after every LoadTheme.
         void ComputeRowMetrics(StyleManager& styleManager, ITextSystem& textSystem);
+
+        /// A color variable's color (`name` such as "--accent"), registered after the theme
+        /// loaded; `fallback` when the theme has no such color. Its fills are kept apart, so
+        /// ShowVariableColor can write a new one into them. For drawing in a theme color, as a
+        /// control outside the library looks one up after each load.
+        VisualColorStyleIndex VariableColor(StyleManager& styleManager, const char* name, color4f fallback);
     private:
         /// Hashes a name as a string_view, so GetColor looks one up without making a string.
         struct NameHash
@@ -918,9 +839,6 @@ namespace tachyon
         std::vector<CustomPropertyInfo>                 m_variables;
         std::unordered_map<std::string, CustomProperty> m_variableValues;
         std::unordered_map<std::string, uint16_t>       m_colorVariables;   ///< ColorStyle::variable of each
-        /// A variable's color, as registered: its fills are kept apart, so ShowVariableColor
-        /// can write a new one into them.
-        VisualColorStyleIndex VariableColor(StyleManager& styleManager, const char* name, color4f fallback);
         bool m_isLight = false;
         std::map<std::string, StyleRef, std::less<>> m_classStyles;  ///< every class in the style files
         mutable std::set<std::string, std::less<>>   m_missingWarned;

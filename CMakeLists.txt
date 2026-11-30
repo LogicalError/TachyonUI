@@ -134,7 +134,7 @@ endif()
 
 # ---- Packaging -------------------------------------------------------------
 # `cmake --install <build> --config Debug|Release --prefix <dir>` produces a
-# self-contained package: the gui_core / gui_controls / gui_backend_* libraries, their headers,
+# self-contained package: the gui_core / gui_controls / gui_dialogs / gui_backend_* libraries, their headers,
 # runtime resources (themes, fonts, icons, compiled shaders), and the bundled
 # third-party libraries, plus a TachyonUIConfig.cmake so consumers use
 # find_package(TachyonUI CONFIG). Install both configurations into the same
@@ -150,7 +150,7 @@ if(TACHYON_INSTALL)
 
   # gui_backend_default is an object library: its object file is installed, and a program
   # that links it gets that file on its link line.
-  install(TARGETS gui_core gui_controls ${TACHYON_BACKEND_TARGETS}
+  install(TARGETS gui_core gui_controls gui_dialogs ${TACHYON_BACKEND_TARGETS}
     EXPORT TachyonUITargets
     ARCHIVE DESTINATION "lib/$<CONFIG>"
     OBJECTS DESTINATION "lib/$<CONFIG>/objects")
@@ -160,7 +160,7 @@ if(TACHYON_INSTALL)
   if(NOT TACHYON_SDL)
     list(APPEND _tachyon_header_excludes PATTERN "sdl" EXCLUDE)
   endif()
-  install(DIRECTORY src/gui_core src/gui_controls
+  install(DIRECTORY src/gui_core src/gui_controls src/gui_dialogs
     DESTINATION include
     FILES_MATCHING PATTERN "*.h"
     ${_tachyon_header_excludes})

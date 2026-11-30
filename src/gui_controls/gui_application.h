@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <type_traits>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -65,7 +66,6 @@
 #include <gui_controls/gui_dock_node.h>
 #include <gui_controls/gui_theme.h>
 #include <gui_controls/gui_content.h>
-#include <gui_controls/gui_progress_types.h>
 #include <gui_controls/gui_curve_types.h>
 #include <gui_controls/gui_plot_types.h>
 #include <gui_controls/gui_viewport_types.h>
@@ -79,7 +79,6 @@
 #include <gui_controls/gui_tree_grid_types.h>
 #include <gui_controls/gui_docking_types.h>
 #include <gui_controls/gui_layout_presets.h>
-#include <gui_controls/gui_notification_types.h>
 
 #include <gui_controls/subsystems/gui_subsystem_state.h>
 #include <gui_controls/subsystems/gui_label_group_subsystem.h>
@@ -88,6 +87,7 @@
 #include <gui_controls/subsystems/gui_gradient_editor_subsystem.h>
 #include <gui_controls/subsystems/gui_reorderable_subsystem.h>
 #include <gui_controls/subsystems/gui_ui_cache_subsystem.h>
+#include <gui_controls/gui_app_extension.h>
 
 namespace tachyon
 {
@@ -106,49 +106,6 @@ namespace tachyon
     /// reported; other failures assert.
     void VERIFY(RequestCloseResult result);
 
-
-    // ---- MessageDialog: a modal question (GUIApplication::MessageDialog) ----
-    /// The icon beside a MessageDialog's text.
-    enum class MessageIcon : uint8_t { Warning, Quit, Question, Info, Error };
-    /// How a MessageButton is styled: Primary for the main choice, Danger for a destructive one.
-    enum class MessageButtonKind : uint8_t { Secondary, Primary, Danger };
-
-    /// A button of a MessageDialog.
-    struct MessageButton
-    {
-        /// A verb that says what happens ("Quit", "Keep mine"), never Yes / No. Its first
-        /// letter is the Alt mnemonic.
-        std::string_view  label;
-        MessageButtonKind kind      = MessageButtonKind::Secondary;   ///< its look; see MessageButtonKind
-        bool              alignLeft = false;   ///< the alternative to the main choice ("Don't save")
-    };
-
-    /// An affected item, listed in a well: a name, an optional color dot and note, and a
-    /// checkbox when `checked` is set.
-    struct MessageDialogItem
-    {
-        std::string_view name;             ///< e.g. a file name
-        std::string_view meta;             ///< e.g. "12 edits"
-        color4f          color {};         ///< alpha 0: no dot
-        bool*            checked = nullptr;   ///< shows a checkbox bound to it when set
-    };
-
-    /// What a MessageDialog shows.
-    struct MessageDialogDesc
-    {
-        MessageIcon                        icon = MessageIcon::Question;   ///< beside the text
-        std::string_view                   title;      ///< a question: "Quit Test?"
-        std::string_view                   message;    ///< one or two sentences on what happens
-        std::span<const MessageButton>     buttons;    ///< MessageDialog returns an index into these
-        int                                defaultButton = 0;    ///< focused at first; Enter
-        int                                cancelButton  = -1;   ///< Esc and the close button; -1: the default one
-        std::span<const MessageDialogItem> items;      ///< affected items, listed in a well
-        bool*                              dontAskAgain = nullptr;   ///< shows "Don't ask again" when set
-        std::string_view                   details;    ///< collapsible technical details (mono)
-        /// Shows a text field editing it, under the message, with the keyboard in it at
-        /// first; Enter in it chooses the default button. For a name to give, say.
-        std::string*                       input = nullptr;
-    };
 
     // Outside GUIApplication: GCC can't use a nested struct's member initializers in a
     // default argument of the class being defined.
@@ -745,90 +702,6 @@ namespace tachyon
         /// As above, with the call site as the ID, in the theme's toggle style.
         inline bool Toggle(       bool& value, const GUIContent& content,                 LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Toggle(idManager.AllocateDynamicID(site), value, content, [&value](bool newValue){ value = newValue; }, theme.controls->toggle, std::move(constraints)); }
 
-        /// A button at work: a spinner in place of its icon and `busyText` ("Saving...") in
-        /// place of its text, as wide as it was before, and clicks ignored. While `busy` is
-        /// false it's an ordinary Button; empty `busyText` keeps the text.
-        bool        BusyButton(ID id, const GUIContent& content, bool busy, std::string_view busyText,
-                               std::function<void()> onClick, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's button style.
-        inline bool BusyButton(ID id, const GUIContent& content, bool busy, std::string_view busyText,
-                               std::function<void()> onClick, LayoutOverride&& constraints = {}) { return BusyButton(id, content, busy, busyText, std::move(onClick), theme.controls->button, std::move(constraints)); }
-
-        ///@}
-
-        /// @name Progress and loading
-        /// Spinners, the sliding segment and the skeleton's shine move every frame; a
-        /// BeginCached scope holding one is rebuilt every frame (ElementFlags::Animated).
-        ///@{
-
-        /// A bar `value` (0 to 1, clamped) of the way full; `failed` fills it in the error
-        /// color, for work that stopped. The theme's bar is 6px high; progressBarSmallStyleRef's
-        /// is 4px, for lists and the status bar.
-        void        ProgressBar(ID id, float value, bool failed, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, not failed, in the theme's bar style.
-        inline void ProgressBar(ID id, float value, LayoutOverride&& constraints = {}) { ProgressBar(id, value, false, theme.progressBarStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline void ProgressBar(       float value, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { ProgressBar(idManager.AllocateDynamicID(site), value, false, theme.progressBarStyleRef, std::move(constraints)); }
-
-        /// A bar for work of unknown length: a segment with soft ends slides along it, from
-        /// start to end every 1.2 s.
-        void        IndeterminateProgressBar(ID id, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's bar style.
-        inline void IndeterminateProgressBar(ID id, LayoutOverride&& constraints = {}) { IndeterminateProgressBar(id, theme.progressBarStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline void IndeterminateProgressBar(LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { IndeterminateProgressBar(idManager.AllocateDynamicID(site), theme.progressBarStyleRef, std::move(constraints)); }
-
-        /// A ring with an arc going round it, a turn every 0.8 s, in the theme's track and
-        /// accent colors: work under way. 12, 16 or 18px across unless `constraints` say.
-        void        Spinner(ID id, SpinnerSize size = SpinnerSize::Medium, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline void Spinner(SpinnerSize size = SpinnerSize::Medium, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { Spinner(idManager.AllocateDynamicID(site), size, std::move(constraints)); }
-
-        /// A ring filled `value` (0 to 1, clamped) of the way round, clockwise from the top,
-        /// the percentage in its middle. The theme's is 36px across.
-        void        CircularProgress(ID id, float value, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's style.
-        inline void CircularProgress(ID id, float value, LayoutOverride&& constraints = {}) { CircularProgress(id, value, theme.circularProgressStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline void CircularProgress(       float value, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { CircularProgress(idManager.AllocateDynamicID(site), value, theme.circularProgressStyleRef, std::move(constraints)); }
-
-        /// A placeholder bar where content is still loading, sized as the content it stands
-        /// for (give it a width), with a shine sweeping across it every 1.5 s; still with
-        /// reduced motion.
-        void        Skeleton(ID id, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's style.
-        inline void Skeleton(ID id, LayoutOverride&& constraints = {}) { Skeleton(id, theme.skeletonStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline void Skeleton(LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { Skeleton(idManager.AllocateDynamicID(site), theme.skeletonStyleRef, std::move(constraints)); }
-
-        /// A piece of work in full: its name and percent (or `note`) over its bar, a cancel
-        /// button when `onCancel` is set, and `detail` under it. Failed: the error icon, the bar
-        /// in the error color, the reason in error text and a Retry button when `onRetry` is
-        /// set, with a turning arrow. Done: a check, the name and `note` (how long it took) on one line.
-        void        TaskProgress(ID id, const ProgressTask& task, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline void TaskProgress(       const ProgressTask& task, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { TaskProgress(idManager.AllocateDynamicID(site), task, std::move(constraints)); }
-
-        /// The steps of a longer job, one a row: a glyph for its state (a check once done, a
-        /// spinner while running, a dashed ring while pending, a cross and "failed" once failed),
-        /// its name, and its `note` (or percent) at the end of the line; under the running one, a
-        /// small bar and its `detail`, in line with the names.
-        void        ProgressSteps(ID id, std::span<const ProgressTask> steps, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline void ProgressSteps(       std::span<const ProgressTask> steps, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { ProgressSteps(idManager.AllocateDynamicID(site), steps, std::move(constraints)); }
-
-        /// A piece of work in a status bar: a small spinner, its name, a 120px bar and its
-        /// `note` ("1,240 / 3,800") or percent.
-        void        StatusProgress(ID id, const ProgressTask& task, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline void StatusProgress(       const ProgressTask& task, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { StatusProgress(idManager.AllocateDynamicID(site), task, std::move(constraints)); }
-
-        /// A "3 tasks" pill with a chevron, for a status bar, that opens a popover listing `tasks`: each with its
-        /// name, a small bar, its percent or state and a cancel button when `onCancel` is set.
-        /// Shows nothing while `tasks` is empty. Returns whether the popover is open.
-        bool        BackgroundTasks(ID id, std::span<const ProgressTask> tasks, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline bool BackgroundTasks(       std::span<const ProgressTask> tasks, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return BackgroundTasks(idManager.AllocateDynamicID(site), tasks, std::move(constraints)); }
 
         ///@}
 
@@ -967,38 +840,6 @@ namespace tachyon
         inline bool Dropdown(       int& selected, std::initializer_list<std::string_view> options, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Dropdown(idManager.AllocateDynamicID(site), selected, std::span<const std::string_view>(options.begin(), options.size()), style, std::move(constraints)); }
         /// A section's name between items, e.g. "View", lined up with the labels.
         void        MenuHeader(std::string_view text);
-        /// A modal question with verb buttons, centered. Call it every frame while asking; it
-        /// returns the index of the button chosen (once, on the frame after), else -1. Esc and
-        /// the close button choose desc.cancelButton; Alt + a button's first letter chooses it.
-        int         MessageDialog(ID id, const MessageDialogDesc& desc, StyleRef style);
-        /// As above, in the theme's message box style.
-        inline int  MessageDialog(ID id, const MessageDialogDesc& desc) { return MessageDialog(id, desc, theme.messageBoxStyleRef); }
-        /// As above, with the call site as the ID.
-        inline int  MessageDialog(       const MessageDialogDesc& desc, StyleRef style, std::source_location site = std::source_location::current()) { return MessageDialog(idManager.AllocateDynamicID(site), desc, style); }
-        /// As above, with the call site as the ID, in the theme's message box style.
-        inline int  MessageDialog(       const MessageDialogDesc& desc, std::source_location site = std::source_location::current()) { return MessageDialog(idManager.AllocateDynamicID(site), desc, theme.messageBoxStyleRef); }
-
-        /// Shows a toast in the corner of the window that builds Toasts. Errors stay until
-        /// dismissed; the rest go after about 6 s (not while the pointer is over the toasts, nor
-        /// while a progress bar is short of 1).
-        ToastID     ShowToast(ToastDesc desc);
-        /// A shown toast's description, to change (its progress, its body); null once it's gone.
-        /// A change outside a frame shows at the next one: call RequestRedraw after it.
-        ToastDesc*  FindToast(ToastID toast);
-        /// Takes a toast away, as its close button does.
-        void        DismissToast(ToastID toast);
-        /// The toasts, in the current window's bottom-right corner over what's built before;
-        /// call it last in the window. The newest is nearest the corner; ones past the fourth
-        /// fold into a "+N earlier" pill, which shows them all.
-        void        Toasts();
-        /// A banner across the top of a panel: the message (`message.icon`, else the
-        /// severity's) on the severity's tint, then `actions`, right-aligned.
-        void        Banner(ID id, Severity severity, const GUIContent& message, std::span<const BannerAction> actions = {},
-                           LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline void Banner(Severity severity, const GUIContent& message, std::span<const BannerAction> actions = {},
-                           LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { Banner(idManager.AllocateDynamicID(site), severity, message, actions, std::move(constraints)); }
         /// Whether the user asked to close a window flagged WindowConfirmClose (its close
         /// button, Alt+F4, the OS quitting) since last asked. The window stays until the app
         /// closes it, e.g. after asking with a MessageDialog.
@@ -3000,10 +2841,70 @@ namespace tachyon
 
         ///@}
 
+        /// @name Extensions
+        /// A library of controls outside GUIApplication keeps its state per application in an
+        /// AppExtension (gui_app_extension.h).
+        ///@{
+
+        /// This application's T, made with T(*this) on first use and kept until Cleanup; its
+        /// hooks run from then on. T derives from AppExtension.
+        template<class T>
+        T& Extension()
+        {
+            static_assert(std::is_base_of_v<AppExtension, T>, "an extension derives from AppExtension");
+            const size_t slot = detail::AppExtensionSlot<T>();
+            if (slot >= m_extensions.size())
+                m_extensions.resize(slot + 1);
+            if (!m_extensions[slot])
+                AddExtension(slot, std::make_unique<T>(*this));
+            return static_cast<T&>(*m_extensions[slot]);
+        }
+
+        /// A color style of `owner`'s own for a color the app gives (and may change any frame):
+        /// changed in place while `owner` asks for it each frame, freed the frame after it
+        /// doesn't. RegisterColorStyle would add an entry for every color it's ever given.
+        VisualColorStyleIndex AppColorStyle(ID owner, color4f color);
+        /// A frame at frame-clock time `frameSecs`, for a control that changes by itself later
+        /// (a toast hiding). Call while building.
+        void ScheduleFrameAt(float frameSecs) { m_buildTimerAt = std::min(m_buildTimerAt, frameSecs); }
+        /// For a popup that isn't a menu (a list, a popover) and closes on a press outside its
+        /// elements, `inside` and `alsoInside` (the button that opens it, say): this frame,
+        /// `onPressOutside` runs on a press anywhere else. Call each frame it's open.
+        void CloseOnPressOutside(ID inside, ID alsoInside, std::function<void()> onPressOutside)
+        { m_pressOutsideWatches.push_back({ { inside, alsoInside }, std::move(onPressOutside) }); }
+        /// For a control drawn as a button of its own (BusyButton, say): inside a button group,
+        /// the style of the group's next button (first, middle or last) in place of `style`;
+        /// else `style`. Pass the control's element to NoteButtonGroupItem once registered.
+        StyleRef ButtonGroupItemStyle(StyleRef style);
+        /// The element of the button styled with ButtonGroupItemStyle: the group keeps its first.
+        void NoteButtonGroupItem(ElementRef ref);
+        /// Closes a popup window whose state went, and gives its static ID back a few frames
+        /// later, once the window is gone (an ID handed out again meanwhile would find it).
+        void RetireWindow(ID windowID);
+        /// A window's status bar (StatusBar) and the frame time it was last built at.
+        struct StatusBarSeen { ID id = ID::Invalid(); float builtAt = -1.0f; };
+        /// The status bar `windowID` built last; an Invalid id when it has built none.
+        StatusBarSeen LastStatusBar(ID windowID) const
+        {
+            const auto bar = m_statusBars.find(windowID);
+            return bar != m_statusBars.end() ? bar->second : StatusBarSeen{};
+        }
+
+        ///@}
+
     private:
         /// GUIApplicationInternals (gui_application_internal.h) re-exposes these to
         /// the library's own code and the tests.
         friend class GUIApplicationInternals;
+
+        /// The extensions by AppExtensionSlot (null for a type this app hasn't used), and in
+        /// the order they were made, which their hooks run in.
+        std::vector<std::unique_ptr<AppExtension>> m_extensions;
+        std::vector<AppExtension*>                 m_extensionOrder;
+        bool m_stylesLoaded = false;   ///< InitializeStyles succeeded last time it ran
+        void AddExtension(size_t slot, std::unique_ptr<AppExtension> extension);
+        /// Runs each extension's OnCleanup, then destroys them, the newest first.
+        void CleanupExtensions();
 
         /// Segmented's body: `pick` writes a clicked segment's index to the caller's value.
         bool SegmentedImpl(ID id, int selected, std::span<const std::string_view> options,
@@ -3020,10 +2921,6 @@ namespace tachyon
 
         /// Registers a swatch claim with the enclosing cached scopes so hit frames can keep it alive.
         void NoteSwatchClaim(ID swatchID);
-        /// A color style of `owner`'s own for a color the app gives (and may change any frame):
-        /// changed in place while `owner` asks for it each frame, freed the frame after it
-        /// doesn't. RegisterColorStyle would add an entry for every color it's ever given.
-        VisualColorStyleIndex AppColorStyle(ID owner, color4f color);
         /// The text of the label just before the current control (empty without one).
         std::string PendingLabelText() const;
         /// As PendingLabelText, the text system's own, valid until the text changes.
@@ -3055,19 +2952,9 @@ namespace tachyon
         // ---- ListView ID->index map (shared by every list view; cleared once per frame) ----
         // Filled by ListItem when dragDrop is on; valid in end-of-frame handlers via FindListItemIndex().
         std::unordered_map<tachyon::ID, int> m_listItemIndexByID;
-        /// A BusyButton's width while it wasn't busy, kept while it is.
-        RecentIDMap<int32_t> m_busyButtonWidths;
         /// A BackgroundTasks pill's popover: its window, and whether it's open.
-        struct TasksPopover
-        {
-            tachyon::ID windowID = tachyon::ID::Invalid();
-            bool        open     = false;
-        };
-        RecentIDMap<TasksPopover> m_tasksPopovers;
         /// A task's bar: the fill by its state, sliding while running with no value known.
-        void TaskBar(ID id, const ProgressTask& task, StyleRef trackStyle, LayoutOverride&& constraints);
         /// A step's 16px glyph for `state`.
-        void StepGlyph(ID id, TaskState state);
 
 
         /// Transient construction state (defs in gui_tree_grid_types.h), valid only between
@@ -3136,25 +3023,7 @@ namespace tachyon
         std::vector<DocumentSet*> m_documentSetsThisFrame{};
         /// Shows the document of a set built this frame that owns `layout`; false when none does.
         bool ActivateDocumentOf(const DockingLayout* layout);
-        /// A toast shown: what it says, when it came and went, and its elements' parent ID.
-        struct ShownToast
-        {
-            ToastID   handle = 0;
-            ToastDesc desc;
-            ID        id = ID::Invalid();   ///< static, released when it's gone
-            float     shownAt = 0.0f;       ///< frame time, seconds
-            float     leftAt  = -1.0f;      ///< when it started going; negative while it stays
-            float     shownFor = 0.0f;      ///< seconds it has been shown without the pointer over the stack
-        };
-        std::vector<ShownToast> m_toasts;
-        ToastID     m_nextToast = 0;
-        float       m_toastsTime = -1.0f;   ///< the frame time Toasts last ran at
-        bool        m_toastsExpanded = false;   ///< "+N earlier" clicked: every toast shown
-        /// Each window's status bar, and the frame time it was last built: the toasts sit above it.
-        struct StatusBarSeen { ID id = ID::Invalid(); float builtAt = -1.0f; };
         std::unordered_map<ID, StatusBarSeen> m_statusBars;
-        ID          m_toastStackID = ID::Invalid();
-        bool        m_toastsBuilt  = false;   ///< built this frame: moved over its window after OnGUI
 
         DocumentDrag m_documentDrag;   ///< the document tab being dragged, if any
         std::vector<IntRect> m_documentBarRects;   ///< last frame's document bars, screen pixels
@@ -3384,9 +3253,6 @@ namespace tachyon
         /// The rate the frame clock snaps to: the windows' common refresh rate while presents
         /// are locked to the vsync; 0 (the wall clock) otherwise.
         float AnimationRefreshRate() const;
-        /// A frame at frame-clock time `frameSecs`, for a control that changes by itself later
-        /// (a toast hiding). Call while building.
-        void ScheduleFrameAt(float frameSecs) { m_buildTimerAt = std::min(m_buildTimerAt, frameSecs); }
         /// After the build: whether something asks for another frame, and the library's next timer.
         void NoteFrameNeeds(float elapsedTimeSecs);
 
@@ -3489,8 +3355,6 @@ namespace tachyon
         /// its elements: they take no focus, so the press may not move it away from them.
         struct PressOutsideWatch { ID inside[2]; std::function<void()> onPressOutside; };
         std::vector<PressOutsideWatch> m_pressOutsideWatches;   ///< this frame's, from construction
-        void CloseOnPressOutside(ID inside, ID alsoInside, std::function<void()> onPressOutside)
-        { m_pressOutsideWatches.push_back({ { inside, alsoInside }, std::move(onPressOutside) }); }
         void RunPressOutsideWatches();
         /// After dispatch: offers a drag from another application to the element under the
         /// pointer in the window it's over (by `input`'s hit test) and up, and its drop; then
@@ -3503,12 +3367,6 @@ namespace tachyon
         ID   m_drawnDropTargetID = ID::Invalid();   ///< DropTargetID as the cached scopes last drew it
         std::vector<FileDrop> m_heldFileDrops;   ///< dropped on a cached scope drawn from its capture: offered next frame
         std::function<void(const FileDrop&)> m_fileDropHandler;
-        std::vector<TextStyle> m_mnemonicStyles;  ///< this frame's underlined mnemonic letters (MessageDialog)
-        /// Windows dimmed under a modal dialog, by window ID: fading in while wanted, out after.
-        struct ScrimFade { float amount = 0.0f; bool wanted = false; VisualColorStyleIndex color = VisualColorStyleIndex::Invalid; };
-        std::unordered_map<ID, ScrimFade> m_scrims;
-        float m_scrimTime = -1.0f;
-        void DrawScrims(float now);
         /// Render: AddCustomDrawAfter owners waiting for the walk to pass their subtree.
         struct PendingAfterDraw { uint32_t endIdx; ElementRef owner; };
         std::vector<PendingAfterDraw> m_pendingAfterDraws;

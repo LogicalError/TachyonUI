@@ -7,6 +7,7 @@
 
 #include <gui_controls/gui_dock_node.h>
 #include <gui_controls/gui_menu_manager.h>
+#include <gui_dialogs/gui_dialogs.h>
 
 namespace tachyon
 {
@@ -85,10 +86,10 @@ namespace tachyon
         // torn-off windows) goes back at Cleanup: none is left.
         TEST_F(StaticIDReleaseTest, CleanupGivesBackTheApplicationsOwnIDs)
         {
-            app.ShowToast({ .title = "Saved" });
+            ShowToast(app, { .title = "Saved" });
             app.Frame([&] {
                 app.BeginRootWindow();
-                app.Toasts();
+                Toasts(app);
                 app.EndRootWindow();
             });
             const ID trigger = app.idManager.CreateStaticID();

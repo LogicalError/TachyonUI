@@ -1,4 +1,5 @@
 #include "application.h"
+#include <gui_dialogs/gui_dialogs.h>
 
 // The Appearance page's theme: Dark or Light, and below it the theme's colors and sizes by
 // category, as their @property rules describe them. A change is the theme's own: Dark keeps
@@ -104,7 +105,7 @@ namespace tachyon
             };
             const std::string title   = std::format("Reset {} theme?", themeName);
             const std::string message = std::format("The colors and sizes you changed go back to the {} theme's own.", themeName);
-            const int choice = MessageDialog(editor.resetDialogID, MessageDialogDesc{
+            const int choice = MessageDialog(*this, editor.resetDialogID, MessageDialogDesc{
                 .icon = MessageIcon::Question, .title = title, .message = message, .buttons = kButtons,
                 .defaultButton = 1, .cancelButton = 1 });
             if (choice == 0)

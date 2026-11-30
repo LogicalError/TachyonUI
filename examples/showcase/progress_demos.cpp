@@ -1,4 +1,5 @@
 #include "application.h"
+#include <gui_dialogs/gui_dialogs.h>
 
 #include <algorithm>
 #include <cmath>
@@ -132,7 +133,7 @@ namespace tachyon
         Text(idManager.AllocateDynamicID("buildConfig"), "Development", buildSubtitleStyleRef);
         EndHorizontal();
 
-        ProgressSteps(idManager.AllocateDynamicID("buildSteps"), steps);
+        ProgressSteps(*this, idManager.AllocateDynamicID("buildSteps"), steps);
 
         // Cancel while it runs; Build, busy while it runs, keeping its width.
         BeginHorizontal(idManager.AllocateDynamicID("buildFooter"), buildFooterStyleRef);
@@ -140,7 +141,7 @@ namespace tachyon
         Button(idManager.AllocateDynamicID("buildCancel"), "Cancel",
                [this] { progress.buildCancelledAt = BuildElapsed(); }, theme.dialogButtonStyleRef);
         if (!running) EndDisabled();
-        BusyButton(idManager.AllocateDynamicID("buildRun"), { showcase.panelBuildIcon, "Build" }, running, "Building",
+        BusyButton(*this, idManager.AllocateDynamicID("buildRun"), { showcase.panelBuildIcon, "Build" }, running, "Building",
                    [this] {
                        progress.buildStart       = guiStateManager.Interaction().GetFrameTime();
                        progress.buildCancelledAt = -1.0f;
@@ -205,9 +206,9 @@ namespace tachyon
         }
 
         if (shown != nullptr)
-            StatusProgress(idManager.AllocateDynamicID("statusTask"),
+            StatusProgress(*this, idManager.AllocateDynamicID("statusTask"),
                            ProgressTask{ .name = shown->name, .value = shown->value, .note = shown == &background[0] ? std::string_view(count) : std::string_view{} });
-        BackgroundTasks(idManager.AllocateDynamicID("statusTasks"), tasks);
+        BackgroundTasks(*this, idManager.AllocateDynamicID("statusTasks"), tasks);
     }
 
     void Application::RenderViewportBusy(ID viewportID, int32_t width)
@@ -215,12 +216,12 @@ namespace tachyon
         if (!ShadersCompiling() || width <= 0)
             return;
         // Along the view's top edge, and centered under it, the pill naming the work.
-        IndeterminateProgressBar(idManager.AllocateDynamicID("viewportBusyBar"), viewportBusyBarStyleRef,
+        IndeterminateProgressBar(*this, idManager.AllocateDynamicID("viewportBusyBar"), viewportBusyBarStyleRef,
                                  LayoutOverride{}.Width(Pixels{ width }).Anchored(viewportID, AnchorPlacement::InsideTopLeft));
         BeginHorizontal(idManager.AllocateDynamicID("viewportBusy"), viewportBusyPillStyleRef,
                         LayoutOverride{}.Anchored(viewportID, AnchorPlacement::InsideTop | AnchorPlacement::CenterHorz,
                                                   { 0, int16_t(styleManager.Px(12)) }));
-        Spinner(idManager.AllocateDynamicID("viewportBusySpinner"), SpinnerSize::Small);
+        Spinner(*this, idManager.AllocateDynamicID("viewportBusySpinner"), SpinnerSize::Small);
         Text(idManager.AllocateDynamicID("viewportBusyText"), "Compiling shaders", viewportBusyTextStyleRef);
         EndHorizontal();
     }
