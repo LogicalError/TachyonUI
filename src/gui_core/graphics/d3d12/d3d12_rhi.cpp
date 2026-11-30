@@ -99,7 +99,7 @@ namespace tachyon::d3d12
         std::span<const std::byte> Shader(const char* baseName, const char* stage)
         {
             const std::string name = std::string(baseName) + stage + ".dxil";
-            const std::span<const std::byte> code = detail::FindEmbeddedFile(detail::EmbeddedShaderFiles(), name);
+            const std::span<const std::byte> code = detail::FindEmbeddedFile(detail::D3D12ShaderFiles(), name);
             if (code.empty())
                 TACHYON_LOG_ERROR(kLogD3D12, "no built-in shader {}", name);
             return code;

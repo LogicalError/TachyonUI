@@ -124,15 +124,17 @@ if(PROJECT_IS_TOP_LEVEL AND TARGET showcase)
   set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY VS_STARTUP_PROJECT showcase)
 endif()
 
-# gui_core compiles the shaders in.
-add_dependencies(gui_core tachyon_shaders)
+# The graphics backends compile the shaders in.
+foreach(_backend IN LISTS TACHYON_BACKEND_TARGETS)
+  add_dependencies(${_backend} tachyon_shaders)
+endforeach()
 if(NOT PROJECT_IS_TOP_LEVEL)
   add_dependencies(gui_core tachyon_resources)
 endif()
 
 # ---- Packaging -------------------------------------------------------------
 # `cmake --install <build> --config Debug|Release --prefix <dir>` produces a
-# self-contained package: the gui_core / gui_controls libraries, their headers,
+# self-contained package: the gui_core / gui_controls / gui_backend_* libraries, their headers,
 # runtime resources (themes, fonts, icons, compiled shaders), and the bundled
 # third-party libraries, plus a TachyonUIConfig.cmake so consumers use
 # find_package(TachyonUI CONFIG). Install both configurations into the same
@@ -146,9 +148,12 @@ if(TACHYON_INSTALL)
   include(CMakePackageConfigHelpers)
   set(TACHYON_RESOURCE_INSTALL_DIR "share/TachyonUI/resources")
 
-  install(TARGETS gui_core gui_controls
+  # gui_backend_default is an object library: its object file is installed, and a program
+  # that links it gets that file on its link line.
+  install(TARGETS gui_core gui_controls ${TACHYON_BACKEND_TARGETS}
     EXPORT TachyonUITargets
-    ARCHIVE DESTINATION "lib/$<CONFIG>")
+    ARCHIVE DESTINATION "lib/$<CONFIG>"
+    OBJECTS DESTINATION "lib/$<CONFIG>/objects")
 
   # Public headers only: *_internal.h and internal/ folders are the library's own.
   set(_tachyon_header_excludes PATTERN "*_internal.h" EXCLUDE PATTERN "internal" EXCLUDE)
@@ -186,12 +191,33 @@ if(TACHYON_INSTALL)
         PATTERN "SDL3.lib" EXCLUDE   PATTERN "SDL3d.lib" EXCLUDE
         PATTERN "libSDL3.so*" EXCLUDE PATTERN "libSDL3*.dylib" EXCLUDE)
     endif()
+    # The libraries linked only privately (text shaping, SVG, vk-bootstrap) go in as library
+    # files alone: their headers, package configs and pkg-config files stay out, and the
+    # package's own config defines their targets from TachyonUILinkOnlyDeps.cmake. SDL3, VMA and
+    # D3D12MA keep theirs, as the public headers include them.
+    set(_tachyon_link_only_deps skribidi::skribidi SheenBidi::SheenBidi libunibreak::libunibreak
+                                budouxc::budouxc nanosvg vkbootstrap)
+    set(_tachyon_link_only_excludes
+      PATTERN "skribidi" EXCLUDE      PATTERN "SheenBidi" EXCLUDE   PATTERN "sheenbidi.pc" EXCLUDE
+      PATTERN "libunibreak" EXCLUDE   PATTERN "budouxc" EXCLUDE     PATTERN "nanosvg" EXCLUDE
+      PATTERN "vkbootstrap" EXCLUDE)
+    if(NOT TACHYON_SYSTEM_HARFBUZZ)
+      list(APPEND _tachyon_link_only_deps harfbuzz::harfbuzz)
+      list(APPEND _tachyon_link_only_excludes PATTERN "harfbuzz" EXCLUDE PATTERN "harfbuzz.pc" EXCLUDE)
+    endif()
+    include(PackageLinkOnlyDeps)
+    tachyon_write_link_only_deps("${CMAKE_CURRENT_BINARY_DIR}/TachyonUILinkOnlyDeps.cmake" ${_tachyon_link_only_deps})
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/TachyonUILinkOnlyDeps.cmake" DESTINATION lib/cmake/TachyonUI)
+
     install(DIRECTORY "${TACHYON_TP_INSTALL}/"
       DESTINATION .
       PATTERN ".stamp-*" EXCLUDE
       PATTERN "gtest*" EXCLUDE
       PATTERN "gmock*" EXCLUDE
       PATTERN "GTest" EXCLUDE
+      PATTERN "SDL3_test*" EXCLUDE
+      PATTERN "SDL3testTargets*" EXCLUDE
+      ${_tachyon_link_only_excludes}
       ${_tachyon_shared_sdl_excludes})
   endif()
 

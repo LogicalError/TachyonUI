@@ -18,9 +18,15 @@ namespace tachyon::detail
 
     /// The default themes and fonts (empty with TACHYON_EMBED_RESOURCES off).
     std::span<const EmbeddedFile> EmbeddedResourceFiles();
-    /// The graphics backends' compiled shaders, one pair per primitive kind each: SPIR-V for
-    /// Vulkan ("box_shader.vert.spv"), DXIL for Direct3D 12 ("box_shader.vert.dxil").
-    std::span<const EmbeddedFile> EmbeddedShaderFiles();
+    /// A graphics backend's compiled shaders, one pair per primitive kind, each in its own
+    /// backend library and defined only where that backend is built: SPIR-V for Vulkan
+    /// ("box_shader.vert.spv"), DXIL for Direct3D 12 ("box_shader.vert.dxil"), Metal source
+    /// for Metal ("box_shader.vert.metal"), and SDL GPU's own (".sdl.spv", ".sdl.dxil",
+    /// ".sdl.metal").
+    std::span<const EmbeddedFile> VulkanShaderFiles();
+    std::span<const EmbeddedFile> D3D12ShaderFiles();
+    std::span<const EmbeddedFile> MetalShaderFiles();
+    std::span<const EmbeddedFile> SDLGPUShaderFiles();
 
     /// The file whose key ends `path` at a folder boundary: "themes/styles.css" and
     /// "C:/app/resources/themes/../themes/styles.css" both find "themes/styles.css". The case

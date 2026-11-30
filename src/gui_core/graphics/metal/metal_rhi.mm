@@ -19,7 +19,7 @@ namespace tachyon::metal
         std::span<const std::byte> Shader(const char* baseName, const char* stage)
         {
             const std::string name = std::string(baseName) + stage + ".metal";
-            const std::span<const std::byte> code = detail::FindEmbeddedFile(detail::EmbeddedShaderFiles(), name);
+            const std::span<const std::byte> code = detail::FindEmbeddedFile(detail::MetalShaderFiles(), name);
             if (code.empty())
                 TACHYON_LOG_ERROR(kLogMetal, "no built-in shader {}", name);
             return code;

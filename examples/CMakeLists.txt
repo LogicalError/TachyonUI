@@ -7,7 +7,7 @@
 function(tachyon_add_example name)
   cmake_parse_arguments(PARSE_ARGV 1 ARG "" "" "LIBS")
   add_executable(${name} ${ARG_UNPARSED_ARGUMENTS})
-  target_link_libraries(${name} PRIVATE gui_controls ${ARG_LIBS})
+  target_link_libraries(${name} PRIVATE gui_controls gui_backend_default ${ARG_LIBS})
   target_compile_definitions(${name} PRIVATE
     TACHYON_EXAMPLE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   tachyon_apply_compile_options(${name})

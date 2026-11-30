@@ -5,7 +5,8 @@
   - it delivers mouse, keyboard and other input
 - Every window backend implements `tachyon::IWindowBackend`
   (`gui_core/windows/gui_window_backend.h`).
-- The default one is `SDLWindowBackend`, which `Initialize` creates.
+- The default one is `SDLWindowBackend`, in the `gui_backend_sdl` library.
+  - `Initialize` creates it when the program links `TachyonUI::gui_backend_default`.
 - To use your own, set it before `Initialize`:
 
 ```cpp
@@ -15,9 +16,20 @@ app.SetClipboard(std::make_unique<MyClipboard>());   // optional
 
 - The clipboard is what copy and paste in text fields use.
   - It defaults to SDL's.
-- Without SDL, when built with `TACHYON_SDL=OFF`:
+- Without `gui_backend_default` linked, or with it built with `TACHYON_SDL=OFF`:
   - the clipboard defaults to `LocalClipboard`
   - `Initialize` fails with `ErrorCode::Unsupported` unless you set a window backend
+- A program can make its own backend the default, instead of setting it on each app, before
+  any app starts:
+
+```cpp
+tachyon::RegisterDefaultWindowBackend([](const tachyon::AllocationHooks*) -> std::unique_ptr<tachyon::IWindowBackend>
+{
+    return std::make_unique<MyWindowBackend>();
+});
+```
+
+  - It's in `gui_core/windows/gui_default_window_backend.h`, with `RegisterDefaultClipboard`.
 
 ## Images on the clipboard
 

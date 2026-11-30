@@ -6,10 +6,7 @@
 #include <gui_core/diagnostics/gui_profiler.h>
 #include <gui_core/text/skribidi/gui_text_system_skribidi.h>
 #include <gui_core/windows/gui_window_sync.h>
-#if TACHYON_SDL
-#include <gui_core/windows/sdl/gui_sdl_clipboard.h>
-#include <gui_core/windows/sdl/gui_window_backend_sdl.h>
-#endif
+#include <gui_core/windows/gui_default_window_backend.h>
 #include <gui_core/graphics/gui_default_graphics_context.h>
 
 #include <algorithm>
@@ -155,8 +152,9 @@ namespace tachyon
                 m_graphicsBackend = CreateGraphicsContext(*options.graphicsAPI);
                 if (!m_graphicsBackend)
                 {
-                    const std::string message = std::format("{} isn't built in: build with {} on",
-                        GraphicsAPIName(*options.graphicsAPI), GraphicsAPIBuildOption(*options.graphicsAPI));
+                    const std::string message = std::format("{} isn't available: build with {} on and link {} (or {})",
+                        GraphicsAPIName(*options.graphicsAPI), GraphicsAPIBuildOption(*options.graphicsAPI),
+                        GraphicsAPIBackendLibrary(*options.graphicsAPI), "TachyonUI::gui_backend_default");
                     TACHYON_LOG_ERROR(kLogApp, "{}", message);
                     return Error{ ErrorCode::Unsupported, message };
                 }
@@ -166,23 +164,17 @@ namespace tachyon
         }
         if (!m_osWindowBackend)
         {
-#if TACHYON_SDL
-            SDLWindowBackend::Options sdlOptions;
-            sdlOptions.hooks  = m_allocationHooks.IsSet() ? &m_allocationHooks : nullptr;
-            m_osWindowBackend = std::make_unique<SDLWindowBackend>(sdlOptions);
-#else
-            TACHYON_LOG_ERROR(kLogApp, "no window backend: built without SDL, so call SetWindowBackend first");
-            return Error{ ErrorCode::Unsupported, "no window backend: built without SDL, so call SetWindowBackend first" };
-#endif
+            m_osWindowBackend = CreateDefaultWindowBackend(m_allocationHooks.IsSet() ? &m_allocationHooks : nullptr);
+            if (!m_osWindowBackend)
+            {
+                constexpr std::string_view message =
+                    "no window backend: link TachyonUI::gui_backend_default (or gui_backend_sdl), or call SetWindowBackend first";
+                TACHYON_LOG_ERROR(kLogApp, "{}", message);
+                return Error{ ErrorCode::Unsupported, std::string(message) };
+            }
         }
         if (!clipboard)
-        {
-#if TACHYON_SDL
-            clipboard = std::make_unique<SDLClipboard>();
-#else
-            clipboard = std::make_unique<LocalClipboard>();
-#endif
-        }
+            clipboard = CreateDefaultClipboard();
 
         textSystem       = new tachyon::SkribidiTextSystem(m_allocationHooks);
         inputManager     = std::make_unique<tachyon::InputManager>();

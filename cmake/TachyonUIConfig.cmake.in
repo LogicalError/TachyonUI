@@ -1,12 +1,16 @@
 @PACKAGE_INIT@
 
-# TachyonUI: C++ GUI library (gui_core, gui_controls).
+# TachyonUI: C++ GUI library (gui_core, gui_controls, and the backends).
 #
 #   find_package(TachyonUI 1.1 CONFIG REQUIRED)
-#   target_link_libraries(my_app PRIVATE TachyonUI::gui_controls)
+#   target_link_libraries(my_app PRIVATE TachyonUI::gui_controls TachyonUI::gui_backend_default)
 #
 # Provides:
-#   TachyonUI::gui_core, TachyonUI::gui_controls   static libraries
+#   TachyonUI::gui_core, TachyonUI::gui_controls   static libraries: the UI, with no backend
+#   TachyonUI::gui_backend_default                    the backends the package has, registered
+#                                                        before main (link it directly)
+#   TachyonUI::gui_backend_vulkan, _d3d12, _sdlgpu,   each backend on its own, for an app that
+#     _metal, _sdl                                       sets its backends itself
 #   TachyonUI_RESOURCE_DIR                            optional themes, fonts and icons; the
 #                                                        library has the default ones built in
 #   TACHYON_RESOURCE_DIR (compile definition)         the same folder, for
@@ -25,8 +29,8 @@ include(CMakeFindDependencyMacro)
 
 # The install prefix doubles as the prefix of the bundled third-party libraries.
 list(PREPEND CMAKE_PREFIX_PATH "${PACKAGE_PREFIX_DIR}")
-# The graphics backends built in; gui_core defines TACHYON_VULKAN, TACHYON_D3D12,
-# TACHYON_METAL and TACHYON_SDLGPU (0 or 1).
+# The graphics backends built in; gui_backend_default defines TACHYON_VULKAN, TACHYON_D3D12,
+# TACHYON_METAL, TACHYON_SDLGPU and TACHYON_SDL (0 or 1).
 set(TachyonUI_VULKAN @TACHYON_VULKAN@)
 set(TachyonUI_D3D12 @TACHYON_D3D12@)
 set(TachyonUI_METAL @TACHYON_METAL@)
@@ -41,23 +45,36 @@ if(@TACHYON_SDL@)
 endif()
 # harfbuzz links Threads::Threads where it uses pthreads, without finding it.
 find_dependency(Threads)
-find_dependency(harfbuzz CONFIG)
-find_dependency(SheenBidi CONFIG)
-find_dependency(libunibreak CONFIG)
-find_dependency(budouxc CONFIG)
-find_dependency(skribidi CONFIG)
 if(TachyonUI_VULKAN)
   if(@TACHYON_SYSTEM_VMA@)
     find_dependency(VulkanMemoryAllocator CONFIG)
   else()
     find_dependency(vma CONFIG)
   endif()
-  find_dependency(vkbootstrap CONFIG)
 endif()
 if(TachyonUI_D3D12)
   find_dependency(d3d12ma CONFIG)
 endif()
-find_dependency(nanosvg CONFIG)
+if(@TACHYON_SYSTEM_HARFBUZZ@)
+  find_dependency(harfbuzz CONFIG)
+endif()
+if(@TACHYON_INSTALL_THIRD_PARTY@)
+  # The libraries linked only privately are in the package as library files alone, without
+  # headers or package configs: their targets come from here.
+  include("${CMAKE_CURRENT_LIST_DIR}/TachyonUILinkOnlyDeps.cmake")
+else()
+  if(NOT @TACHYON_SYSTEM_HARFBUZZ@)
+    find_dependency(harfbuzz CONFIG)
+  endif()
+  find_dependency(SheenBidi CONFIG)
+  find_dependency(libunibreak CONFIG)
+  find_dependency(budouxc CONFIG)
+  find_dependency(skribidi CONFIG)
+  if(TachyonUI_VULKAN)
+    find_dependency(vkbootstrap CONFIG)
+  endif()
+  find_dependency(nanosvg CONFIG)
+endif()
 
 # The libraries link skribidi under its short name.
 if(TARGET skribidi::skribidi AND NOT TARGET skribidi)

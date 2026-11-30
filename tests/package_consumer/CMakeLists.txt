@@ -16,5 +16,5 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(TachyonUI 1.1 CONFIG REQUIRED)
 
 add_executable(package_consumer main.cpp)
-target_link_libraries(package_consumer PRIVATE TachyonUI::gui_controls)
+target_link_libraries(package_consumer PRIVATE TachyonUI::gui_controls TachyonUI::gui_backend_default)
 # Nothing to copy next to it: the bundled SDL is a static library.

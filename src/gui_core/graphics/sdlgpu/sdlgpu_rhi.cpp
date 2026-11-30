@@ -23,7 +23,7 @@ namespace tachyon::sdlgpu
             const bool vertex = stage == SDL_GPU_SHADERSTAGE_VERTEX;
             const char* extension = spirv ? ".sdl.spv" : d.shaderFormat == SDL_GPU_SHADERFORMAT_MSL ? ".sdl.metal" : ".sdl.dxil";
             const std::string name = std::string(baseName) + (vertex ? ".vert" : ".frag") + extension;
-            const std::span<const std::byte> code = detail::FindEmbeddedFile(detail::EmbeddedShaderFiles(), name);
+            const std::span<const std::byte> code = detail::FindEmbeddedFile(detail::SDLGPUShaderFiles(), name);
             if (code.empty())
             {
                 TACHYON_LOG_ERROR(kLogSDLGPU, "no built-in shader {}", name);

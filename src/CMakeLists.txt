@@ -203,9 +203,110 @@ list(APPEND GUI_FILES
 
 )
 
+list(APPEND GUI_FILES
+  gui_core/windows/gui_default_window_backend.h
+  gui_core/windows/gui_default_window_backend.cpp)
+
+# Files compiled into a library from cmake/EmbedFiles.cmake: `entries` are "key=path" pairs,
+# `function` the tachyon::detail function that returns them, `source` the .cpp written.
+function(tachyon_embed_files source function entries inputs comment)
+  string(REPLACE ";" "|" _arg "${entries}")
+  add_custom_command(
+    OUTPUT "${source}"
+    COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${source}" -DFUNCTION=${function}
+            "-DFILES=${_arg}" -P "${PROJECT_SOURCE_DIR}/cmake/EmbedFiles.cmake"
+    DEPENDS ${inputs} "${PROJECT_SOURCE_DIR}/cmake/EmbedFiles.cmake"
+    COMMENT "${comment}"
+    VERBATIM)
+endfunction()
+
+# The default themes and fonts, compiled into gui_core (TACHYON_EMBED_RESOURCES).
+set(_tachyon_embedded_resources
+  themes/dark.css
+  themes/light.css
+  themes/styles.css
+  fonts/Inter/Inter-Regular.ttf
+  fonts/Inter/Inter-Medium.ttf
+  fonts/Inter/Inter-SemiBold.ttf
+  fonts/Inter/Inter-Bold.ttf
+  fonts/Inter/Inter-Italic.ttf
+  fonts/Inter/Inter-BoldItalic.ttf
+  fonts/JetBrainsMono/JetBrainsMono-Regular.ttf
+  fonts/JetBrainsMono/JetBrainsMono-Bold.ttf)
+set(_tachyon_resource_entries "")
+set(_tachyon_resource_inputs "")
+if(TACHYON_EMBED_RESOURCES)
+  foreach(_resource IN LISTS _tachyon_embedded_resources)
+    list(APPEND _tachyon_resource_entries "${_resource}=${PROJECT_SOURCE_DIR}/workdirectory/${_resource}")
+    list(APPEND _tachyon_resource_inputs "${PROJECT_SOURCE_DIR}/workdirectory/${_resource}")
+  endforeach()
+endif()
+set(_tachyon_resources_source "${PROJECT_BINARY_DIR}/generated/gui_core/gui_embedded_resources.cpp")
+tachyon_embed_files("${_tachyon_resources_source}" EmbeddedResourceFiles "${_tachyon_resource_entries}"
+                    "${_tachyon_resource_inputs}" "Compiling the default themes and fonts into gui_core")
+
+add_library(gui_core STATIC ${GUI_FILES} "${_tachyon_resources_source}")
+source_group("Generated" FILES "${_tachyon_resources_source}")
+
+# Version header, generated from the project version.
+configure_file(gui_core/gui_version.h.in "${PROJECT_BINARY_DIR}/generated/gui_core/gui_version.h" @ONLY)
+
+target_include_directories(gui_core PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+  $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated>
+  $<INSTALL_INTERFACE:include>)
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_FILES})
+
+target_link_libraries(gui_core PRIVATE skribidi nanosvg)
+# nanosvg is header-only, included from the third-party cache, whose headers the build
+# doesn't track: the one file that compiles it is rebuilt when the cache's copy changes.
+if(EXISTS "${TACHYON_TP_INSTALL}/include/nanosvg/nanosvg.h")
+  set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/gui_core/text/skribidi/internal/nanosvg_bridge.cpp
+    PROPERTIES OBJECT_DEPENDS "${TACHYON_TP_INSTALL}/include/nanosvg/nanosvg.h")
+endif()
+
+# ---- Backends ---------------------------------------------------------------
+# Each backend is a library of its own, so an app that brings its own links none of them,
+# nor their third-party libraries. gui_backend_default links the ones built and registers
+# them with gui_core before main.
+
+set(TACHYON_BACKEND_TARGETS "")
+
+# tachyon_add_backend(<target> <shader function> <shader list var> <files>...)
+# A static backend library on gui_core, with the shaders in <shader list var> compiled in as
+# tachyon::detail::<shader function>() when the list isn't empty.
+function(tachyon_add_backend target shader_function shader_list)
+  set(_files ${ARGN})
+  set(_sources ${_files})
+  if(shader_function AND NOT "${${shader_list}}" STREQUAL "")
+    set(_entries "")
+    foreach(_shader IN LISTS ${shader_list})
+      get_filename_component(_shader_name "${_shader}" NAME)
+      list(APPEND _entries "${_shader_name}=${_shader}")
+    endforeach()
+    set(_shaders_source "${PROJECT_BINARY_DIR}/generated/${target}/${target}_shaders.cpp")
+    tachyon_embed_files("${_shaders_source}" ${shader_function} "${_entries}" "${${shader_list}}"
+                        "Compiling the shaders into ${target}")
+    list(APPEND _sources "${_shaders_source}")
+    source_group("Generated" FILES "${_shaders_source}")
+  endif()
+  add_library(${target} STATIC ${_sources})
+  add_library(TachyonUI::${target} ALIAS ${target})
+  source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${_files})
+  target_link_libraries(${target} PUBLIC gui_core)
+  if(APPLE)
+    # Automatic reference counting for the Objective-C objects.
+    target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+  endif()
+  tachyon_apply_compile_options(${target})
+  tachyon_precompile_headers(${target} <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector>)
+  set_target_properties(${target} PROPERTIES FOLDER "Backends")
+  set(TACHYON_BACKEND_TARGETS ${TACHYON_BACKEND_TARGETS} ${target} PARENT_SCOPE)
+endfunction()
+
 # The Vulkan backend (TACHYON_VULKAN).
 if(TACHYON_VULKAN)
-  list(APPEND GUI_FILES
+  tachyon_add_backend(gui_backend_vulkan VulkanShaderFiles TACHYON_SHADER_FILES_VULKAN
     gui_core/graphics/vulkan/vk_defaults.h
 
     gui_core/graphics/vulkan/vk_descriptors.cpp
@@ -243,11 +344,21 @@ if(TACHYON_VULKAN)
 
     gui_core/graphics/vulkan/vk_window_context.cpp
     gui_core/graphics/vulkan/vk_window_context.h)
+  # vma and the Vulkan headers are PUBLIC because the public device-context headers
+  # expose Vulkan and VMA types (host-provided device). Everything else is an
+  # implementation detail of the static library.
+  target_link_libraries(gui_backend_vulkan
+    PUBLIC  vma Vulkan::Headers
+    PRIVATE Vulkan::Vulkan vkbootstrap)
+  option(TACHYON_VMA_IMPLEMENTATION "Compile VMA's implementation into gui_backend_vulkan; off when the host links its own VMA" ON)
+  target_compile_definitions(gui_backend_vulkan
+    PUBLIC  TACHYON_VULKAN=1
+    PRIVATE TACHYON_VMA_IMPLEMENTATION=$<BOOL:${TACHYON_VMA_IMPLEMENTATION}>)
 endif()
 
 # The Direct3D 12 backend (TACHYON_D3D12, Windows).
 if(TACHYON_D3D12)
-  list(APPEND GUI_FILES
+  tachyon_add_backend(gui_backend_d3d12 D3D12ShaderFiles TACHYON_SHADER_FILES_D3D12
     gui_core/graphics/d3d12/d3d12_common.h
     gui_core/graphics/d3d12/d3d12_device.cpp
     gui_core/graphics/d3d12/d3d12_device.h
@@ -257,11 +368,13 @@ if(TACHYON_D3D12)
     gui_core/graphics/d3d12/d3d12_rhi.h
     gui_core/graphics/d3d12/d3d12_window_context.cpp
     gui_core/graphics/d3d12/d3d12_window_context.h)
+  target_link_libraries(gui_backend_d3d12 PRIVATE d3d12 dxgi d3d12ma)
+  target_compile_definitions(gui_backend_d3d12 PUBLIC TACHYON_D3D12=1)
 endif()
 
 # The SDL GPU backend (TACHYON_SDLGPU), on SDL's own library.
 if(TACHYON_SDLGPU)
-  list(APPEND GUI_FILES
+  tachyon_add_backend(gui_backend_sdlgpu SDLGPUShaderFiles TACHYON_SHADER_FILES_SDLGPU
     gui_core/graphics/sdlgpu/sdlgpu_device.cpp
     gui_core/graphics/sdlgpu/sdlgpu_device.h
     gui_core/graphics/sdlgpu/sdlgpu_graphics_context.cpp
@@ -270,11 +383,22 @@ if(TACHYON_SDLGPU)
     gui_core/graphics/sdlgpu/sdlgpu_rhi.h
     gui_core/graphics/sdlgpu/sdlgpu_window_context.cpp
     gui_core/graphics/sdlgpu/sdlgpu_window_context.h)
+  # Its Vulkan options (SDL_GPUVulkanOptions) are Vulkan's feature structs: the headers only.
+  # SDL's headers are PUBLIC, as the public SDL GPU header holds SDL's types
+  # (SDLGPUSceneRender, the host's device and textures).
+  target_link_libraries(gui_backend_sdlgpu PUBLIC SDL3::Headers PRIVATE ${TACHYON_SDL_TARGET})
+  if(TARGET Vulkan::Headers)
+    target_link_libraries(gui_backend_sdlgpu PRIVATE Vulkan::Headers)
+  else()
+    target_include_directories(gui_backend_sdlgpu SYSTEM PRIVATE
+      $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/SDL/src/video/khronos>)
+  endif()
+  target_compile_definitions(gui_backend_sdlgpu PUBLIC TACHYON_SDLGPU=1)
 endif()
 
 # The Metal backend (TACHYON_METAL, macOS), in Objective-C++.
 if(TACHYON_METAL)
-  list(APPEND GUI_FILES
+  tachyon_add_backend(gui_backend_metal MetalShaderFiles TACHYON_SHADER_FILES_METAL
     gui_core/graphics/metal/metal_device.h
     gui_core/graphics/metal/metal_device.mm
     gui_core/graphics/metal/metal_graphics_context.h
@@ -283,139 +407,62 @@ if(TACHYON_METAL)
     gui_core/graphics/metal/metal_rhi.mm
     gui_core/graphics/metal/metal_window_context.h
     gui_core/graphics/metal/metal_window_context.mm)
+  # PUBLIC: the static library's users link them too.
+  target_link_libraries(gui_backend_metal PUBLIC
+    "-framework Metal" "-framework QuartzCore" "-framework AppKit" "-framework Foundation")
+  target_compile_definitions(gui_backend_metal PUBLIC TACHYON_METAL=1)
 endif()
 
-# Create GUI static library
-# The SDL window backend and clipboard (TACHYON_SDL).
+# The SDL window backend and clipboard (TACHYON_SDL). It makes the windows' surfaces for the
+# graphics backends built, so it links them.
 if(TACHYON_SDL)
-  if(TACHYON_VULKAN)
-    list(APPEND GUI_FILES
-      gui_core/windows/sdl/gui_window_backend_sdl_vulkan.cpp
-      gui_core/windows/sdl/gui_window_backend_sdl_vulkan.h)
-  endif()
-  list(APPEND GUI_FILES
+  set(_tachyon_sdl_files
     gui_core/windows/sdl/gui_window_backend_sdl.cpp
     gui_core/windows/sdl/gui_window_backend_sdl.h
     gui_core/windows/sdl/gui_sdl_clipboard.cpp
     gui_core/windows/sdl/gui_sdl_clipboard.h)
+  if(TACHYON_VULKAN)
+    list(APPEND _tachyon_sdl_files
+      gui_core/windows/sdl/gui_window_backend_sdl_vulkan.cpp
+      gui_core/windows/sdl/gui_window_backend_sdl_vulkan.h)
+  endif()
   if(APPLE)
-    list(APPEND GUI_FILES
+    list(APPEND _tachyon_sdl_files
       gui_core/windows/sdl/gui_window_backend_sdl_cocoa.h
       gui_core/windows/sdl/gui_window_backend_sdl_cocoa.mm)
   endif()
-endif()
-
-# Files compiled into gui_core: the default themes and fonts (TACHYON_EMBED_RESOURCES), and
-# the graphics backends' shaders (cmake/Shaders.cmake).
-set(_tachyon_embedded_resources
-  themes/dark.css
-  themes/light.css
-  themes/styles.css
-  fonts/Inter/Inter-Regular.ttf
-  fonts/Inter/Inter-Medium.ttf
-  fonts/Inter/Inter-SemiBold.ttf
-  fonts/Inter/Inter-Bold.ttf
-  fonts/Inter/Inter-Italic.ttf
-  fonts/Inter/Inter-BoldItalic.ttf
-  fonts/JetBrainsMono/JetBrainsMono-Regular.ttf
-  fonts/JetBrainsMono/JetBrainsMono-Bold.ttf)
-set(_tachyon_resource_entries "")
-set(_tachyon_resource_inputs "")
-if(TACHYON_EMBED_RESOURCES)
-  foreach(_resource IN LISTS _tachyon_embedded_resources)
-    list(APPEND _tachyon_resource_entries "${_resource}=${PROJECT_SOURCE_DIR}/workdirectory/${_resource}")
-    list(APPEND _tachyon_resource_inputs "${PROJECT_SOURCE_DIR}/workdirectory/${_resource}")
+  tachyon_add_backend(gui_backend_sdl "" "" ${_tachyon_sdl_files})
+  target_link_libraries(gui_backend_sdl PRIVATE ${TACHYON_SDL_TARGET})
+  foreach(_graphics gui_backend_vulkan gui_backend_sdlgpu gui_backend_metal)
+    if(TARGET ${_graphics})
+      target_link_libraries(gui_backend_sdl PUBLIC ${_graphics})
+    endif()
   endforeach()
-endif()
-set(_tachyon_shader_entries "")
-foreach(_shader IN LISTS SHADER_BINARY_FILES)
-  get_filename_component(_shader_name "${_shader}" NAME)
-  list(APPEND _tachyon_shader_entries "${_shader_name}=${_shader}")
-endforeach()
-
-set(_tachyon_resources_source "${PROJECT_BINARY_DIR}/generated/gui_core/gui_embedded_resources.cpp")
-set(_tachyon_shaders_source   "${PROJECT_BINARY_DIR}/generated/gui_core/gui_embedded_shaders.cpp")
-string(REPLACE ";" "|" _tachyon_resource_arg "${_tachyon_resource_entries}")
-string(REPLACE ";" "|" _tachyon_shader_arg "${_tachyon_shader_entries}")
-add_custom_command(
-  OUTPUT "${_tachyon_resources_source}"
-  COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${_tachyon_resources_source}" -DFUNCTION=EmbeddedResourceFiles
-          "-DFILES=${_tachyon_resource_arg}" -P "${PROJECT_SOURCE_DIR}/cmake/EmbedFiles.cmake"
-  DEPENDS ${_tachyon_resource_inputs} "${PROJECT_SOURCE_DIR}/cmake/EmbedFiles.cmake"
-  COMMENT "Compiling the default themes and fonts into gui_core"
-  VERBATIM)
-add_custom_command(
-  OUTPUT "${_tachyon_shaders_source}"
-  COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${_tachyon_shaders_source}" -DFUNCTION=EmbeddedShaderFiles
-          "-DFILES=${_tachyon_shader_arg}" -P "${PROJECT_SOURCE_DIR}/cmake/EmbedFiles.cmake"
-  DEPENDS ${SHADER_BINARY_FILES} "${PROJECT_SOURCE_DIR}/cmake/EmbedFiles.cmake"
-  COMMENT "Compiling the shaders into gui_core"
-  VERBATIM)
-add_library(gui_core STATIC ${GUI_FILES} "${_tachyon_resources_source}" "${_tachyon_shaders_source}")
-source_group("Generated" FILES "${_tachyon_resources_source}" "${_tachyon_shaders_source}")
-
-# Version header, generated from the project version.
-configure_file(gui_core/gui_version.h.in "${PROJECT_BINARY_DIR}/generated/gui_core/gui_version.h" @ONLY)
-
-target_include_directories(gui_core PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-  $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated>
-  $<INSTALL_INTERFACE:include>)
-source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_FILES})
-
-target_link_libraries(gui_core PRIVATE skribidi nanosvg)
-if(TACHYON_VULKAN)
-  # vma and the Vulkan headers are PUBLIC because the public device-context headers
-  # expose Vulkan and VMA types (host-provided device). Everything else is an
-  # implementation detail of the static library.
-  target_link_libraries(gui_core
-    PUBLIC  vma Vulkan::Headers
-    PRIVATE Vulkan::Vulkan vkbootstrap)
-endif()
-if(TACHYON_D3D12)
-  target_link_libraries(gui_core PRIVATE d3d12 dxgi d3d12ma)
-endif()
-if(APPLE)
-  # Automatic reference counting for the Objective-C objects (the Metal backend, the SDL
-  # backend's macOS windows). The frameworks are PUBLIC: the static library's users link them too.
-  target_compile_options(gui_core PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
-  target_link_libraries(gui_core PUBLIC "-framework AppKit" "-framework Foundation")
-endif()
-if(TACHYON_METAL)
-  target_link_libraries(gui_core PUBLIC "-framework Metal" "-framework QuartzCore")
-endif()
-if(TACHYON_SDLGPU)
-  # Its Vulkan options (SDL_GPUVulkanOptions) are Vulkan's feature structs: the headers only.
-  # SDL's headers are PUBLIC, as the public SDL GPU header holds SDL's types
-  # (SDLGPUSceneRender, the host's device and textures).
-  target_link_libraries(gui_core PUBLIC SDL3::Headers)
-  if(TARGET Vulkan::Headers)
-    target_link_libraries(gui_core PRIVATE Vulkan::Headers)
-  else()
-    target_include_directories(gui_core SYSTEM PRIVATE
-      $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/SDL/src/video/khronos>)
+  if(APPLE)   # the cursor size from the universal-access preferences; the windows' views
+    target_link_libraries(gui_backend_sdl PUBLIC
+      "-framework CoreFoundation" "-framework AppKit" "-framework Foundation")
   endif()
+  target_compile_definitions(gui_backend_sdl PUBLIC TACHYON_SDL=1)
 endif()
-# The graphics backends built in, 0 or 1 each, for code that uses one only when it's there.
-target_compile_definitions(gui_core PUBLIC
+
+# The backends built, registered before main: an object library, so its one file is always
+# linked into the program (a static library's would be dropped, as nothing calls into it).
+# CMake adds an object library's objects only to the targets that link it directly.
+add_library(gui_backend_default OBJECT gui_backend_default/gui_backend_default.cpp)
+add_library(TachyonUI::gui_backend_default ALIAS gui_backend_default)
+target_link_libraries(gui_backend_default PUBLIC gui_core ${TACHYON_BACKEND_TARGETS})
+# The graphics backends and the SDL backend built, 0 or 1 each, for code that uses one only
+# when it's there.
+target_compile_definitions(gui_backend_default PUBLIC
   TACHYON_VULKAN=$<BOOL:${TACHYON_VULKAN}>
   TACHYON_D3D12=$<BOOL:${TACHYON_D3D12}>
   TACHYON_METAL=$<BOOL:${TACHYON_METAL}>
-  TACHYON_SDLGPU=$<BOOL:${TACHYON_SDLGPU}>)
-# nanosvg is header-only, included from the third-party cache, whose headers the build
-# doesn't track: the one file that compiles it is rebuilt when the cache's copy changes.
-if(EXISTS "${TACHYON_TP_INSTALL}/include/nanosvg/nanosvg.h")
-  set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/gui_core/text/skribidi/internal/nanosvg_bridge.cpp
-    PROPERTIES OBJECT_DEPENDS "${TACHYON_TP_INSTALL}/include/nanosvg/nanosvg.h")
-endif()
-if(TACHYON_SDL)
-  target_link_libraries(gui_core PRIVATE ${TACHYON_SDL_TARGET})
-  if(APPLE)   # the cursor size from the universal-access preferences
-    target_link_libraries(gui_core PRIVATE "-framework CoreFoundation")
-  endif()
-endif()
-# PUBLIC, so a host can tell whether the SDL backend is there.
-target_compile_definitions(gui_core PUBLIC TACHYON_SDL=$<BOOL:${TACHYON_SDL}>)
+  TACHYON_SDLGPU=$<BOOL:${TACHYON_SDLGPU}>
+  TACHYON_SDL=$<BOOL:${TACHYON_SDL}>)
+tachyon_apply_compile_options(gui_backend_default)
+set_target_properties(gui_backend_default PROPERTIES FOLDER "Backends")
+list(APPEND TACHYON_BACKEND_TARGETS gui_backend_default)
+
 
 #target_precompile_headers(gui_core PUBLIC <optional> <string> <vector> <unordered_map> <memory> )
 
@@ -561,9 +608,10 @@ target_link_libraries(gui_controls PUBLIC gui_core)
 
 
 tachyon_apply_compile_options(gui_core)
-option(TACHYON_VMA_IMPLEMENTATION "Compile VMA's implementation into gui_core; off when the host links its own VMA" ON)
-target_compile_definitions(gui_core PRIVATE TACHYON_VMA_IMPLEMENTATION=$<BOOL:${TACHYON_VMA_IMPLEMENTATION}>)
 tachyon_apply_compile_options(gui_controls)
 tachyon_precompile_headers(gui_core <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector>)
 tachyon_precompile_headers(gui_controls <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector> <gui_controls/gui_application.h>)
 set_target_properties(gui_core gui_controls PROPERTIES FOLDER "Core")
+
+# For the install rules and the package.
+set(TACHYON_BACKEND_TARGETS ${TACHYON_BACKEND_TARGETS} PARENT_SCOPE)

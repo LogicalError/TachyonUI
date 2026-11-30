@@ -199,7 +199,8 @@ target_compile_definitions(gui_core_tests PRIVATE TACHYON_FRAME_ALLOC_BENCH=$<BO
 # gui_controls gives us the widget layer (GUIApplication, BeginTable, etc.)
 # that integration tests drive through the headless harness. It transitively
 # exposes gui_core, so unit tests that only touch the lower layer still work.
-target_link_libraries(gui_core_tests PRIVATE gui_controls GTest::gtest_main GTest::gmock)
+# gui_backend_default registers the backends built, as an app's would.
+target_link_libraries(gui_core_tests PRIVATE gui_controls gui_backend_default GTest::gtest_main GTest::gmock)
 
 # Match gui_core/gui_controls so /GL objects don't force a linker restart.
 tachyon_apply_compile_options(gui_core_tests)
@@ -229,6 +230,18 @@ set_target_properties(gui_core_tests PROPERTIES
   VS_DEBUGGER_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/workdirectory"
 )
 
+# An app on the UI libraries alone, with backends of its own: it links gui_controls and no
+# backend library, so it also checks that neither UI library pulls a backend in.
+add_executable(gui_ui_only_tests ui_only_test.cpp main.cpp)
+target_link_libraries(gui_ui_only_tests PRIVATE gui_controls GTest::gtest)
+tachyon_apply_compile_options(gui_ui_only_tests)
+tachyon_copy_runtime_dlls(gui_ui_only_tests)
+gtest_discover_tests(gui_ui_only_tests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
+set_target_properties(gui_ui_only_tests PROPERTIES
+  FOLDER "Tests"
+  VS_DEBUGGER_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/workdirectory"
+)
+
 
 # Tests on a real GPU, in two programs. They drive real windows through SDL, and SKIP
 # themselves when no suitable device or display is present, so they're safe to build
@@ -244,7 +257,7 @@ function(tachyon_add_gpu_tests target)
   set(_files ${ARGN} gpu/gpu_crash_trace.cpp main.cpp)
   add_executable(${target} ${_files})
   source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${_files})
-  target_link_libraries(${target} PRIVATE gui_controls ${TACHYON_SDL_TARGET} GTest::gtest_main GTest::gmock)
+  target_link_libraries(${target} PRIVATE gui_controls gui_backend_default ${TACHYON_SDL_TARGET} GTest::gtest_main GTest::gmock)
   # The bundled SDL is a static library; a host's SDL (TACHYON_SYSTEM_SDL) may be a DLL.
   target_compile_definitions(${target} PRIVATE TACHYON_TEST_BUNDLED_SDL=$<NOT:$<BOOL:${TACHYON_SYSTEM_SDL}>>)
   tachyon_apply_compile_options(${target})
@@ -318,8 +331,8 @@ if(TACHYON_SDL AND TACHYON_VULKAN)
     gpu/gpu_readback_smoke_test.cpp
     gpu/gpu_external_device_test.cpp
     gpu/gpu_device_loss_test.cpp)
-  # gui_core links vma, Vulkan and vk-bootstrap PRIVATE (a static library), so the harness
-  # links them itself to reach the backend.
+  # gui_backend_vulkan links Vulkan and vk-bootstrap PRIVATE (a static library), so the
+  # harness links them itself to reach the backend.
   target_link_libraries(gui_vulkan_tests PRIVATE vma Vulkan::Vulkan vkbootstrap)
 endif()
 
@@ -334,7 +347,7 @@ if(TACHYON_SDL AND TACHYON_D3D12)
     gpu/d3d12_scene_test.cpp
     gpu/d3d12_memory_test.cpp
     gpu/d3d12_external_device_test.cpp)
-  # gui_core links D3D12MA PRIVATE, so the tests that look inside the backend link it themselves.
+  # gui_backend_d3d12 links D3D12MA PRIVATE, so the tests that look inside the backend link it themselves.
   target_link_libraries(gui_d3d12_tests PRIVATE d3d12ma)
 endif()
 

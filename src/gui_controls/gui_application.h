@@ -172,7 +172,8 @@ namespace tachyon
         /// Empty: the backend's choice, a discrete GPU first. TACHYON_GPU takes its place when set.
         std::string_view gpu {};
         /// The graphics API to render with. Empty: the default (Metal on macOS, else Vulkan).
-        /// GraphicsAPI::None: no GPU, the null backend. An API that isn't built in fails Initialize; one whose
+        /// GraphicsAPI::None: no GPU, the null backend. An API that isn't registered (its
+        /// backend library not linked, see RegisterGraphicsBackend) fails Initialize; one whose
         /// device can't start (Direct3D 12 without its runtime) falls back to the default,
         /// with a warning. A backend set with SetGraphicsBackend takes its place.
         std::optional<GraphicsAPI> graphicsAPI {};
@@ -505,18 +506,21 @@ namespace tachyon
         /// @name Backends, styles and scale
         ///@{
 
-        /// The graphics backend Initialize uses; without one it creates a
-        /// vulkan::VulkanGraphicsContext. Set it up through its own API first, for
-        /// example SetExternalDevice to render on the host's device. Owned until
-        /// Cleanup. Call before Initialize.
+        /// The graphics backend Initialize uses; without one it uses the API in
+        /// InitializeOptions, else CreateDefaultGraphicsContext (with
+        /// TachyonUI::gui_backend_default linked: Metal on macOS, else Vulkan). Set it up
+        /// through its own API first, for example SetExternalDevice to render on the host's
+        /// device. Owned until Cleanup. Call before Initialize.
         void SetGraphicsBackend(std::unique_ptr<GraphicsContext> backend) { m_graphicsBackend = std::move(backend); }
 
         /// The OS windows and their input; Initialize wraps it to add render-to-image
-        /// windows. Without one it creates an SDLWindowBackend (SDL builds only).
+        /// windows. Without one it uses CreateDefaultWindowBackend (SDLWindowBackend with
+        /// TachyonUI::gui_backend_default linked), and fails when none is registered.
         /// Owned until Cleanup. Call before Initialize.
         void SetWindowBackend(std::unique_ptr<IWindowBackend> backend) { m_osWindowBackend = std::move(backend); }
-        /// Copy and paste for text fields, and of images. Defaults to SDL's clipboard, or a
-        /// LocalClipboard without SDL. Owned until Cleanup. Call before Initialize.
+        /// Copy and paste for text fields, and of images. Defaults to CreateDefaultClipboard:
+        /// SDL's clipboard with TachyonUI::gui_backend_default linked, else a LocalClipboard.
+        /// Owned until Cleanup. Call before Initialize.
         void SetClipboard(std::unique_ptr<IClipboard> clipboardImpl) { clipboard = std::move(clipboardImpl); }
 
         /// Host memory functions for what can be routed: Vulkan objects, VMA,

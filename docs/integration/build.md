@@ -1,13 +1,40 @@
 # Adding the library to a build
 
-TachyonUI is two static libraries:
+TachyonUI is a set of static libraries:
 
 - `gui_controls`: `GUIApplication` and the controls
-- `gui_core`: what they are built on, such as layout, styles, text, and the graphics and
-  window backends
+- `gui_core`: what they are built on, such as layout, styles and text
+- the backends, each a library of its own:
+  - `gui_backend_vulkan`, `gui_backend_d3d12`, `gui_backend_metal` and `gui_backend_sdlgpu`:
+    the graphics backends, the part that draws
+  - `gui_backend_sdl`: the SDL window backend and clipboard
+  - `gui_backend_default`: every backend built, made the defaults before `main` starts
 
-Link `TachyonUI::gui_controls`; it brings in `gui_core`. There are two ways to add the
-library, below, and both give the same target names.
+Most apps link two of them:
+
+```cmake
+target_link_libraries(my_app PRIVATE TachyonUI::gui_controls TachyonUI::gui_backend_default)
+```
+
+- `gui_controls` brings in `gui_core`.
+- `gui_backend_default` brings in the backends the build has (see the options below).
+  - Link it to the program itself, not to a library of yours that the program links.
+  - It's an object library: CMake adds its object file only to the targets that link it
+    directly, and that file is what registers the backends.
+- An app that brings its own backends leaves `gui_backend_default` out, and sets them
+  before `Initialize`:
+
+  ```cpp
+  app.SetGraphicsBackend(std::make_unique<MyGraphicsContext>());
+  app.SetWindowBackend(std::make_unique<MyWindowBackend>());
+  ```
+
+  - Then none of SDL, Vulkan, VMA or D3D12MA is linked into it.
+  - Without a window backend, `Initialize` fails and names the library to link.
+  - It can also link one backend library and use only that one, for example
+    `gui_backend_sdl` for the windows with a graphics backend of its own.
+
+There are two ways to add the library, below, and both give the same target names.
 
 ## As a subproject
 
@@ -16,7 +43,7 @@ A subproject is a copy of the TachyonUI source inside your project, added with
 
 ```cmake
 add_subdirectory(external/TachyonUI)
-target_link_libraries(my_app PRIVATE TachyonUI::gui_controls)
+target_link_libraries(my_app PRIVATE TachyonUI::gui_controls TachyonUI::gui_backend_default)
 ```
 
 - As a subproject, only the libraries build:
@@ -51,7 +78,7 @@ Options (set before `add_subdirectory`):
 | `TACHYON_SYSTEM_SDL` | off | Uses the host's SDL3. |
 | `TACHYON_SYSTEM_HARFBUZZ` | off | Uses the host's HarfBuzz. |
 | `TACHYON_SYSTEM_VMA` | off | Uses the host's VulkanMemoryAllocator. |
-| `TACHYON_VMA_IMPLEMENTATION` | on | Compiles VMA's implementation into `gui_core`. Turn off if the host links its own. |
+| `TACHYON_VMA_IMPLEMENTATION` | on | Compiles VMA's implementation into `gui_backend_vulkan`. Turn off if the host links its own. |
 | `TACHYON_FALLBACK_FONTS` | off | Copies (and installs) the Noto fallback fonts with the resources. |
 | `TACHYON_EMBED_RESOURCES` | on | Builds the default themes and fonts into `gui_core` (about 3 MB). When off, every program (examples included) must call `SetResourceRoot` with a folder containing `themes/` and `fonts/`. |
 
@@ -68,9 +95,11 @@ set(TACHYON_SYSTEM_HARFBUZZ ON)
 add_subdirectory(external/TachyonUI)
 ```
 
-- Code can check which graphics backends were built in:
-  - `gui_core` defines `TACHYON_VULKAN`, `TACHYON_D3D12`, `TACHYON_METAL` and `TACHYON_SDLGPU`,
-    each `0` or `1`
+- Code can check which backends were built in:
+  - `gui_backend_default` defines `TACHYON_VULKAN`, `TACHYON_D3D12`, `TACHYON_METAL`,
+    `TACHYON_SDLGPU` and `TACHYON_SDL`, each `0` or `1`
+  - each backend library defines its own as `1`, for example `gui_backend_vulkan` defines
+    `TACHYON_VULKAN`
   - for example, `#if TACHYON_VULKAN` around code that uses `VulkanGraphicsContext`
   - the CMake package sets `TachyonUI_VULKAN`, `TachyonUI_D3D12`, `TachyonUI_METAL` and
     `TachyonUI_SDLGPU` the same way
@@ -87,9 +116,11 @@ With more than one backend built in, an app picks one when it starts:
   - `GraphicsAPI::SDLGPU`: SDL3's GPU API, on the driver SDL picks (`SDLGPUGraphicsContext::SetDriver`
     picks one: `"vulkan"`, `"direct3d12"` or `"metal"`)
   - `GraphicsAPI::None`: no GPU, the null backend, which draws nothing
-- A backend that isn't built in makes `Initialize` fail, naming the option that builds it.
-  - For example, `D3D12` without `TACHYON_D3D12`: "Direct3D 12 isn't built in: build with
-    TACHYON_D3D12 on".
+- A backend that isn't there makes `Initialize` fail, naming the option that builds it and
+  the library to link.
+  - For example, `D3D12` without `TACHYON_D3D12`: "Direct3D 12 isn't available: build with
+    TACHYON_D3D12 on and link TachyonUI::gui_backend_d3d12 (or
+    TachyonUI::gui_backend_default)".
 - A backend whose device can't start gives way to the default one, with a warning in the log.
   - For example, Direct3D 12 needs Shader Model 6.6, which Windows 11's D3D12 runtime has.
 - A backend set with `SetGraphicsBackend` takes the place of the option.
@@ -117,9 +148,13 @@ add_custom_command(TARGET my_app POST_BUILD
 ## As an installed package
 
 - `cmake --install` produces a package that has everything a program needs:
-  - both libraries and the public headers
+  - the libraries and the public headers
   - the resources, if enabled
   - the bundled third-party libraries and their licenses
+    - headers only for those the library's own headers include: SDL3, VMA (with Vulkan) and
+      D3D12 Memory Allocator (with Direct3D 12)
+    - the others, such as HarfBuzz and skribidi, are linked privately: the package has their
+      library files and nothing else
   - a CMake package config, for `find_package`
 - Debug and Release can be installed into the same prefix:
 
@@ -132,7 +167,7 @@ A program using the package then needs no TachyonUI source or build tree:
 
 ```cmake
 find_package(TachyonUI 1.1 CONFIG REQUIRED)
-target_link_libraries(my_app PRIVATE TachyonUI::gui_controls)
+target_link_libraries(my_app PRIVATE TachyonUI::gui_controls TachyonUI::gui_backend_default)
 ```
 
 - Its dependencies (Vulkan, SDL3, HarfBuzz and the other bundled libraries) are looked up
@@ -155,7 +190,7 @@ Resources are the files the library reads besides your code: shaders, themes, fo
 icons.
 
 - No files are needed at run time. Built into the library are:
-  - the Vulkan backend's shaders, always
+  - each graphics backend's shaders, in that backend's library
   - the default themes (`dark.css`, `light.css`, `styles.css`) and the Inter and
     JetBrains Mono fonts, unless `TACHYON_EMBED_RESOURCES` is off
 - The resource root is the folder files on disk load from.

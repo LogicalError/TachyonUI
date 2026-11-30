@@ -28,7 +28,7 @@ endif()
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../.." TachyonUI)
 
 add_executable(subproject_consumer ../package_consumer/main.cpp)
-target_link_libraries(subproject_consumer PRIVATE TachyonUI::gui_controls)
+target_link_libraries(subproject_consumer PRIVATE TachyonUI::gui_controls TachyonUI::gui_backend_default)
 
 # The host's own SDL3 may be a DLL; the bundled one is static, and then there is nothing
 # to copy (copy_if_different fails on an empty list).

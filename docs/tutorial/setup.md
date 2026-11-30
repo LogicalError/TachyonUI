@@ -38,8 +38,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_subdirectory(external/TachyonUI)
 
 add_executable(my_app main.cpp my_app.cpp my_app.h)
-target_link_libraries(my_app PRIVATE TachyonUI::gui_controls)
+target_link_libraries(my_app PRIVATE TachyonUI::gui_controls TachyonUI::gui_backend_default)
 ```
+
+- `gui_controls` is the UI, and `gui_backend_default` the backends it draws and opens
+  windows with: Vulkan (Metal on macOS) and SDL.
 
 - Shaders, theme and fonts are built in, and SDL is linked in. No files or DLLs go next to
   the program.

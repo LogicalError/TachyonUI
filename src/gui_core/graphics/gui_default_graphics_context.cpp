@@ -2,79 +2,56 @@
 #include <gui_core/graphics/gui_default_graphics_context_internal.h>
 
 #include <gui_core/graphics/null/gui_null_graphics_context.h>
-#if TACHYON_VULKAN
-#include <gui_core/graphics/vulkan/vk_graphics_context.h>
-#endif
-#if TACHYON_D3D12
-#include <gui_core/graphics/d3d12/d3d12_graphics_context.h>
-#endif
-#if TACHYON_SDLGPU
-#include <gui_core/graphics/sdlgpu/sdlgpu_graphics_context.h>
-#endif
-#if TACHYON_METAL
-#include <gui_core/graphics/metal/metal_graphics_context.h>
-#endif
 
 namespace tachyon
 {
-    std::unique_ptr<GraphicsContext> CreateGraphicsContext(GraphicsAPI api)
-    {
-        switch (api)
-        {
-        case GraphicsAPI::None:
-            return std::make_unique<NullGraphicsContext>();
-#if TACHYON_VULKAN
-        case GraphicsAPI::Vulkan:
-            return std::make_unique<vulkan::VulkanGraphicsContext>();
-#endif
-#if TACHYON_D3D12
-        case GraphicsAPI::D3D12:
-            return std::make_unique<d3d12::D3D12GraphicsContext>();
-#endif
-#if TACHYON_SDLGPU
-        case GraphicsAPI::SDLGPU:
-            return std::make_unique<sdlgpu::SDLGPUGraphicsContext>();
-#endif
-#if TACHYON_METAL
-        case GraphicsAPI::Metal:
-            return std::make_unique<metal::MetalGraphicsContext>();
-#endif
-        default:
-            return nullptr;
-        }
-    }
-
     namespace
     {
+        constexpr size_t kGraphicsAPICount = size_t(GraphicsAPI::Metal) + 1;
+
+        // Constant-initialized, so it's there for registrations made by other libraries'
+        // static objects before main, whatever order those run in.
+        GraphicsContextFactory g_factories[kGraphicsAPICount] = {};
+
         std::optional<GraphicsAPI> g_defaultOverride;
 
-        constexpr bool GraphicsAPIBuilt(GraphicsAPI api)
-        {
-            switch (api)
-            {
-            case GraphicsAPI::None:   return true;
-            case GraphicsAPI::Vulkan: return TACHYON_VULKAN != 0;
-            case GraphicsAPI::D3D12:  return TACHYON_D3D12 != 0;
-            case GraphicsAPI::SDLGPU: return TACHYON_SDLGPU != 0;
-            case GraphicsAPI::Metal:  return TACHYON_METAL != 0;
-            default:                  return false;
-            }
-        }
+        bool IsKnown(GraphicsAPI api) { return size_t(api) < kGraphicsAPICount; }
+    }
+
+    void RegisterGraphicsBackend(GraphicsAPI api, GraphicsContextFactory factory)
+    {
+        if (api != GraphicsAPI::None && IsKnown(api))
+            g_factories[size_t(api)] = factory;
+    }
+
+    bool IsGraphicsBackendRegistered(GraphicsAPI api)
+    {
+        return api == GraphicsAPI::None || (IsKnown(api) && g_factories[size_t(api)] != nullptr);
+    }
+
+    std::unique_ptr<GraphicsContext> CreateGraphicsContext(GraphicsAPI api)
+    {
+        if (api == GraphicsAPI::None)
+            return std::make_unique<NullGraphicsContext>();
+        if (!IsGraphicsBackendRegistered(api))
+            return nullptr;
+        return g_factories[size_t(api)]();
     }
 
     std::unique_ptr<GraphicsContext> CreateDefaultGraphicsContext()
     {
-        // Metal where it's built in (macOS), then Vulkan.
-        constexpr GraphicsAPI kBuiltInDefault = TACHYON_METAL  ? GraphicsAPI::Metal
-                                              : TACHYON_VULKAN ? GraphicsAPI::Vulkan
-                                                               : GraphicsAPI::None;
-        return CreateGraphicsContext(g_defaultOverride.value_or(kBuiltInDefault));
+        if (g_defaultOverride)
+            return CreateGraphicsContext(*g_defaultOverride);
+        // Metal where it's there (macOS), then Vulkan.
+        for (const GraphicsAPI api : { GraphicsAPI::Metal, GraphicsAPI::Vulkan })
+            if (IsGraphicsBackendRegistered(api))
+                return CreateGraphicsContext(api);
+        return CreateGraphicsContext(GraphicsAPI::None);
     }
 
     bool SetDefaultGraphicsAPIOverride(std::optional<GraphicsAPI> api)
     {
-        // Whether the build has the API, without making a context to find out.
-        if (api && !GraphicsAPIBuilt(*api))
+        if (api && !IsGraphicsBackendRegistered(*api))
             return false;
         g_defaultOverride = api;
         return true;
@@ -88,6 +65,18 @@ namespace tachyon
         case GraphicsAPI::D3D12:  return "TACHYON_D3D12";
         case GraphicsAPI::SDLGPU: return "TACHYON_SDLGPU";
         case GraphicsAPI::Metal:  return "TACHYON_METAL";
+        default:                  return {};
+        }
+    }
+
+    std::string_view GraphicsAPIBackendLibrary(GraphicsAPI api)
+    {
+        switch (api)
+        {
+        case GraphicsAPI::Vulkan: return "TachyonUI::gui_backend_vulkan";
+        case GraphicsAPI::D3D12:  return "TachyonUI::gui_backend_d3d12";
+        case GraphicsAPI::SDLGPU: return "TachyonUI::gui_backend_sdlgpu";
+        case GraphicsAPI::Metal:  return "TachyonUI::gui_backend_metal";
         default:                  return {};
         }
     }

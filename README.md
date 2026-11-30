@@ -174,11 +174,12 @@ app with docked panels, buttons and fields.
 ```cmake
 find_package(TachyonUI 1.1 CONFIG REQUIRED)       # after cmake --install
 # or: add_subdirectory(external/TachyonUI)
-target_link_libraries(my_app PRIVATE TachyonUI::gui_controls)
+target_link_libraries(my_app PRIVATE TachyonUI::gui_controls TachyonUI::gui_backend_default)
 ```
 
-The shaders, default themes and fonts are built into the library and SDL is linked
-statically, so there are no extra files or DLLs to ship. Packaging, subprojects, your own
+`gui_backend_default` brings in the graphics and window backends; an app with backends of its
+own leaves it out. The shaders, default themes and fonts are built into the libraries and SDL
+is linked statically, so there are no extra files or DLLs to ship. Packaging, subprojects, your own
 themes and system libraries are covered in [docs/integration.md](docs/integration.md).
 
 ## Embedding in your own renderer

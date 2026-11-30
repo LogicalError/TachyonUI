@@ -31,6 +31,30 @@ namespace
 
     bool Embedded() { return !detail::EmbeddedResourceFiles().empty(); }
 
+    // Every built backend's shaders, each from its own library.
+    const std::vector<detail::EmbeddedFile>& ShaderFiles()
+    {
+        static const std::vector<detail::EmbeddedFile> files = []
+        {
+            std::vector<detail::EmbeddedFile> all;
+            const auto add = [&all](std::span<const detail::EmbeddedFile> backend) { all.insert(all.end(), backend.begin(), backend.end()); };
+#if TACHYON_VULKAN
+            add(detail::VulkanShaderFiles());
+#endif
+#if TACHYON_D3D12
+            add(detail::D3D12ShaderFiles());
+#endif
+#if TACHYON_METAL
+            add(detail::MetalShaderFiles());
+#endif
+#if TACHYON_SDLGPU
+            add(detail::SDLGPUShaderFiles());
+#endif
+            return all;
+        }();
+        return files;
+    }
+
     TEST(BuiltInResources, FoundByTheEndOfTheirPath)
     {
         if (!Embedded()) GTEST_SKIP() << "built without TACHYON_EMBED_RESOURCES";
@@ -60,7 +84,7 @@ namespace
                 for (const std::string_view extension : extensions)
                 {
                     const std::string name = std::string(spec.shaderBaseName) + std::string(stage) + std::string(extension);
-                    EXPECT_FALSE(detail::FindEmbeddedFile(detail::EmbeddedShaderFiles(), name).empty()) << name;
+                    EXPECT_FALSE(detail::FindEmbeddedFile(ShaderFiles(), name).empty()) << name;
                 }
     }
 
@@ -75,7 +99,7 @@ namespace
 #endif
         if (backends == 0) GTEST_SKIP() << "built without a backend that runs DXIL";
         size_t dxil = 0;
-        for (const detail::EmbeddedFile& file : detail::EmbeddedShaderFiles())
+        for (const detail::EmbeddedFile& file : ShaderFiles())
         {
             if (!file.key.ends_with(".dxil"))
                 continue;
@@ -97,7 +121,7 @@ namespace
         // Float16, Int16, Int8; 16-bit storage (buffer, uniform, push constant, in/out); 8-bit storage.
         constexpr uint32_t kNarrow[] = { 9, 22, 39, 4433, 4434, 4435, 4436, 4448, 4449, 4450 };
         size_t modules = 0;
-        for (const detail::EmbeddedFile& file : detail::EmbeddedShaderFiles())
+        for (const detail::EmbeddedFile& file : ShaderFiles())
         {
             if (!file.key.ends_with(".spv"))
                 continue;
@@ -123,7 +147,7 @@ namespace
     {
         constexpr uint64_t kNative16BitOps = 0x40000;   // D3D_SHADER_REQUIRES_NATIVE_16BIT_OPS
         size_t modules = 0;
-        for (const detail::EmbeddedFile& file : detail::EmbeddedShaderFiles())
+        for (const detail::EmbeddedFile& file : ShaderFiles())
         {
             if (!file.key.ends_with(".dxil"))
                 continue;

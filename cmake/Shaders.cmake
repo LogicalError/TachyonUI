@@ -1,8 +1,8 @@
 # Compiles the Slang shaders under workdirectory/shaders for each graphics backend built in, to
-# ${PROJECT_BINARY_DIR}/shaders (SHADER_BINARY_FILES), which gui_core compiles in: SPIR-V
+# ${PROJECT_BINARY_DIR}/shaders (SHADER_BINARY_FILES), which the backend libraries compile in: SPIR-V
 # (.spv) for Vulkan, DXIL (.dxil) for Direct3D 12, Metal Shading Language source (.metal) for Metal,
 # and again for SDL GPU (.sdl.spv, .sdl.dxil, .sdl.metal). Creates the `tachyon_shaders` custom target
-# that gui_core depends on; inside another project also `tachyon_resources`, which copies the
+# that they depend on; inside another project also `tachyon_resources`, which copies the
 # optional resources (themes, fonts, icons) into the build tree.
 
 set(TACHYON_SHADER_TARGETS "")
@@ -87,13 +87,30 @@ file(GLOB SLANG_INCLUDE_FILES
 )
 list(REMOVE_ITEM SLANG_INCLUDE_FILES ${SLANG_MODULE_FILES})
 
+# Each backend library compiles in its own formats: TACHYON_SHADER_FILES_VULKAN, _D3D12, _METAL
+# and _SDLGPU. SHADER_BINARY_FILES holds them all.
 file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/shaders")
 set(SHADER_BINARY_FILES "")
+foreach(_backend VULKAN D3D12 METAL SDLGPU)
+  set(TACHYON_SHADER_FILES_${_backend} "")
+endforeach()
 foreach(_target IN LISTS TACHYON_SHADER_TARGETS)
+  if(_target STREQUAL "spirv")
+    set(_backend VULKAN)
+  elseif(_target STREQUAL "dxil")
+    set(_backend D3D12)
+  elseif(_target STREQUAL "metal")
+    set(_backend METAL)
+  else()
+    set(_backend SDLGPU)
+  endif()
   foreach(_module IN LISTS SLANG_MODULE_FILES)
-    tachyon_compile_slang("${_module}" "${PROJECT_BINARY_DIR}/shaders" SHADER_BINARY_FILES ${_target}
+    tachyon_compile_slang("${_module}" "${PROJECT_BINARY_DIR}/shaders" TACHYON_SHADER_FILES_${_backend} ${_target}
                           DEPENDS ${SLANG_INCLUDE_FILES})
   endforeach()
+endforeach()
+foreach(_backend VULKAN D3D12 METAL SDLGPU)
+  list(APPEND SHADER_BINARY_FILES ${TACHYON_SHADER_FILES_${_backend}})
 endforeach()
 
 add_custom_target(tachyon_shaders ALL

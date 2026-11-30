@@ -101,7 +101,7 @@ static std::vector<uint32_t> ReadSpirvFile(const std::string& filePath)
 // A shader compiled into the library, copied into words; empty when there is none.
 static std::vector<uint32_t> BuiltInSpirv(const std::string& fileName)
 {
-    const std::span<const std::byte> data = tachyon::detail::FindEmbeddedFile(tachyon::detail::EmbeddedShaderFiles(), fileName);
+    const std::span<const std::byte> data = tachyon::detail::FindEmbeddedFile(tachyon::detail::VulkanShaderFiles(), fileName);
     if (data.empty() || data.size() % sizeof(uint32_t) != 0) return {};
     std::vector<uint32_t> words(data.size() / sizeof(uint32_t));
     std::memcpy(words.data(), data.data(), data.size());
