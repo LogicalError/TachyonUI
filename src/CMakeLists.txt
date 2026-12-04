@@ -474,7 +474,6 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/gui_application.h
   gui_controls/gui_application_internal.h
   gui_controls/gui_application.cpp
-  gui_controls/gui_app_extension.h
   gui_controls/gui_content.h
   gui_controls/gui_widget_state_types.h
   gui_controls/gui_node_view_types.h
@@ -591,7 +590,7 @@ add_library(TachyonUI::gui_controls ALIAS gui_controls)
 set(GUI_DIALOGS_FILES
   gui_dialogs/gui_dialogs.h
   gui_dialogs/gui_dialogs_internal.h
-  gui_dialogs/gui_dialogs_extension.cpp
+  gui_dialogs/gui_dialogs.cpp
   gui_dialogs/gui_message_dialog_types.h
   gui_dialogs/gui_message_dialog.cpp
   gui_dialogs/gui_notification_types.h

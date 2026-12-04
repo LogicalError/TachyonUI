@@ -28,6 +28,7 @@ namespace
         std::optional<AccentColors> accentTo;   // set: switch only the accent
         ID barID = ID::Invalid();               // valid: a full ProgressBar in the window
         uint32_t barColor = 0;                  // its middle at the end, 0x00RRGGBB
+        dialogs::Context dialogContext;
         IntRect  barRect {};                    // where the last layout put it
         uint32_t before = 0, justAfter = 0, settled = 0;   // window background, 0x00RRGGBB
         bool crossfadingJustAfter = false, crossfadingAtEnd = true;
@@ -80,7 +81,7 @@ namespace
             {
                 if (barID != ID::Invalid())
                 {
-                    ProgressBar(*this, barID, 1.0f, false, GetDialogStyles(*this).progressBarStyleRef, LayoutOverride{}.Width(Pixels{ 160 }));
+                    dialogs::ProgressBar(*this, dialogContext, barID, 1.0f, false, dialogs::GetStyles(*this, dialogContext).progressBarStyleRef, LayoutOverride{}.Width(Pixels{ 160 }));
                     // Laid out once the frame is built; noted then.
                     VERIFY(elementStorage.AddPostLayout(elementStorage.FindElementRefByID(barID),
                                                         [this](PostLayoutContext& ctx) { barRect = ctx.ElementRect(); }));

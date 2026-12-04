@@ -94,19 +94,19 @@ namespace tachyon
         const bool  running = BuildRunning();
 
         // Each step done, under way, or still to come; cancelled, the one under way says so.
-        ProgressTask steps[std::size(kBuildSteps)];
+        dialogs::ProgressTask steps[std::size(kBuildSteps)];
         std::string  notes[std::size(kBuildSteps)], details[std::size(kBuildSteps)];
         float stepStart = 0.0f;
         for (size_t i = 0; i < std::size(kBuildSteps); ++i)
         {
             const BuildStep& step = kBuildSteps[i];
             const float stepEnd = stepStart + step.seconds;
-            ProgressTask& task = steps[i];
+            dialogs::ProgressTask& task = steps[i];
             task.name  = step.name;
-            task.state = TaskState::Pending;
+            task.state = dialogs::TaskState::Pending;
             if (at >= stepEnd)
             {
-                task.state = TaskState::Done;
+                task.state = dialogs::TaskState::Done;
                 notes[i]   = std::format("{:.1f} s", step.seconds);
             }
             else if (at >= stepStart)
@@ -115,7 +115,7 @@ namespace tachyon
                     notes[i] = "cancelled";
                 else
                 {
-                    task.state = TaskState::Running;
+                    task.state = dialogs::TaskState::Running;
                     task.value = (at - stepStart) / step.seconds;
                     const int left = int(std::ceil(stepEnd - at));
                     if (i == 2)      details[i] = std::format("Lightmap atlas, about {} s left", left);
@@ -133,7 +133,7 @@ namespace tachyon
         Text(idManager.AllocateDynamicID("buildConfig"), "Development", buildSubtitleStyleRef);
         EndHorizontal();
 
-        ProgressSteps(*this, idManager.AllocateDynamicID("buildSteps"), steps);
+        dialogs::ProgressSteps(*this, dialogContext, idManager.AllocateDynamicID("buildSteps"), steps);
 
         // Cancel while it runs; Build, busy while it runs, keeping its width.
         BeginHorizontal(idManager.AllocateDynamicID("buildFooter"), buildFooterStyleRef);
@@ -141,7 +141,7 @@ namespace tachyon
         Button(idManager.AllocateDynamicID("buildCancel"), "Cancel",
                [this] { progress.buildCancelledAt = BuildElapsed(); }, theme.dialogButtonStyleRef);
         if (!running) EndDisabled();
-        BusyButton(*this, idManager.AllocateDynamicID("buildRun"), { showcase.panelBuildIcon, "Build" }, running, "Building",
+        dialogs::BusyButton(*this, dialogContext, idManager.AllocateDynamicID("buildRun"), { showcase.panelBuildIcon, "Build" }, running, "Building",
                    [this] {
                        progress.buildStart       = guiStateManager.Interaction().GetFrameTime();
                        progress.buildCancelledAt = -1.0f;
@@ -177,7 +177,7 @@ namespace tachyon
         const std::string count = std::format("{} / 3,800", int(std::clamp(indexed, 0.0f, 1.0f) * 3800.0f));
 
         // The background tasks: those running, and the paused upload.
-        std::vector<ProgressTask> tasks;
+        std::vector<dialogs::ProgressTask> tasks;
         if (BuildRunning())
             tasks.push_back({ .name = "Build Windows player", .value = BuildElapsed() / kBuildSecs,
                               .onCancel = [this] { progress.buildCancelledAt = BuildElapsed(); } });
@@ -185,30 +185,30 @@ namespace tachyon
         const bool  uploading = progress.uploadResumedAt >= 0.0f && !progress.held;
         const float uploaded  = uploading ? progress.uploadDone + ProgressElapsed(progress.uploadResumedAt, 0.0f) / ProgressDemos::kUploadSecs
                                           : progress.uploadDone;
-        const ProgressTask background[] = {
+        const dialogs::ProgressTask background[] = {
             { .name = "Indexing assets",     .value = indexed },
             { .name = "Generate thumbnails", .value = thumbs },
-            { .name = "Upload build",        .value = uploaded, .state = uploading ? TaskState::Running : TaskState::Paused,
+            { .name = "Upload build",        .value = uploaded, .state = uploading ? dialogs::TaskState::Running : dialogs::TaskState::Paused,
               .onPause = [this, uploading, uploaded] {
                   progress.uploadDone      = uploaded;
                   progress.uploadResumedAt = uploading ? -1.0f : guiStateManager.Interaction().GetFrameTime();
               } },
         };
-        const ProgressTask* shown = nullptr;   // the status bar's: the first background one running
+        const dialogs::ProgressTask* shown = nullptr;   // the status bar's: the first background one running
         for (int i = 0; i < 3; ++i)
         {
             if (progress.backgroundCancelled[i] || background[i].value >= 1.0f)
                 continue;
             tasks.push_back(background[i]);
             tasks.back().onCancel = [this, i] { progress.backgroundCancelled[i] = true; };
-            if (shown == nullptr && background[i].state == TaskState::Running)
+            if (shown == nullptr && background[i].state == dialogs::TaskState::Running)
                 shown = &background[i];
         }
 
         if (shown != nullptr)
-            StatusProgress(*this, idManager.AllocateDynamicID("statusTask"),
-                           ProgressTask{ .name = shown->name, .value = shown->value, .note = shown == &background[0] ? std::string_view(count) : std::string_view{} });
-        BackgroundTasks(*this, idManager.AllocateDynamicID("statusTasks"), tasks);
+            dialogs::StatusProgress(*this, dialogContext, idManager.AllocateDynamicID("statusTask"),
+                           dialogs::ProgressTask{ .name = shown->name, .value = shown->value, .note = shown == &background[0] ? std::string_view(count) : std::string_view{} });
+        dialogs::BackgroundTasks(*this, dialogContext, idManager.AllocateDynamicID("statusTasks"), tasks);
     }
 
     void Application::RenderViewportBusy(ID viewportID, int32_t width)
@@ -216,12 +216,12 @@ namespace tachyon
         if (!ShadersCompiling() || width <= 0)
             return;
         // Along the view's top edge, and centered under it, the pill naming the work.
-        IndeterminateProgressBar(*this, idManager.AllocateDynamicID("viewportBusyBar"), viewportBusyBarStyleRef,
+        dialogs::IndeterminateProgressBar(*this, dialogContext, idManager.AllocateDynamicID("viewportBusyBar"), viewportBusyBarStyleRef,
                                  LayoutOverride{}.Width(Pixels{ width }).Anchored(viewportID, AnchorPlacement::InsideTopLeft));
         BeginHorizontal(idManager.AllocateDynamicID("viewportBusy"), viewportBusyPillStyleRef,
                         LayoutOverride{}.Anchored(viewportID, AnchorPlacement::InsideTop | AnchorPlacement::CenterHorz,
                                                   { 0, int16_t(styleManager.Px(12)) }));
-        Spinner(*this, idManager.AllocateDynamicID("viewportBusySpinner"), SpinnerSize::Small);
+        dialogs::Spinner(*this, dialogContext, idManager.AllocateDynamicID("viewportBusySpinner"), dialogs::SpinnerSize::Small);
         Text(idManager.AllocateDynamicID("viewportBusyText"), "Compiling shaders", viewportBusyTextStyleRef);
         EndHorizontal();
     }

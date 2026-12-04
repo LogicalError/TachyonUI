@@ -685,8 +685,8 @@ namespace tachyon
             DocumentSet*  closingSet      = nullptr; // the set it's in
             std::vector<std::unique_ptr<DocumentWindow>> documentWindows;   // documents dragged out
             bool          mainWindowOpen = true;
-            ToastID       uploadToast = 0;          // the demo upload, its progress moving
-            std::vector<ToastID> demoToasts;        // the demo's toasts, taken away when shown again
+            dialogs::ToastID       uploadToast = 0;          // the demo upload, its progress moving
+            std::vector<dialogs::ToastID> demoToasts;        // the demo's toasts, taken away when shown again
             float         uploadStart = 0.0f;       // when it started, frame time in seconds
             bool          inspectorUnsaved = true;  // the Inspector's banners
             bool          inspectorReadOnly = true;
@@ -745,6 +745,8 @@ namespace tachyon
         }
 
         void OnGUI() override;
+        /// The dialogs' state: toasts, message dialogs, progress.
+        dialogs::Context dialogContext;
 
     private:
         // Settings pages (panel_settings.cpp). InitSettingsPages() runs once after

@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace tachyon
+namespace tachyon::dialogs
 {
     /// @addtogroup controls
     /// @{

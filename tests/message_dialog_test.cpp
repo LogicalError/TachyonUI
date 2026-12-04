@@ -26,20 +26,21 @@ namespace
         // One frame asking (or not); returns what MessageDialog returned.
         int Emit(bool asking = true)
         {
-            static constexpr MessageButton kButtons[] = {
+            static constexpr dialogs::MessageButton kButtons[] = {
                 { .label = "Cancel" },
-                { .label = "Quit", .kind = MessageButtonKind::Danger },
+                { .label = "Quit", .kind = dialogs::MessageButtonKind::Danger },
             };
             int choice = -1;
             app.Frame([&] {
                 app.BeginRootWindow({ 1200, 800 });
                 app.Button(aboveID, "Above", [] {});
                 if (asking)
-                choice = MessageDialog(app, dialogID, MessageDialogDesc{
-                    .icon = MessageIcon::Quit, .title = "Quit Test?", .message = "Running tasks will be stopped.",
+                choice = dialogs::MessageDialog(app, dialogContext, dialogID, dialogs::MessageDialogDesc{
+                    .icon = dialogs::MessageIcon::Quit, .title = "Quit Test?", .message = "Running tasks will be stopped.",
                     .buttons = kButtons, .defaultButton = 0, .cancelButton = 0 });
                 app.Button(belowID, "Below", [] {});
                 app.EndRootWindow();
+                dialogs::EndGUI(app, dialogContext);
             });
             return choice;
         }
@@ -56,6 +57,7 @@ namespace
         }
 
         HeadlessGUIApp app;
+        dialogs::Context dialogContext;
         ID             dialogID = ID::Invalid();
         ID             aboveID  = ID::Invalid();
         ID             belowID  = ID::Invalid();
@@ -88,7 +90,7 @@ namespace
     {
         Emit();
         Emit();
-        const ID close = FindByStyle(GetDialogStyles(app).messageBoxCloseStyleRef);
+        const ID close = FindByStyle(dialogs::GetStyles(app, dialogContext).messageBoxCloseStyleRef);
         ASSERT_NE(close, ID::Invalid());
         app.mouseWindow = dialogID;   // the dialog is a window of its own
         app.InjectMouseMove(app.CenterOf(close));
@@ -125,16 +127,17 @@ namespace
     // Esc cancels wherever the focus is in the dialog.
     TEST_F(MessageDialogTest, TabReachesTheDialogsOtherControls)
     {
-        static constexpr MessageButton kButtons[] = { { .label = "Cancel" }, { .label = "Quit" } };
+        static constexpr dialogs::MessageButton kButtons[] = { { .label = "Cancel" }, { .label = "Quit" } };
         bool dontAsk = false;
         int choice = -1;
         auto emit = [&] {
             app.Frame([&] {
                 app.BeginRootWindow({ 1200, 800 });
-                choice = MessageDialog(app, dialogID, MessageDialogDesc{
+                choice = dialogs::MessageDialog(app, dialogContext, dialogID, dialogs::MessageDialogDesc{
                     .title = "Quit Test?", .message = "Running tasks will be stopped.",
                     .buttons = kButtons, .defaultButton = 0, .cancelButton = 0, .dontAskAgain = &dontAsk, .details = "Task 3 of 5" });
                 app.EndRootWindow();
+                dialogs::EndGUI(app, dialogContext);
             });
         };
         app.activeWindow = dialogID;   // the modal dialog has the keyboard
@@ -176,16 +179,17 @@ namespace
     // Enter chooses the default button.
     TEST_F(MessageDialogTest, ItsTextFieldTakesTypingAndEnterChooses)
     {
-        static constexpr MessageButton kButtons[] = { { .label = "Cancel" }, { .label = "Save", .kind = MessageButtonKind::Primary } };
+        static constexpr dialogs::MessageButton kButtons[] = { { .label = "Cancel" }, { .label = "Save", .kind = dialogs::MessageButtonKind::Primary } };
         std::string name = "My";
         int choice = -1;
         auto emit = [&] {
             app.Frame([&] {
                 app.BeginRootWindow({ 1200, 800 });
-                choice = MessageDialog(app, dialogID, MessageDialogDesc{
+                choice = dialogs::MessageDialog(app, dialogContext, dialogID, dialogs::MessageDialogDesc{
                     .title = "Save this layout as?", .message = "Saved layouts can be picked for any document.",
                     .buttons = kButtons, .defaultButton = 1, .cancelButton = 0, .input = &name });
                 app.EndRootWindow();
+                dialogs::EndGUI(app, dialogContext);
             });
         };
         app.activeWindow = dialogID;
@@ -231,17 +235,18 @@ namespace
     // hold them.
     TEST_F(MessageDialogTest, ItsMessageAndItemsFitInIt)
     {
-        static constexpr MessageButton kButtons[] = { { .label = "Discard", .alignLeft = true }, { .label = "Cancel" }, { .label = "Save All" } };
+        static constexpr dialogs::MessageButton kButtons[] = { { .label = "Discard", .alignLeft = true }, { .label = "Cancel" }, { .label = "Save All" } };
         const std::string names[] = { "Desert.level", "Forest.level" };
-        const MessageDialogItem items[] = { { .name = names[0] }, { .name = names[1] } };
+        const dialogs::MessageDialogItem items[] = { { .name = names[0] }, { .name = names[1] } };
         auto emit = [&] {
             app.Frame([&] {
                 app.BeginRootWindow({ 1200, 800 });
-                (void)MessageDialog(app, dialogID, MessageDialogDesc{
-                    .icon = MessageIcon::Quit, .title = "Quit Test?",
+                (void)dialogs::MessageDialog(app, dialogContext, dialogID, dialogs::MessageDialogDesc{
+                    .icon = dialogs::MessageIcon::Quit, .title = "Quit Test?",
                     .message = "These documents have unsaved changes. Quitting without saving discards them.",
                     .buttons = kButtons, .defaultButton = 2, .cancelButton = 1, .items = items });
                 app.EndRootWindow();
+                dialogs::EndGUI(app, dialogContext);
             });
         };
         for (int i = 0; i < 4; ++i) emit();

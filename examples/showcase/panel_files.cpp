@@ -335,7 +335,7 @@ namespace tachyon
         std::string error;
         if (!p.files->Move(path, folder, error))
         {
-            ShowToast(*this, ToastDesc{ .severity = Severity::Error, .title = "Can't move \"" + std::string(FileName(path)) + "\"", .body = error });
+            dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Error, .title = "Can't move \"" + std::string(FileName(path)) + "\"", .body = error });
             return;
         }
         FolderMoved(path, JoinPath(folder, FileName(path)));
@@ -358,7 +358,7 @@ namespace tachyon
             if (p.files->Rename(path, name, error))
                 FolderMoved(path, JoinPath(ParentPath(path), name));
             else
-                ShowToast(*this, ToastDesc{ .severity = Severity::Error, .title = "Can't rename \"" + std::string(FileName(path)) + "\"", .body = error });
+                dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Error, .title = "Can't rename \"" + std::string(FileName(path)) + "\"", .body = error });
         }
         // Back to the file system's names, the refused ones too.
         p.treeDirty = true;
@@ -513,7 +513,7 @@ namespace tachyon
                 refused += (refused.empty() ? "" : "\n") + error;
         }
         if (!refused.empty())
-            ShowToast(*this, ToastDesc{ .severity = Severity::Warning,
+            dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Warning,
                                  .title = "Not added to " + (folder.empty() ? p.rootName : std::string(FileName(folder))),
                                  .body = refused });
     }
@@ -737,8 +737,8 @@ namespace tachyon
                 const LayoutOverride block = LayoutOverride{}.Width(Pixels{ styleManager.Px(200) }).NoGrow().NoShrink();
                 const ID importID = idManager.AllocateDynamicID("filesImportProgress");
                 if (progress.importCancelledAt >= 0.0f)
-                    TaskProgress(*this, importID, ProgressTask{ .name = "Import cancelled", .value = imported / ProgressDemos::kImportSecs,
-                                                         .state = TaskState::Failed,
+                    dialogs::TaskProgress(*this, dialogContext, importID, dialogs::ProgressTask{ .name = "Import cancelled", .value = imported / ProgressDemos::kImportSecs,
+                                                         .state = dialogs::TaskState::Failed,
                                                          .onRetry = [this] {
                                                              progress.importStart       = guiStateManager.Interaction().GetFrameTime();
                                                              progress.importCancelledAt = -1.0f;
@@ -746,13 +746,13 @@ namespace tachyon
                                  LayoutOverride(block));
                 else if (imported < ProgressDemos::kImportSecs)
                 {
-                    TaskProgress(*this, importID, ProgressTask{ .name = "Importing character.fbx", .value = imported / ProgressDemos::kImportSecs,
+                    dialogs::TaskProgress(*this, dialogContext, importID, dialogs::ProgressTask{ .name = "Importing character.fbx", .value = imported / ProgressDemos::kImportSecs,
                                                          .onCancel = [this] { progress.importCancelledAt = ImportElapsed(); } },
                                  LayoutOverride(block));
                 }
                 else
                 {
-                    TaskProgress(*this, importID, ProgressTask{ .name = "Import complete", .state = TaskState::Done, .note = "6.0 s" },
+                    dialogs::TaskProgress(*this, dialogContext, importID, dialogs::ProgressTask{ .name = "Import complete", .state = dialogs::TaskState::Done, .note = "6.0 s" },
                                  LayoutOverride(block));
                 }
             }
@@ -814,7 +814,7 @@ namespace tachyon
                                 BeginVertical(itemID, filesImportTileStyleRef,
                                               LayoutOverride{}.Size(Pixels{ std::max(cellW, int(p.gridScrollState.cellStretchedW)) }, Pixels{ cellH }));
                                 BeginVertical(idManager.AllocateDynamicID("filesImportWell"), filesImportWellStyleRef);
-                                CircularProgress(*this, idManager.AllocateDynamicID("filesImportRing"), imported / ProgressDemos::kImportSecs);
+                                dialogs::CircularProgress(*this, dialogContext, idManager.AllocateDynamicID("filesImportRing"), imported / ProgressDemos::kImportSecs);
                                 EndVertical();
                                 Text(idManager.AllocateDynamicID("filesImportName"), "character.fbx", filesImportNameStyleRef);
                                 EndVertical();

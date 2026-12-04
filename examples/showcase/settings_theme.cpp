@@ -99,14 +99,14 @@ namespace tachyon
 
         if (editor.confirmReset && changed)
         {
-            static constexpr MessageButton kButtons[] = {
-                { .label = "Reset", .kind = MessageButtonKind::Danger },
+            static constexpr dialogs::MessageButton kButtons[] = {
+                { .label = "Reset", .kind = dialogs::MessageButtonKind::Danger },
                 { .label = "Cancel" },
             };
             const std::string title   = std::format("Reset {} theme?", themeName);
             const std::string message = std::format("The colors and sizes you changed go back to the {} theme's own.", themeName);
-            const int choice = MessageDialog(*this, editor.resetDialogID, MessageDialogDesc{
-                .icon = MessageIcon::Question, .title = title, .message = message, .buttons = kButtons,
+            const int choice = dialogs::MessageDialog(*this, dialogContext, editor.resetDialogID, dialogs::MessageDialogDesc{
+                .icon = dialogs::MessageIcon::Question, .title = title, .message = message, .buttons = kButtons,
                 .defaultButton = 1, .cancelButton = 1 });
             if (choice == 0)
                 ClearThemeVariables();

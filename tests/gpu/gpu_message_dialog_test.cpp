@@ -24,23 +24,25 @@ namespace
         struct Laid { std::string text; IntRect rect; };
         std::vector<Laid> texts;   // each text in the dialog, where it was laid out
         int frame = 0;
+        dialogs::Context dialogContext;
 
         void OnGUI() override
         {
-            static constexpr MessageButton kButtons[] = {
-                { .label = "Discard", .kind = MessageButtonKind::Danger, .alignLeft = true },
+            static constexpr dialogs::MessageButton kButtons[] = {
+                { .label = "Discard", .kind = dialogs::MessageButtonKind::Danger, .alignLeft = true },
                 { .label = "Cancel" },
-                { .label = "Save All", .kind = MessageButtonKind::Primary },
+                { .label = "Save All", .kind = dialogs::MessageButtonKind::Primary },
             };
             const std::string names[] = { "Desert.level", "Forest.level" };
-            const MessageDialogItem items[] = { { .name = names[0] }, { .name = names[1] } };
+            const dialogs::MessageDialogItem items[] = { { .name = names[0] }, { .name = names[1] } };
             if (BeginWindow(windowID, "Owner", theme.windowStyleRef, LayoutOverride{}.Size(900, 600)))
             {
-                (void)MessageDialog(*this, dialogID, MessageDialogDesc{
-                    .icon = MessageIcon::Quit, .title = "Quit Test?", .message = kMessage,
+                (void)dialogs::MessageDialog(*this, dialogContext, dialogID, dialogs::MessageDialogDesc{
+                    .icon = dialogs::MessageIcon::Quit, .title = "Quit Test?", .message = kMessage,
                     .buttons = kButtons, .defaultButton = 2, .cancelButton = 1, .items = items });
             }
             EndWindow();
+            dialogs::EndGUI(*this, dialogContext);
             if (++frame >= 12)
             {
                 dialogOS = windowManager->GetWindowRect(dialogID);
@@ -85,6 +87,7 @@ namespace
         DialogApp app;
         if (!app.Start())
         {
+            dialogs::Cleanup(app, app.dialogContext);
             app.Cleanup();
             GTEST_SKIP() << "no GPU device available";
         }
@@ -107,6 +110,7 @@ namespace
         EXPECT_LE(message->rect.x + message->rect.w, app.dialogLaid.x + app.dialogLaid.w) << "and stays inside the dialog";
         const auto item = std::find_if(app.texts.begin(), app.texts.end(), [](const auto& t) { return t.text == "Desert.level"; });
         EXPECT_GE(item->rect.h, title->rect.h * 3 / 4) << "an item's name as tall as text";
+        dialogs::Cleanup(app, app.dialogContext);
         app.Cleanup();
     }
 }

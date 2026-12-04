@@ -49,18 +49,17 @@ EndStatusBar();
 
 Controls that show work is under way. None of them take clicks.
 
-- These are in the dialogs library, not in `GUIApplication`:
-  - link `TachyonUI::gui_dialogs` and include `<gui_dialogs/gui_dialogs.h>`
-  - each is a free function whose first argument is the app: inside your app class that's
-    `*this`, elsewhere your app object
+- These are in the dialogs library, not in `GUIApplication`: link `TachyonUI::gui_dialogs`,
+  and keep a `dialogs::Context` in your app. See
+  [Message dialogs](tooltips-and-dialogs.md#message-dialogs) for the setup.
+  - each takes the app, then the context:
 
     ```cpp
-    ProgressBar(*this, 0.5f);   // in OnGUI
-    ProgressBar(app, 0.5f);     // anywhere else
+    dialogs::ProgressBar(*this, dialogContext, 0.5f);   // in your app class
     ```
 
-  - their styles are in `GetDialogStyles(app)`, for example
-    `GetDialogStyles(*this).progressBarSmallStyleRef`
+  - their styles are in `dialogs::GetStyles(app, dialogContext)`, for example
+    `dialogs::GetStyles(*this, dialogContext).progressBarSmallStyleRef`
 - A value is a fraction from 0 to 1. Values outside that range are clamped, and NaN
   counts as 0.
 - The moving ones (the indeterminate bar, the spinner and the skeleton's shine) move by
@@ -75,25 +74,25 @@ Controls that show work is under way. None of them take clicks.
 A bar filled `value` of the way, for work whose length you know.
 
 ```cpp
-void ProgressBar(GUIApplication& app, ID id, float value, bool failed, StyleRef style, LayoutOverride&& constraints = {});
+void dialogs::ProgressBar(GUIApplication& app, Context& context, ID id, float value, bool failed, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
 - `failed` fills it in the error color instead, for work that stopped part way.
 - The theme's bar is 6px high.
-  - `GetDialogStyles(*this).progressBarSmallStyleRef` is 4px high, for lists and status bars.
+  - `dialogs::GetStyles(*this, dialogContext).progressBarSmallStyleRef` is 4px high, for lists and status bars.
 - It fills the width it's given.
   - Give it a width when it shares a row.
 
 ```cpp
-ProgressBar(*this, float(filesDone) / float(fileCount));
+dialogs::ProgressBar(*this, dialogContext, float(filesDone) / float(fileCount));
 ```
 
 ```cpp
-ProgressBar(*this, bakeID, bakeDone, bakeFailed, GetDialogStyles(*this).progressBarStyleRef);
+dialogs::ProgressBar(*this, dialogContext, bakeID, bakeDone, bakeFailed, dialogs::GetStyles(*this, dialogContext).progressBarStyleRef);
 ```
 
 ```cpp
-ProgressBar(*this, indexID, indexDone, false, GetDialogStyles(*this).progressBarSmallStyleRef, LayoutOverride::Auto().Width(120));
+dialogs::ProgressBar(*this, dialogContext, indexID, indexDone, false, dialogs::GetStyles(*this, dialogContext).progressBarSmallStyleRef, LayoutOverride::Auto().Width(120));
 ```
 
 Classes:
@@ -109,12 +108,12 @@ A bar for work whose length you don't know.
 - It takes the same bar styles as ProgressBar.
 
 ```cpp
-void IndeterminateProgressBar(GUIApplication& app, ID id, StyleRef style, LayoutOverride&& constraints = {});
+void dialogs::IndeterminateProgressBar(GUIApplication& app, Context& context, ID id, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
 ```cpp
 Text("Compiling shaders...");
-IndeterminateProgressBar(*this);
+dialogs::IndeterminateProgressBar(*this, dialogContext);
 ```
 
 Classes: `progress-bar` (the track), `progress-segment` (the sliding segment).
@@ -124,19 +123,19 @@ Classes: `progress-bar` (the track), `progress-segment` (the sliding segment).
 A faint ring with an arc going round it, a turn every 0.8 s.
 
 ```cpp
-void Spinner(GUIApplication& app, ID id, SpinnerSize size = SpinnerSize::Medium, LayoutOverride&& constraints = {});
+void dialogs::Spinner(GUIApplication& app, Context& context, ID id, dialogs::SpinnerSize size = dialogs::SpinnerSize::Medium, LayoutOverride&& constraints = {});
 ```
 
-- `SpinnerSize::Small`, `Medium` and `Large` are 12, 16 and 18px across.
+- `dialogs::SpinnerSize::Small`, `Medium` and `Large` are 12, 16 and 18px across.
 - A width or height in `constraints` overrides the size.
   - The ring scales to fit the space it gets.
-- The colors are `GetDialogStyles(*this).progressTrackColor` (the ring) and `GetDialogStyles(*this).progressArcColor` (the
+- The colors are `dialogs::GetStyles(*this, dialogContext).progressTrackColor` (the ring) and `dialogs::GetStyles(*this, dialogContext).progressArcColor` (the
   arc).
   - These come from `--line-subtle` and `--accent` in the theme.
 
 ```cpp
 BeginHorizontal();
-Spinner(*this, SpinnerSize::Small);
+dialogs::Spinner(*this, dialogContext, dialogs::SpinnerSize::Small);
 Text("Loading preview");
 EndHorizontal();
 ```
@@ -147,14 +146,14 @@ A ring that fills clockwise from the top as `value` grows, with the percentage i
 middle.
 
 ```cpp
-void CircularProgress(GUIApplication& app, ID id, float value, StyleRef style, LayoutOverride&& constraints = {});
+void dialogs::CircularProgress(GUIApplication& app, Context& context, ID id, float value, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
 - The percentage is rounded down, so it only shows 100 once the work is done.
 - The theme's is 36px across.
 
 ```cpp
-CircularProgress(*this, uploadDone);
+dialogs::CircularProgress(*this, dialogContext, uploadDone);
 ```
 
 Class: `circular-progress`.
@@ -170,15 +169,15 @@ across it every 1.5 s.
 - Under reduced motion it doesn't shine.
 
 ```cpp
-void Skeleton(GUIApplication& app, ID id, StyleRef style, LayoutOverride&& constraints = {});
+void dialogs::Skeleton(GUIApplication& app, Context& context, ID id, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
 ```cpp
 if (!profileLoaded)
 {
     BeginHorizontal();
-    Skeleton(*this, LayoutOverride::Auto().Size(14, 14));    // the avatar
-    Skeleton(*this, LayoutOverride::Auto().Width(160));      // the name
+    dialogs::Skeleton(*this, dialogContext, LayoutOverride::Auto().Size(14, 14));    // the avatar
+    dialogs::Skeleton(*this, dialogContext, LayoutOverride::Auto().Width(160));      // the name
     EndHorizontal();
 }
 ```
@@ -190,14 +189,14 @@ Classes:
 
 ### ProgressTask
 
-The controls below show a piece of work described by a `ProgressTask`. You fill one in
+The controls below show a piece of work described by a `dialogs::ProgressTask`. You fill one in
 every frame from your own state.
 
 | Field | What it's for |
 | --- | --- |
 | `name` | What the work is: "Importing character.fbx" |
 | `value` | How much is done, 0 to 1. Below 0 when you can't tell: the bar slides instead |
-| `state` | `TaskState::Pending`, `Running` (the default), `Paused`, `Failed` or `Done` |
+| `state` | `dialogs::TaskState::Pending`, `Running` (the default), `Paused`, `Failed` or `Done` |
 | `note` | A short text beside the name: "2.1 s", "1,240 / 3,800". Empty shows the percent while running |
 | `detail` | A line under the bar: "12.4 MB of 19.3 MB". Once failed, why it failed |
 | `onCancel` | Set it to get a cancel button while the work runs or is paused |
@@ -208,7 +207,7 @@ every frame from your own state.
 - `Paused` draws the bar in the warning color and says "paused".
 
 ```cpp
-ProgressTask task{ .name = "Exporting level", .value = exportDone, .detail = exportDetail,
+dialogs::ProgressTask task{ .name = "Exporting level", .value = exportDone, .detail = exportDetail,
                    .onCancel = [this] { exporter.Cancel(); } };
 ```
 
@@ -217,7 +216,7 @@ ProgressTask task{ .name = "Exporting level", .value = exportDone, .detail = exp
 A piece of work in full, for a panel or a dialog.
 
 ```cpp
-void TaskProgress(GUIApplication& app, ID id, const ProgressTask& task, LayoutOverride&& constraints = {});
+void dialogs::TaskProgress(GUIApplication& app, Context& context, ID id, const dialogs::ProgressTask& task, LayoutOverride&& constraints = {});
 ```
 
 - Running or paused:
@@ -232,17 +231,17 @@ void TaskProgress(GUIApplication& app, ID id, const ProgressTask& task, LayoutOv
 - Done: one line with a check, the name and the note, such as how long it took. No bar.
 
 ```cpp
-TaskProgress(*this, ProgressTask{ .name = "Importing character.fbx", .value = importDone,
+dialogs::TaskProgress(*this, dialogContext, dialogs::ProgressTask{ .name = "Importing character.fbx", .value = importDone,
                            .detail = "12.4 MB of 19.3 MB", .onCancel = [this] { CancelImport(); } });
 ```
 
 ```cpp
-TaskProgress(*this, ProgressTask{ .name = "Bake failed at 73%", .value = 0.73f, .state = TaskState::Failed,
+dialogs::TaskProgress(*this, dialogContext, dialogs::ProgressTask{ .name = "Bake failed at 73%", .value = 0.73f, .state = dialogs::TaskState::Failed,
                            .detail = bakeError, .onRetry = [this] { StartBake(); } });
 ```
 
 ```cpp
-TaskProgress(*this, ProgressTask{ .name = "Import complete", .state = TaskState::Done, .note = "2.1 s" });
+dialogs::TaskProgress(*this, dialogContext, dialogs::ProgressTask{ .name = "Import complete", .state = dialogs::TaskState::Done, .note = "2.1 s" });
 ```
 
 Classes:
@@ -259,7 +258,7 @@ Classes:
 The steps of a longer job, one per row.
 
 ```cpp
-void ProgressSteps(GUIApplication& app, ID id, std::span<const ProgressTask> steps, LayoutOverride&& constraints = {});
+void dialogs::ProgressSteps(GUIApplication& app, Context& context, ID id, std::span<const dialogs::ProgressTask> steps, LayoutOverride&& constraints = {});
 ```
 
 - Each step's line starts with an 18px glyph for its state:
@@ -274,13 +273,13 @@ void ProgressSteps(GUIApplication& app, ID id, std::span<const ProgressTask> ste
   - its `detail`, such as "Lightmap atlas, about 1 min left"
 
 ```cpp
-const ProgressTask steps[] = {
-    { .name = "Compile scripts", .state = TaskState::Done, .note = "4.2 s" },
-    { .name = "Bake lighting",   .value = 0.42f, .state = TaskState::Running,
+const dialogs::ProgressTask steps[] = {
+    { .name = "Compile scripts", .state = dialogs::TaskState::Done, .note = "4.2 s" },
+    { .name = "Bake lighting",   .value = 0.42f, .state = dialogs::TaskState::Running,
       .detail = "Lightmap atlas, about 1 min left" },
-    { .name = "Package assets",  .state = TaskState::Pending },
+    { .name = "Package assets",  .state = dialogs::TaskState::Pending },
 };
-ProgressSteps(*this, steps);
+dialogs::ProgressSteps(*this, dialogContext, steps);
 ```
 
 Classes: `progress-steps`, `progress-step`, `progress-step-header` (a step's line),
@@ -294,12 +293,12 @@ A piece of work in a [status bar](#status-bar): a 12px spinner while it runs, it
 120px bar and its note or percent.
 
 ```cpp
-void StatusProgress(GUIApplication& app, ID id, const ProgressTask& task, LayoutOverride&& constraints = {});
+void dialogs::StatusProgress(GUIApplication& app, Context& context, ID id, const dialogs::ProgressTask& task, LayoutOverride&& constraints = {});
 ```
 
 ```cpp
 BeginStatusBar();
-StatusProgress(*this, ProgressTask{ .name = "Indexing assets", .value = indexed, .note = indexCount });
+dialogs::StatusProgress(*this, dialogContext, dialogs::ProgressTask{ .name = "Indexing assets", .value = indexed, .note = indexCount });
 EndStatusBar();
 ```
 
@@ -313,7 +312,7 @@ in the background.
 - Its chevron points up, where the popover opens, and down while it's open.
 
 ```cpp
-bool BackgroundTasks(GUIApplication& app, ID id, std::span<const ProgressTask> tasks, LayoutOverride&& constraints = {});
+bool dialogs::BackgroundTasks(GUIApplication& app, Context& context, ID id, std::span<const dialogs::ProgressTask> tasks, LayoutOverride&& constraints = {});
 ```
 
 - A click on the pill opens the popover above it, and another click closes it.
@@ -327,7 +326,7 @@ bool BackgroundTasks(GUIApplication& app, ID id, std::span<const ProgressTask> t
 ```cpp
 BeginStatusBar();
 StatusText("Ready", LayoutOverride::Auto().FlexGrow(1));
-BackgroundTasks(*this, backgroundTasksID, backgroundTasks);   // member: std::vector<ProgressTask>
+dialogs::BackgroundTasks(*this, dialogContext, backgroundTasksID, backgroundTasks);   // member: std::vector<dialogs::ProgressTask>
 EndStatusBar();
 ```
 

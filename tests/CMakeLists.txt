@@ -72,7 +72,6 @@ list(APPEND GUI_CORE_TEST_FILES
   popup_escape_test.cpp
   label_group_alignment_test.cpp
   drag_drop_test.cpp
-  app_extension_test.cpp
   file_drop_test.cpp
   in_app_drag_test.cpp
   pen_input_test.cpp

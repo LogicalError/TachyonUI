@@ -10,7 +10,6 @@
 #include <gui_core/graphics/gui_default_graphics_context.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <thread>
 #include <filesystem>
@@ -292,39 +291,6 @@ namespace tachyon
             m_gridItemRenameByID.clear();
         });
         m_frame.OnEndFrame([this](FrameContext&) { PruneStaleControlState(); });
-        // The extensions', after the app's own. An extension made during a frame's construction
-        // takes part from that frame's post-construct on.
-        m_frame.OnPostConstruct([this](FrameContext& ctx)
-        {
-            for (size_t i = 0; i < m_extensionOrder.size(); ++i)   // a hook may make another
-                m_extensionOrder[i]->OnPostConstruct(ctx.elapsedTimeSecs);
-        });
-        m_frame.OnEndFrame([this](FrameContext&)
-        {
-            for (size_t i = 0; i < m_extensionOrder.size(); ++i)
-                m_extensionOrder[i]->OnEndFrame();
-        });
-    }
-
-    void GUIApplication::AddExtension(size_t slot, std::unique_ptr<AppExtension> extension)
-    {
-        AppExtension* made = extension.get();
-        m_extensions[slot] = std::move(extension);
-        m_extensionOrder.push_back(made);
-        if (m_stylesLoaded)
-            made->OnStylesLoaded();
-    }
-
-    void GUIApplication::CleanupExtensions()
-    {
-        for (size_t i = 0; i < m_extensionOrder.size(); ++i)
-            m_extensionOrder[i]->OnCleanup();
-        for (size_t i = m_extensionOrder.size(); i-- > 0; )
-            for (std::unique_ptr<AppExtension>& owned : m_extensions)
-                if (owned.get() == m_extensionOrder[i])
-                    owned.reset();
-        m_extensionOrder.clear();
-        m_extensions.clear();
     }
 
     void GUIApplication::RetireWindow(ID windowID)
@@ -425,12 +391,6 @@ namespace tachyon
         });
     }
 
-    size_t detail::NextAppExtensionSlot()
-    {
-        static std::atomic<size_t> next{ 0 };
-        return next.fetch_add(1, std::memory_order_relaxed);
-    }
-
     GUIApplication::~GUIApplication()
     {
         // This class's Cleanup: a derived one's members are gone by now.
@@ -440,8 +400,6 @@ namespace tachyon
 
     void GUIApplication::ReleaseOwnIDs()
     {
-        // The extensions give back theirs first, while the windows and the rest they use are here.
-        CleanupExtensions();
         // Torn-off windows: their panels are hidden and destroyed with them, and their IDs and
         // trees' go back.
         while (!m_floatingDockWindows.empty())
@@ -471,8 +429,6 @@ namespace tachyon
         // The IDs it made for itself go back while what holds them is still here.
         if (m_initialized)
             ReleaseOwnIDs();
-        else
-            CleanupExtensions();
         // A theme switch still crossfading holds images of its windows.
         if (graphicsContext != nullptr)
             EndThemeCrossfade();
@@ -515,12 +471,9 @@ namespace tachyon
             m_loadedThemePath = m_themePath;
             m_loadedFontScale = m_globalFontScale;
             m_loadedAccent    = m_accent;
-            m_stylesLoaded    = true;
-            for (size_t i = 0; i < m_extensionOrder.size(); ++i)   // a hook may make another
-                m_extensionOrder[i]->OnStylesLoaded();
+            ++m_stylesGeneration;
             return {};
         }
-        m_stylesLoaded = false;
         TACHYON_LOG_ERROR(kLogApp, "could not load theme {}", m_themePath);
         return Error{ ErrorCode::ParseFailed, "could not load theme " + m_themePath };
     }

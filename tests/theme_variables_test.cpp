@@ -309,6 +309,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            dialogs::Context dialogContext;
 
             void SetUp()    override { ASSERT_TRUE(app.Initialize()); Frame(); }
             void TearDown() override { app.Cleanup(); }
@@ -361,7 +362,7 @@ namespace tachyon
             };
             const VisualColorStyle panel  = background("dock-leaf");             // --bg-panel
             const VisualColorStyle header = background("table-header-section"); // --bg-panel too
-            const VisualColorStyle arc    = *app.styleManager.GetVisualColorStyle(GetDialogStyles(app).progressArcColor);   // --accent
+            const VisualColorStyle arc    = *app.styleManager.GetVisualColorStyle(dialogs::GetStyles(app, dialogContext).progressArcColor);   // --accent
             const VisualColorStyle input  = *app.styleManager.GetVisualColorStyle(app.theme.alphaTrackColor);    // --alpha-track
             const uint32_t generation = app.styleManager.Generation();
 
@@ -369,10 +370,10 @@ namespace tachyon
             EXPECT_FALSE(background("dock-leaf") == panel);
             EXPECT_TRUE(background("dock-leaf") == background("table-header-section")) << "one variable, one fill";
             EXPECT_FALSE(background("table-header-section") == header);
-            EXPECT_TRUE(*app.styleManager.GetVisualColorStyle(GetDialogStyles(app).progressArcColor) == arc) << "the accent's stays";
+            EXPECT_TRUE(*app.styleManager.GetVisualColorStyle(dialogs::GetStyles(app, dialogContext).progressArcColor) == arc) << "the accent's stays";
 
             app.SetThemeVariable("--accent", "#FF0000");
-            EXPECT_FALSE(*app.styleManager.GetVisualColorStyle(GetDialogStyles(app).progressArcColor) == arc) << "the theme's own from it";
+            EXPECT_FALSE(*app.styleManager.GetVisualColorStyle(dialogs::GetStyles(app, dialogContext).progressArcColor) == arc) << "the theme's own from it";
             EXPECT_TRUE(*app.styleManager.GetVisualColorStyle(app.theme.alphaTrackColor) == input);
             EXPECT_EQ(app.styleManager.Generation(), generation) << "without loading the theme";
         }

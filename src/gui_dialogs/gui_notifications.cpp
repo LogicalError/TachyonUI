@@ -8,7 +8,7 @@
 #include <cmath>
 #include <string>
 
-namespace tachyon
+namespace tachyon::dialogs
 {
 
     // ---------------------------------------------------------------------------
@@ -59,10 +59,10 @@ namespace tachyon
         }
     }
 
-    ToastID ShowToast(GUIApplication& app, ToastDesc desc)
+    ToastID ShowToast(GUIApplication& app, Context& context, ToastDesc desc)
     {
-        DialogsExtension& d = Dialogs(app);
-        DialogsExtension::ShownToast toast;
+        Context& d = Prepare(app, context);
+        Context::ShownToast toast;
         toast.handle  = ++d.nextToast;
         toast.desc    = std::move(desc);
         toast.id      = app.idManager.CreateStaticID();
@@ -72,19 +72,19 @@ namespace tachyon
         return d.toasts.back().handle;
     }
 
-    ToastDesc* FindToast(GUIApplication& app, ToastID toast)
+    ToastDesc* FindToast(GUIApplication& app, Context& context, ToastID toast)
     {
-        DialogsExtension& d = Dialogs(app);
-        for (DialogsExtension::ShownToast& shown : d.toasts)
+        Context& d = Prepare(app, context);
+        for (Context::ShownToast& shown : d.toasts)
             if (shown.handle == toast && shown.leftAt < 0.0f)
                 return &shown.desc;
         return nullptr;
     }
 
-    void DismissToast(GUIApplication& app, ToastID toast)
+    void DismissToast(GUIApplication& app, Context& context, ToastID toast)
     {
-        DialogsExtension& d = Dialogs(app);
-        for (DialogsExtension::ShownToast& shown : d.toasts)
+        Context& d = Prepare(app, context);
+        for (Context::ShownToast& shown : d.toasts)
             if (shown.handle == toast && shown.leftAt < 0.0f)
             {
                 shown.leftAt = app.guiStateManager.Interaction().GetFrameTime();
@@ -92,9 +92,9 @@ namespace tachyon
             }
     }
 
-    void Toasts(GUIApplication& app)
+    void Toasts(GUIApplication& app, Context& context)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         const float now = app.guiStateManager.Interaction().GetFrameTime();
         const float dt  = d.toastsTime < 0.0f ? 0.0f : std::max(0.0f, now - d.toastsTime);
         const float lastToasts = d.toastsTime;
@@ -108,7 +108,7 @@ namespace tachyon
         // Gone once slid out; the ones that go by themselves count down while not hovered.
         for (size_t i = d.toasts.size(); i-- > 0; )
         {
-            DialogsExtension::ShownToast& toast = d.toasts[i];
+            Context::ShownToast& toast = d.toasts[i];
             if (toast.leftAt >= 0.0f && (reduced || now - toast.leftAt >= kToastOutSecs))
             {
                 app.idManager.ReleaseStaticID(toast.id);
@@ -157,11 +157,11 @@ namespace tachyon
 
         if (folded > 0)
             app.Button(app.idManager.AllocateDynamicID("earlier"), "+" + std::to_string(folded) + " earlier",
-                   [&app] { Dialogs(app).toastsExpanded = true; }, d.styles.toastEarlierStyleRef, LayoutOverride{}.NoGrow().NoShrink());
+                   [state = &context] { state->toastsExpanded = true; }, d.styles.toastEarlierStyleRef, LayoutOverride{}.NoGrow().NoShrink());
 
         for (int i = folded; i < count; ++i)
         {
-            DialogsExtension::ShownToast& toast = d.toasts[size_t(i)];
+            Context::ShownToast& toast = d.toasts[size_t(i)];
             const ToastDesc& desc = toast.desc;
             const ToastID handle = toast.handle;
 
@@ -223,14 +223,14 @@ namespace tachyon
                     // An action does its thing, and the toast goes.
                     auto onClick = desc.actions[a].onClick;
                     app.Button(app.idManager.AllocateDynamicID("action"), desc.actions[a].label,
-                           [&app, handle, onClick] { if (onClick) onClick(); DismissToast(app, handle); },
+                           [&app, state = &context, handle, onClick] { if (onClick) onClick(); DismissToast(app, *state, handle); },
                            a == 0 ? d.styles.toastActionStyleRef : d.styles.toastActionSecondaryStyleRef);
                 }
                 app.EndHorizontal();
             }
             app.EndVertical();
 
-            app.Button(app.idManager.AllocateDynamicID("dismiss"), app.theme.tabCloseIcon, [&app, handle] { DismissToast(app, handle); },
+            app.Button(app.idManager.AllocateDynamicID("dismiss"), app.theme.tabCloseIcon, [&app, state = &context, handle] { DismissToast(app, *state, handle); },
                    d.styles.toastDismissStyleRef);
             app.SetTooltip("Dismiss");
 
@@ -246,10 +246,10 @@ namespace tachyon
         d.toastsBuilt = app.elementStorage.IsValidRef(stackRef);
     }
 
-    void Banner(GUIApplication& app, ID id, Severity severity, const GUIContent& message, std::span<const BannerAction> actions,
+    void Banner(GUIApplication& app, Context& context, ID id, Severity severity, const GUIContent& message, std::span<const BannerAction> actions,
                                 LayoutOverride&& constraints)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         const int s = std::clamp(int(severity), 0, 3);
         app.BeginHorizontal(id, d.styles.bannerStyleRefs[s], std::move(constraints));
         [[maybe_unused]] const bool pushed = app.idManager.PushParent(id);

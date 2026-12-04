@@ -5,7 +5,6 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
-#include <type_traits>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -87,7 +86,6 @@
 #include <gui_controls/subsystems/gui_gradient_editor_subsystem.h>
 #include <gui_controls/subsystems/gui_reorderable_subsystem.h>
 #include <gui_controls/subsystems/gui_ui_cache_subsystem.h>
-#include <gui_controls/gui_app_extension.h>
 
 namespace tachyon
 {
@@ -2841,24 +2839,15 @@ namespace tachyon
 
         ///@}
 
-        /// @name Extensions
-        /// A library of controls outside GUIApplication keeps its state per application in an
-        /// AppExtension (gui_app_extension.h).
+        /// @name For controls outside GUIApplication
+        /// A library of controls on top of this one (gui_dialogs, say) or an app's own:
+        /// what they need from the app that a member control reaches directly.
         ///@{
 
-        /// This application's T, made with T(*this) on first use and kept until Cleanup; its
-        /// hooks run from then on. T derives from AppExtension.
-        template<class T>
-        T& Extension()
-        {
-            static_assert(std::is_base_of_v<AppExtension, T>, "an extension derives from AppExtension");
-            const size_t slot = detail::AppExtensionSlot<T>();
-            if (slot >= m_extensions.size())
-                m_extensions.resize(slot + 1);
-            if (!m_extensions[slot])
-                AddExtension(slot, std::make_unique<T>(*this));
-            return static_cast<T&>(*m_extensions[slot]);
-        }
+        /// Counts the times the styles loaded: at the theme's first load and after every
+        /// reload, which clears every StyleRef and color style. A control outside the app that
+        /// keeps styles of its own looks them up again when this changes.
+        uint32_t StylesGeneration() const { return m_stylesGeneration; }
 
         /// A color style of `owner`'s own for a color the app gives (and may change any frame):
         /// changed in place while `owner` asks for it each frame, freed the frame after it
@@ -2897,14 +2886,7 @@ namespace tachyon
         /// the library's own code and the tests.
         friend class GUIApplicationInternals;
 
-        /// The extensions by AppExtensionSlot (null for a type this app hasn't used), and in
-        /// the order they were made, which their hooks run in.
-        std::vector<std::unique_ptr<AppExtension>> m_extensions;
-        std::vector<AppExtension*>                 m_extensionOrder;
-        bool m_stylesLoaded = false;   ///< InitializeStyles succeeded last time it ran
-        void AddExtension(size_t slot, std::unique_ptr<AppExtension> extension);
-        /// Runs each extension's OnCleanup, then destroys them, the newest first.
-        void CleanupExtensions();
+        uint32_t m_stylesGeneration = 0;   ///< StylesGeneration
 
         /// Segmented's body: `pick` writes a clicked segment's index to the caller's value.
         bool SegmentedImpl(ID id, int selected, std::span<const std::string_view> options,

@@ -136,9 +136,10 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            dialogs::Context dialogContext;
 
             void SetUp()    override { ASSERT_TRUE(app.Initialize()); }
-            void TearDown() override { app.Cleanup(); }
+            void TearDown() override { dialogs::Cleanup(app, dialogContext); app.Cleanup(); }
 
             // Runs the custom draw of `id`'s element into a fresh stub renderer.
             StubGUIRenderer Draw(ID id)
@@ -181,15 +182,16 @@ namespace tachyon
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    ProgressBar(app, bar, value, failed, GetDialogStyles(app).progressBarStyleRef, LayoutOverride{}.Width(Pixels{ 200 }));
+                    dialogs::ProgressBar(app, dialogContext, bar, value, failed, dialogs::GetStyles(app, dialogContext).progressBarStyleRef, LayoutOverride{}.Width(Pixels{ 200 }));
                     app.EndRootWindow();
+                    dialogs::EndGUI(app, dialogContext);
                 });
             };
             frame();
             const IntRect track = app.GetElementRect(bar);
             EXPECT_EQ(track.w, 200);
             EXPECT_EQ(track.h, app.styleManager.Px(6));
-            EXPECT_EQ(app.elementStorage.GetElementUnsafe(app.elementStorage.FindElementRefByID(bar)).styleRef, GetDialogStyles(app).progressBarStyleRef);
+            EXPECT_EQ(app.elementStorage.GetElementUnsafe(app.elementStorage.FindElementRefByID(bar)).styleRef, dialogs::GetStyles(app, dialogContext).progressBarStyleRef);
             EXPECT_EQ(FlagsOf(bar) & ElementFlags::Animated, ElementFlags::None) << "it stays still";
 
             StubGUIRenderer renderer = Draw(bar);
@@ -197,7 +199,7 @@ namespace tachyon
             EXPECT_EQ(renderer.boxes[0].w, 50);
             EXPECT_EQ(renderer.boxes[0].h, track.h);
             EXPECT_EQ(renderer.boxes[0].x, 0) << "from the start";
-            EXPECT_EQ(renderer.boxStyles[0], SlotOf(GetDialogStyles(app).progressFillStyleRef));
+            EXPECT_EQ(renderer.boxStyles[0], SlotOf(dialogs::GetStyles(app, dialogContext).progressFillStyleRef));
 
             for (const auto& [v, width] : { std::pair{ 2.0f, 200 }, std::pair{ 1.0f, 200 }, std::pair{ 0.501f, 100 } })
             {
@@ -219,7 +221,7 @@ namespace tachyon
             frame();
             renderer = Draw(bar);
             ASSERT_EQ(renderer.boxes.size(), 1u);
-            EXPECT_EQ(renderer.boxStyles[0], SlotOf(GetDialogStyles(app).progressFillFailedStyleRef)) << "in the error color";
+            EXPECT_EQ(renderer.boxStyles[0], SlotOf(dialogs::GetStyles(app, dialogContext).progressFillFailedStyleRef)) << "in the error color";
             EXPECT_EQ(renderer.boxes[0].w, 146);
         }
 
@@ -228,8 +230,9 @@ namespace tachyon
             const ID bar = app.idManager.CreateStaticID();
             app.Frame([&] {
                 app.BeginRootWindow();
-                ProgressBar(app, bar, 0.5f, false, GetDialogStyles(app).progressBarSmallStyleRef, LayoutOverride{}.Width(Pixels{ 120 }));
+                dialogs::ProgressBar(app, dialogContext, bar, 0.5f, false, dialogs::GetStyles(app, dialogContext).progressBarSmallStyleRef, LayoutOverride{}.Width(Pixels{ 120 }));
                 app.EndRootWindow();
+                dialogs::EndGUI(app, dialogContext);
             });
             EXPECT_EQ(app.GetElementRect(bar).h, app.styleManager.Px(4));
             EXPECT_EQ(Draw(bar).boxes.at(0).w, 60);
@@ -243,8 +246,9 @@ namespace tachyon
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    IndeterminateProgressBar(app, bar, LayoutOverride{}.Width(Pixels{ 200 }));
+                    dialogs::IndeterminateProgressBar(app, dialogContext, bar, LayoutOverride{}.Width(Pixels{ 200 }));
                     app.EndRootWindow();
+                    dialogs::EndGUI(app, dialogContext);
                 });
             };
             frame();
@@ -254,7 +258,7 @@ namespace tachyon
             StubGUIRenderer renderer = Draw(bar);
             ASSERT_EQ(renderer.boxes.size(), 1u);
             EXPECT_EQ(renderer.boxes[0], (IntRect{ -length, 0, length, track.h })) << "just before the start";
-            EXPECT_EQ(renderer.boxStyles[0], SlotOf(GetDialogStyles(app).progressSegmentStyleRef));
+            EXPECT_EQ(renderer.boxStyles[0], SlotOf(dialogs::GetStyles(app, dialogContext).progressSegmentStyleRef));
             const int32_t round = track.h / 2;
             EXPECT_EQ(renderer.boxClips[0], (IntRect{ round, 0, 200 - 2 * round, track.h })) << "the straight part";
 
@@ -277,11 +281,12 @@ namespace tachyon
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    Spinner(app, small, SpinnerSize::Small);
-                    Spinner(app, medium);
-                    Spinner(app, large, SpinnerSize::Large);
-                    Spinner(app, sized, SpinnerSize::Medium, LayoutOverride{}.Size(Pixels{ 32 }, Pixels{ 32 }));
+                    dialogs::Spinner(app, dialogContext, small, dialogs::SpinnerSize::Small);
+                    dialogs::Spinner(app, dialogContext, medium);
+                    dialogs::Spinner(app, dialogContext, large, dialogs::SpinnerSize::Large);
+                    dialogs::Spinner(app, dialogContext, sized, dialogs::SpinnerSize::Medium, LayoutOverride{}.Size(Pixels{ 32 }, Pixels{ 32 }));
                     app.EndRootWindow();
+                    dialogs::EndGUI(app, dialogContext);
                 });
             };
             frame();
@@ -298,9 +303,9 @@ namespace tachyon
             EXPECT_FLOAT_EQ(center.x, float(app.styleManager.Px(16)) * 0.5f);
             EXPECT_FLOAT_EQ(renderer.circles[0].radius, 6.5f * scale);
             EXPECT_FLOAT_EQ(renderer.circles[0].style.lineWidth, 2.0f * scale);
-            EXPECT_EQ(renderer.circles[0].style.colorStyleIndex, GetDialogStyles(app).progressTrackColor);
+            EXPECT_EQ(renderer.circles[0].style.colorStyleIndex, dialogs::GetStyles(app, dialogContext).progressTrackColor);
             ASSERT_FALSE(renderer.triangles.empty());
-            EXPECT_EQ(renderer.triangles[0].color, GetDialogStyles(app).progressArcColor);
+            EXPECT_EQ(renderer.triangles[0].color, dialogs::GetStyles(app, dialogContext).progressArcColor);
             const float outer = (6.5f + 1.0f) * scale;
             EXPECT_TRUE(HasPointNear(renderer, { center.x, center.y - outer })) << "from the top";
             EXPECT_TRUE(HasPointNear(renderer, { center.x + outer, center.y })) << "a quarter round";
@@ -327,8 +332,9 @@ namespace tachyon
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    CircularProgress(app, ring, value);
+                    dialogs::CircularProgress(app, dialogContext, ring, value);
                     app.EndRootWindow();
+                    dialogs::EndGUI(app, dialogContext);
                 });
             };
             frame();
@@ -367,8 +373,9 @@ namespace tachyon
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    Skeleton(app, bar, LayoutOverride{}.Width(Pixels{ 140 }));
+                    dialogs::Skeleton(app, dialogContext, bar, LayoutOverride{}.Width(Pixels{ 140 }));
                     app.EndRootWindow();
+                    dialogs::EndGUI(app, dialogContext);
                 });
             };
             frame();
@@ -380,7 +387,7 @@ namespace tachyon
             ASSERT_EQ(renderer.boxes.size(), 1u);
             const int32_t band = std::max(70, rect.h * 4);
             EXPECT_EQ(renderer.boxes[0], (IntRect{ -band, 0, band, rect.h }));
-            EXPECT_EQ(renderer.boxStyles[0], SlotOf(GetDialogStyles(app).skeletonShineStyleRef));
+            EXPECT_EQ(renderer.boxStyles[0], SlotOf(dialogs::GetStyles(app, dialogContext).skeletonShineStyleRef));
             EXPECT_EQ(renderer.boxClips[0], (IntRect{ rect.h / 2, 0, 140 - rect.h, rect.h }));
 
             app.AdvanceTime(750);
@@ -391,8 +398,9 @@ namespace tachyon
             const ID shortBar = app.idManager.CreateStaticID();
             app.Frame([&] {
                 app.BeginRootWindow();
-                Skeleton(app, shortBar, LayoutOverride{}.Width(Pixels{ 30 }));
+                dialogs::Skeleton(app, dialogContext, shortBar, LayoutOverride{}.Width(Pixels{ 30 }));
                 app.EndRootWindow();
+                dialogs::EndGUI(app, dialogContext);
             });
             EXPECT_EQ(Draw(shortBar).boxes.at(0).w, app.GetElementRect(shortBar).h * 4);
 
@@ -417,10 +425,11 @@ namespace tachyon
                     app.BeginRootWindow();
                     // A row it shares with a button that grows into the room left over too.
                     app.BeginHorizontal(row, app.theme.emptyHorzStyleRef, LayoutOverride{}.Width(Pixels{ 600 }));
-                    BusyButton(app, button, { app.theme.menuCheckIcon, "Save" }, busy, "Saving everything to disk...", [&] { ++clicks; });
+                    dialogs::BusyButton(app, dialogContext, button, { app.theme.menuCheckIcon, "Save" }, busy, "Saving everything to disk...", [&] { ++clicks; });
                     app.Button(other, "Cancel", [] {});
                     app.EndHorizontal();
                     app.EndRootWindow();
+                    dialogs::EndGUI(app, dialogContext);
                 });
             };
             auto iconOf = [&] {
@@ -474,8 +483,9 @@ namespace tachyon
             auto frame = [&](LayoutOverride constraints) {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    BusyButton(app, button, "Export", busy, {}, [] {}, std::move(constraints));
+                    dialogs::BusyButton(app, dialogContext, button, "Export", busy, {}, [] {}, std::move(constraints));
                     app.EndRootWindow();
+                    dialogs::EndGUI(app, dialogContext);
                 });
             };
             frame({});
@@ -489,8 +499,9 @@ namespace tachyon
             const ID fresh = app.idManager.CreateStaticID();
             app.Frame([&] {
                 app.BeginRootWindow();
-                BusyButton(app, fresh, "Go", true, "Going...", [] {});
+                dialogs::BusyButton(app, dialogContext, fresh, "Go", true, "Going...", [] {});
                 app.EndRootWindow();
+                dialogs::EndGUI(app, dialogContext);
             });
             EXPECT_GT(app.GetElementRect(fresh).w, 0);
         }
@@ -530,12 +541,13 @@ namespace tachyon
                     {
                         ++runs;
                         if (moving)
-                            Spinner(app, bar);
+                            dialogs::Spinner(app, dialogContext, bar);
                         else
-                            ProgressBar(app, bar, 0.5f);
+                            dialogs::ProgressBar(app, dialogContext, bar, 0.5f);
                     }
                     app.EndCached();
                     app.EndRootWindow();
+                    dialogs::EndGUI(app, dialogContext);
                 });
             };
             frame();

@@ -347,15 +347,15 @@ namespace tachyon
         const size_t count = showcase.deleteNodes.size();
         const std::string title = std::format("Delete {} objects?", count);
         const std::string label = std::format("Delete {} objects", count);
-        const MessageButton buttons[] = {
+        const dialogs::MessageButton buttons[] = {
             { .label = "Cancel" },
-            { .label = label, .kind = MessageButtonKind::Danger },
+            { .label = label, .kind = dialogs::MessageButtonKind::Danger },
         };
-        std::vector<MessageDialogItem> items;
+        std::vector<dialogs::MessageDialogItem> items;
         for (const std::string& name : showcase.deleteNames)
             items.push_back({ .name = name });
-        const int choice = MessageDialog(*this, showcase.deleteDialogID, MessageDialogDesc{
-            .icon = MessageIcon::Warning, .title = title,
+        const int choice = dialogs::MessageDialog(*this, dialogContext, showcase.deleteDialogID, dialogs::MessageDialogDesc{
+            .icon = dialogs::MessageIcon::Warning, .title = title,
             .message = "They're removed from the scene, with everything under them. This can't be undone.",
             .buttons = buttons, .defaultButton = 0, .cancelButton = 0, .items = items, .dontAskAgain = &showcase.deleteDontAsk });
         if (choice == 1 && p)
@@ -660,8 +660,8 @@ namespace tachyon
                                         LayoutOverride{}.FlexGrow(1));
                         RegisterElement(Element{ .id = idManager.AllocateDynamicID("indent"), .styleRef = theme.emptyHorzStyleRef },
                                         LayoutOverride::Auto().Width(Pixels{ indent }).NoShrink());
-                        Skeleton(*this, idManager.AllocateDynamicID("icon"), LayoutOverride::Auto().Size(Pixels{ styleManager.Px(13) }, Pixels{ styleManager.Px(13) }));
-                        Skeleton(*this, idManager.AllocateDynamicID("name"), LayoutOverride::Auto().Width(Pixels{ width }).Height(Pixels{ styleManager.Px(8) }));
+                        dialogs::Skeleton(*this, dialogContext, idManager.AllocateDynamicID("icon"), LayoutOverride::Auto().Size(Pixels{ styleManager.Px(13) }, Pixels{ styleManager.Px(13) }));
+                        dialogs::Skeleton(*this, dialogContext, idManager.AllocateDynamicID("name"), LayoutOverride::Auto().Width(Pixels{ width }).Height(Pixels{ styleManager.Px(8) }));
                         EndHorizontal();
                     });
                     return;
@@ -696,7 +696,7 @@ namespace tachyon
             // While something streams in, a column at the end says so on its row.
             // As wide as "streaming", its spinner and the room around them.
             const int32_t streamingWidth = textSystem->GetTextMeasurement(textSystem->RegisterText(
-                tachyon::ID::Invalid(), "streaming", GetDialogStyles(*this).taskProgressDetailStyleRef, tachyon::ElementState::None)).maxWidth
+                tachyon::ID::Invalid(), "streaming", dialogs::GetStyles(*this, dialogContext).taskProgressDetailStyleRef, tachyon::ElementState::None)).maxWidth
                 + styleManager.Px(12 + 6 + 8 + 4);
             cols[2].column = TableColumn{ .header = {},
                 .initialWidth = streamingWidth, .minWidth = streamingWidth,
@@ -707,8 +707,8 @@ namespace tachyon
                 Cell([this, here] {
                     if (!here) return;
                     BeginHorizontal(idManager.AllocateDynamicID("streaming"), hierarchyStreamingStyleRef, LayoutOverride{}.FlexGrow(1));
-                    Text(idManager.AllocateDynamicID("streamingText"), "streaming", GetDialogStyles(*this).taskProgressDetailStyleRef);
-                    Spinner(*this, idManager.AllocateDynamicID("streamingSpinner"), SpinnerSize::Small);
+                    Text(idManager.AllocateDynamicID("streamingText"), "streaming", dialogs::GetStyles(*this, dialogContext).taskProgressDetailStyleRef);
+                    dialogs::Spinner(*this, dialogContext, idManager.AllocateDynamicID("streamingSpinner"), dialogs::SpinnerSize::Small);
                     EndHorizontal();
                 });
             };

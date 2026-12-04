@@ -8,7 +8,7 @@
 #include <cmath>
 #include <string>
 
-namespace tachyon
+namespace tachyon::dialogs
 {
 
     // ---------------------------------------------------------------------------
@@ -80,22 +80,22 @@ namespace tachyon
         }
     }
 
-    static void TaskBar(GUIApplication& app, ID id, const ProgressTask& task, StyleRef trackStyle, LayoutOverride&& constraints);
-    static void StepGlyph(GUIApplication& app, ID id, TaskState state);
+    static void TaskBar(GUIApplication& app, Context& context, ID id, const ProgressTask& task, StyleRef trackStyle, LayoutOverride&& constraints);
+    static void StepGlyph(GUIApplication& app, Context& context, ID id, TaskState state);
 
-    void ProgressBar(GUIApplication& app, ID id, float value, bool failed, StyleRef style, LayoutOverride&& constraints)
+    void ProgressBar(GUIApplication& app, Context& context, ID id, float value, bool failed, StyleRef style, LayoutOverride&& constraints)
     {
-        TaskBar(app, id, ProgressTask{ .value = Clamped01(value), .state = failed ? TaskState::Failed : TaskState::Running },
+        TaskBar(app, context, id, ProgressTask{ .value = Clamped01(value), .state = failed ? TaskState::Failed : TaskState::Running },
                 style, std::move(constraints));
     }
 
-    static void TaskBar(GUIApplication& app, ID id, const ProgressTask& task, StyleRef trackStyle, LayoutOverride&& constraints)
+    static void TaskBar(GUIApplication& app, Context& context, ID id, const ProgressTask& task, StyleRef trackStyle, LayoutOverride&& constraints)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         // Under way with no telling how far: the sliding segment.
         if (task.state == TaskState::Running && task.value < 0.0f)
         {
-            IndeterminateProgressBar(app, id, trackStyle, std::move(constraints));
+            IndeterminateProgressBar(app, context, id, trackStyle, std::move(constraints));
             return;
         }
         const ElementRef track = app.RegisterElement(Element{ .id = id, .styleRef = trackStyle, .flags = ElementFlags::NoInput },
@@ -114,9 +114,9 @@ namespace tachyon
         }));
     }
 
-    void IndeterminateProgressBar(GUIApplication& app, ID id, StyleRef style, LayoutOverride&& constraints)
+    void IndeterminateProgressBar(GUIApplication& app, Context& context, ID id, StyleRef style, LayoutOverride&& constraints)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         const ElementRef track = app.RegisterElement(Element{ .id = id, .styleRef = style,
                                                           .flags = ElementFlags::NoInput | ElementFlags::Animated },
                                                  std::move(constraints));
@@ -133,9 +133,9 @@ namespace tachyon
         }));
     }
 
-    void Spinner(GUIApplication& app, ID id, SpinnerSize size, LayoutOverride&& constraints)
+    void Spinner(GUIApplication& app, Context& context, ID id, SpinnerSize size, LayoutOverride&& constraints)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         const SpinnerMetrics metrics = MetricsOf(size);
         const int32_t side = app.styleManager.Px(metrics.size);
         if (!constraints.HasFixedWidth())
@@ -162,9 +162,9 @@ namespace tachyon
         }));
     }
 
-    void CircularProgress(GUIApplication& app, ID id, float value, StyleRef style, LayoutOverride&& constraints)
+    void CircularProgress(GUIApplication& app, Context& context, ID id, float value, StyleRef style, LayoutOverride&& constraints)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         const float done = Clamped01(value);
         const std::string percent = std::to_string(WholePercent(done));
         const ElementRef ref = app.RegisterElement(Element{ .id = id, .styleRef = style, .flags = ElementFlags::NoInput },
@@ -185,9 +185,9 @@ namespace tachyon
         }));
     }
 
-    void Skeleton(GUIApplication& app, ID id, StyleRef style, LayoutOverride&& constraints)
+    void Skeleton(GUIApplication& app, Context& context, ID id, StyleRef style, LayoutOverride&& constraints)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         const bool shines = !app.IsReducedMotion();
         const ElementRef ref = app.RegisterElement(Element{ .id = id, .styleRef = style,
                                                         .flags = ElementFlags::NoInput | (shines ? ElementFlags::Animated : ElementFlags::None) },
@@ -207,16 +207,16 @@ namespace tachyon
         }));
     }
 
-    bool BusyButton(GUIApplication& app, ID id, const GUIContent& content, bool busy, std::string_view busyText,
+    bool BusyButton(GUIApplication& app, Context& context, ID id, const GUIContent& content, bool busy, std::string_view busyText,
                                     std::function<void()> onClick, StyleRef style, LayoutOverride&& constraints)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         if (!busy)
         {
             const bool clicked = app.Button(id, content, std::move(onClick), style, std::move(constraints));
             // Its width, kept once it's busy.
             if (const ElementRef ref = app.elementStorage.FindElementRefByID(id); ref.IsValid())
-                VERIFY(app.elementStorage.AddPostLayout(ref, [&app, id](PostLayoutContext& ctx) { Dialogs(app).busyButtonWidths[id] = ctx.ElementRect().w; }));
+                VERIFY(app.elementStorage.AddPostLayout(ref, [state = &context, id](PostLayoutContext& ctx) { state->busyButtonWidths[id] = ctx.ElementRect().w; }));
             return clicked;
         }
 
@@ -244,9 +244,9 @@ namespace tachyon
     // the pill and popover listing the tasks running in the background.
     // ---------------------------------------------------------------------------
 
-    void TaskProgress(GUIApplication& app, ID id, const ProgressTask& task, LayoutOverride&& constraints)
+    void TaskProgress(GUIApplication& app, Context& context, ID id, const ProgressTask& task, LayoutOverride&& constraints)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         app.BeginVertical(id, d.styles.taskProgressStyleRef, std::move(constraints));
         [[maybe_unused]] const bool pushed = app.idManager.PushParent(id);
 
@@ -282,7 +282,7 @@ namespace tachyon
         // Done, it's one line: the check, the name and how long it took.
         if (!done)
         {
-            TaskBar(app, app.idManager.AllocateDynamicID("bar"), task, d.styles.progressBarStyleRef, LayoutOverride{});
+            TaskBar(app, context, app.idManager.AllocateDynamicID("bar"), task, d.styles.progressBarStyleRef, LayoutOverride{});
             if (!task.detail.empty())
                 app.Text(app.idManager.AllocateDynamicID("detail"), task.detail,
                      failed ? d.styles.taskProgressErrorStyleRef : d.styles.taskProgressDetailStyleRef);
@@ -293,12 +293,12 @@ namespace tachyon
         app.EndVertical();
     }
 
-    static void StepGlyph(GUIApplication& app, ID id, TaskState state)
+    static void StepGlyph(GUIApplication& app, Context& context, ID id, TaskState state)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         if (state == TaskState::Running)
         {
-            Spinner(app, id, SpinnerSize::Large);
+            Spinner(app, context, id, SpinnerSize::Large);
             return;
         }
         const StyleRef style = state == TaskState::Done   ? d.styles.progressStepDoneStyleRef
@@ -311,9 +311,9 @@ namespace tachyon
         app.RegisterElement(Element{ .id = id, .iconID = icon, .styleRef = style, .flags = ElementFlags::NoInput }, LayoutOverride{});
     }
 
-    void ProgressSteps(GUIApplication& app, ID id, std::span<const ProgressTask> steps, LayoutOverride&& constraints)
+    void ProgressSteps(GUIApplication& app, Context& context, ID id, std::span<const ProgressTask> steps, LayoutOverride&& constraints)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         app.BeginVertical(id, d.styles.progressStepsStyleRef, std::move(constraints));
         [[maybe_unused]] const bool pushed = app.idManager.PushParent(id);
         const ID rowsID = steps.empty() ? ID::Invalid() : app.idManager.AllocateRangedID(uint32_t(steps.size()), "steps");
@@ -326,7 +326,7 @@ namespace tachyon
 
             // One line: the glyph, the name, and its note or percent at the end.
             app.BeginHorizontal(app.idManager.AllocateDynamicID("header"), d.styles.progressStepHeaderStyleRef);
-            StepGlyph(app, app.idManager.AllocateDynamicID("glyph"), step.state);
+            StepGlyph(app, context, app.idManager.AllocateDynamicID("glyph"), step.state);
             app.Text(app.idManager.AllocateDynamicID("name"), step.name,
                  step.state == TaskState::Pending ? d.styles.progressStepPendingStyleRef : d.styles.progressStepNameStyleRef);
             if (step.state == TaskState::Failed && step.note.empty())
@@ -339,7 +339,7 @@ namespace tachyon
             if (step.state == TaskState::Running)
             {
                 app.BeginVertical(app.idManager.AllocateDynamicID("body"), d.styles.progressStepBodyStyleRef);
-                TaskBar(app, app.idManager.AllocateDynamicID("bar"), step, d.styles.progressBarSmallStyleRef, LayoutOverride{});
+                TaskBar(app, context, app.idManager.AllocateDynamicID("bar"), step, d.styles.progressBarSmallStyleRef, LayoutOverride{});
                 if (!step.detail.empty())
                     app.Text(app.idManager.AllocateDynamicID("detail"), step.detail, d.styles.taskProgressDetailStyleRef);
                 app.EndVertical();
@@ -354,16 +354,16 @@ namespace tachyon
         app.EndVertical();
     }
 
-    void StatusProgress(GUIApplication& app, ID id, const ProgressTask& task, LayoutOverride&& constraints)
+    void StatusProgress(GUIApplication& app, Context& context, ID id, const ProgressTask& task, LayoutOverride&& constraints)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         app.BeginHorizontal(id, d.styles.statusProgressStyleRef, std::move(constraints));
         [[maybe_unused]] const bool pushed = app.idManager.PushParent(id);
         if (task.state == TaskState::Running)
-            Spinner(app, app.idManager.AllocateDynamicID("spinner"), SpinnerSize::Small);
+            Spinner(app, context, app.idManager.AllocateDynamicID("spinner"), SpinnerSize::Small);
         // Short of room, the bar gives way and the name is read in full.
         app.StatusText(app.idManager.AllocateDynamicID("name"), task.name, app.theme.statusTextStyleRef, LayoutOverride{}.NoShrink());
-        TaskBar(app, app.idManager.AllocateDynamicID("bar"), task, d.styles.progressBarSmallStyleRef,
+        TaskBar(app, context, app.idManager.AllocateDynamicID("bar"), task, d.styles.progressBarSmallStyleRef,
                 LayoutOverride{}.FlexBasis(Pixels{ app.styleManager.Px(120) }).NoGrow().FlexShrink(1).MinWidth(Pixels{ app.styleManager.Px(32) }));
         if (const std::string state = StateText(task); !state.empty())
             app.StatusText(app.idManager.AllocateDynamicID("state"), state, app.theme.statusTextMonoStyleRef);
@@ -372,10 +372,10 @@ namespace tachyon
         app.EndHorizontal();
     }
 
-    bool BackgroundTasks(GUIApplication& app, ID id, std::span<const ProgressTask> tasks, LayoutOverride&& constraints)
+    bool BackgroundTasks(GUIApplication& app, Context& context, ID id, std::span<const ProgressTask> tasks, LayoutOverride&& constraints)
     {
-        DialogsExtension& d = Dialogs(app);
-        DialogsExtension::TasksPopover& popover = d.tasksPopovers[id];
+        Context& d = Prepare(app, context);
+        Context::TasksPopover& popover = d.tasksPopovers[id];
         if (tasks.empty())
         {
             popover.open = false;
@@ -391,12 +391,12 @@ namespace tachyon
         const std::string label = tasks.size() == 1 ? "1 task" : std::to_string(tasks.size()) + " tasks";
         // Its chevron points where the list opens, and back while it's open.
         app.Button(id, GUIContent{ popover.open ? app.theme.dropdownArrowIcon : app.theme.dropdownArrowUpIcon, label },
-               [&app, id] { Dialogs(app).tasksPopovers[id].open = !Dialogs(app).tasksPopovers[id].open; }, d.styles.tasksPillStyleRef,
+               [state = &context, id] { state->tasksPopovers[id].open = !state->tasksPopovers[id].open; }, d.styles.tasksPillStyleRef,
                std::move(constraints));
         if (!popover.open)
             return false;
         // A press anywhere but on it or the pill closes it; the pill toggles it itself.
-        app.CloseOnPressOutside(popover.windowID, id, [&app, id] { Dialogs(app).tasksPopovers[id].open = false; });
+        app.CloseOnPressOutside(popover.windowID, id, [state = &context, id] { state->tasksPopovers[id].open = false; });
 
         // Above the pill, its right edge on the pill's: a status bar is at the bottom. It
         // takes no focus, so the keyboard stays where it was.
@@ -424,7 +424,7 @@ namespace tachyon
                 [[maybe_unused]] const bool inRow = app.idManager.PushParent(rowID);
                 app.BeginVertical(app.idManager.AllocateDynamicID("body"), d.styles.tasksRowBodyStyleRef);
                 app.Text(app.idManager.AllocateDynamicID("name"), task.name, d.styles.taskProgressNameStyleRef);
-                TaskBar(app, app.idManager.AllocateDynamicID("bar"), task, d.styles.progressBarSmallStyleRef, LayoutOverride{});
+                TaskBar(app, context, app.idManager.AllocateDynamicID("bar"), task, d.styles.progressBarSmallStyleRef, LayoutOverride{});
                 app.EndVertical();
                 std::string state = StateText(task);
                 if (state.empty())

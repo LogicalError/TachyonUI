@@ -4,7 +4,7 @@
 #include <functional>
 #include <string_view>
 
-namespace tachyon
+namespace tachyon::dialogs
 {
     /// @addtogroup app
     /// @{

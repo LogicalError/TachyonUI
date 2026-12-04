@@ -195,6 +195,7 @@ namespace tachyon
         class RedrawApp : public GUIApplicationInternals
         {
         public:
+            dialogs::Context dialogContext;
             ID          windowID = ID::Invalid();
             ID          buttonID = ID::Invalid();
             ID          textID   = ID::Invalid();   // has a tooltip, and no hover look of its own
@@ -225,7 +226,7 @@ namespace tachyon
                     if (cached)
                         EndCached();
                     if (spinner)
-                        Spinner(*this, idManager.AllocateDynamicID("spinner"));
+                        dialogs::Spinner(*this, dialogContext, idManager.AllocateDynamicID("spinner"));
                     if (still)
                         RegisterElement(Element{ .id = idManager.AllocateDynamicID("still"), .styleRef = theme.emptyHorzStyleRef,
                                                  .flags = ElementFlags::NoInput | ElementFlags::Animated },
@@ -416,11 +417,11 @@ namespace tachyon
         TEST_F(RedrawTest, AToastAsksForAFrame)
         {
             app.Settle();
-            const ToastID toast = ShowToast(app, ToastDesc{ .title = "Saved" });
+            const dialogs::ToastID toast = dialogs::ShowToast(app, app.dialogContext, dialogs::ToastDesc{ .title = "Saved" });
             EXPECT_TRUE(app.NeedsFrame());
             app.Settle();
             EXPECT_FALSE(app.NeedsFrame());
-            DismissToast(app, toast);
+            dialogs::DismissToast(app, app.dialogContext, toast);
             EXPECT_TRUE(app.NeedsFrame());
         }
 

@@ -58,8 +58,9 @@ EndHorizontal();
 
 A button that can show it's at work, for example while a save runs.
 
-- It's in the dialogs library, with the other progress controls: link
-  `TachyonUI::gui_dialogs`, include `<gui_dialogs/gui_dialogs.h>`, and pass the app first.
+- It's in the dialogs library, with the other progress controls: `dialogs::BusyButton`,
+  with the app and a `dialogs::Context` first. See
+  [Message dialogs](tooltips-and-dialogs.md#message-dialogs) for the setup.
 - While `busy` is `false` it's an ordinary [Button](#button).
 - While `busy` is `true`:
   - a turning spinner takes the place of its icon
@@ -70,7 +71,7 @@ A button that can show it's at work, for example while a save runs.
   - it returns `false`
 
 ```cpp
-bool BusyButton(GUIApplication& app, ID id, const GUIContent& content, bool busy, std::string_view busyText,
+bool dialogs::BusyButton(GUIApplication& app, Context& context, ID id, const GUIContent& content, bool busy, std::string_view busyText,
                 std::function<void()> onClick, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
@@ -78,7 +79,7 @@ You decide when it's busy, so pass a flag your own work sets and clears:
 
 ```cpp
 // member: bool saving
-BusyButton(*this, saveID, { saveIcon, "Save" }, saving, "Saving...", [this] { saving = true; StartSave(); });
+dialogs::BusyButton(*this, dialogContext, saveID, { saveIcon, "Save" }, saving, "Saving...", [this] { saving = true; StartSave(); });
 ```
 
 ```cpp

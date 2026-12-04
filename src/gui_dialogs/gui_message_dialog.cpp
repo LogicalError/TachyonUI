@@ -6,7 +6,7 @@
 
 // MessageDialog: a modal question with verb buttons (see MessageDialogDesc).
 
-namespace tachyon
+namespace tachyon::dialogs
 {
     namespace
     {
@@ -25,9 +25,9 @@ namespace tachyon
         }
     }
 
-    int MessageDialog(GUIApplication& app, ID id, const MessageDialogDesc& desc, StyleRef style)
+    int MessageDialog(GUIApplication& app, Context& context, ID id, const MessageDialogDesc& desc, StyleRef style)
     {
-        DialogsExtension& d = Dialogs(app);
+        Context& d = Prepare(app, context);
         auto& store = app.guiStateManager.GetElementDataStore();
         auto& state = store.GetOrCreate<MessageDialogState>(id);
         if (state.choice >= 0)
@@ -121,12 +121,12 @@ namespace tachyon
         // Severity icon | title, message and extras.
         app.BeginHorizontal(app.idManager.AllocateDynamicID("message_box_body"), d.styles.messageBoxBodyStyleRef, LayoutOverride{}.NoShrink());
         {
-            static constexpr struct { StyleRef DialogStyles::* style; IconID GUITheme::* icon; } kIcons[] = {
-                { &DialogStyles::messageBoxWarningStyleRef,  &GUITheme::alertIcon    },   // Warning
-                { &DialogStyles::messageBoxWarningStyleRef,  &GUITheme::powerIcon    },   // Quit
-                { &DialogStyles::messageBoxQuestionStyleRef, &GUITheme::questionIcon },   // Question
-                { &DialogStyles::messageBoxQuestionStyleRef, &GUITheme::infoIcon     },   // Info
-                { &DialogStyles::messageBoxErrorStyleRef,    &GUITheme::errorIcon    },   // Error
+            static constexpr struct { StyleRef Styles::* style; IconID GUITheme::* icon; } kIcons[] = {
+                { &Styles::messageBoxWarningStyleRef,  &GUITheme::alertIcon    },   // Warning
+                { &Styles::messageBoxWarningStyleRef,  &GUITheme::powerIcon    },   // Quit
+                { &Styles::messageBoxQuestionStyleRef, &GUITheme::questionIcon },   // Question
+                { &Styles::messageBoxQuestionStyleRef, &GUITheme::infoIcon     },   // Info
+                { &Styles::messageBoxErrorStyleRef,    &GUITheme::errorIcon    },   // Error
             };
             const auto& kind = kIcons[std::min<size_t>(size_t(desc.icon), std::size(kIcons) - 1)];
             app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("message_box_icon"), .iconID = app.theme.*kind.icon,

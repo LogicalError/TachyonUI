@@ -200,16 +200,50 @@ automatic: there's nothing to declare.
 
 ## Message dialogs
 
-Message dialogs, toasts and banners are in the dialogs library, not in `GUIApplication`:
+Message dialogs, toasts and banners are in the dialogs library, not in `GUIApplication`.
+So are the progress controls and `BusyButton`.
 
-- link `TachyonUI::gui_dialogs` and include `<gui_dialogs/gui_dialogs.h>`
-- each is a free function whose first argument is the app: inside your app class that's
-  `*this`, elsewhere your app object
+- Link `TachyonUI::gui_dialogs` and include `<gui_dialogs/gui_dialogs.h>`.
+- They're in namespace `tachyon::dialogs`, as are their types (`dialogs::ToastDesc`,
+  `dialogs::MessageDialogDesc`).
+- What they keep from frame to frame (the toasts shown, a dialog's dimmed windows, their
+  styles) is a `dialogs::Context` your app owns, for example a member of your app class.
+  - Each dialog function takes the app first, then the context:
 
-  ```cpp
-  ShowToast(*this, ToastDesc{ .title = "Saved" });   // in your app class
-  ShowToast(app, ToastDesc{ .title = "Saved" });     // anywhere else
-  ```
+    ```cpp
+    dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .title = "Saved" });   // in your app class
+    dialogs::ShowToast(app, dialogContext, dialogs::ToastDesc{ .title = "Saved" });     // anywhere else
+    ```
+
+  - Call `dialogs::EndGUI` last in `OnGUI`, every frame. It brings the toasts over the rest
+    of their window, dims the windows under a message dialog, and drops what dialogs no
+    longer built held.
+  - Call `dialogs::Cleanup` before the app's own cleanup, to give back what the dialogs
+    hold.
+
+    ```cpp
+    class MyApp : public tachyon::GUIApplication
+    {
+        tachyon::dialogs::Context dialogContext;
+
+        void OnGUI() override
+        {
+            // ... the windows, with their dialogs
+            tachyon::dialogs::EndGUI(*this, dialogContext);
+        }
+
+        void Cleanup() override
+        {
+            tachyon::dialogs::Cleanup(*this, dialogContext);
+            GUIApplication::Cleanup();
+        }
+    };
+    ```
+
+  - Don't name the context `dialogs`: it would hide the namespace, and `dialogs::ShowToast`
+    would no longer compile.
+  - Their styles are in `dialogs::GetStyles(app, dialogContext)`, looked up again after
+    each theme load.
 
 ### MessageDialog
 
@@ -217,7 +251,7 @@ A message dialog asks the user a question, with a button for each answer, such a
 "Cancel" and "Quit".
 
 ```cpp
-int MessageDialog(GUIApplication& app, ID id, const MessageDialogDesc& desc, StyleRef style);
+int dialogs::MessageDialog(GUIApplication& app, Context& context, ID id, const dialogs::MessageDialogDesc& desc, StyleRef style);
 ```
 
 - It's centered, and modal: the user can't use the rest of the app until they answer.
@@ -231,12 +265,12 @@ Keyboard:
 - Alt plus a button's first letter chooses that button.
 - The default button starts with the focus. Tab cycles through the dialog.
 
-| `MessageDialogDesc` field | Meaning |
+| `dialogs::MessageDialogDesc` field | Meaning |
 | --- | --- |
-| `icon` | `MessageIcon::Warning`, `Quit`, `Question`, `Info` or `Error` |
+| `icon` | `dialogs::MessageIcon::Warning`, `Quit`, `Question`, `Info` or `Error` |
 | `title` | The question |
 | `message` | One or two sentences on what happens; a long one wraps beside the icon |
-| `buttons` | Span of `MessageButton`: `label`, `kind` (`Secondary`, `Primary`, `Danger`), `alignLeft` |
+| `buttons` | Span of `dialogs::MessageButton`: `label`, `kind` (`Secondary`, `Primary`, `Danger`), `alignLeft` |
 | `defaultButton` | |
 | `cancelButton` | -1 means the default button |
 | `items` | Affected items, each with an optional color dot, note and checkbox |
@@ -250,12 +284,12 @@ The CSS classes:
 - `dialog-button`, `dialog-button-primary` and `dialog-button-danger` for the buttons
 
 ```cpp
-static constexpr MessageButton kButtons[] = {
+static constexpr dialogs::MessageButton kButtons[] = {
     { .label = "Cancel" },
-    { .label = "Quit", .kind = MessageButtonKind::Danger },
+    { .label = "Quit", .kind = dialogs::MessageButtonKind::Danger },
 };
-const int choice = MessageDialog(*this, quitDialogID, MessageDialogDesc{
-    .icon = MessageIcon::Quit, .title = "Quit?", .message = "Unsaved edits will be lost.",
+const int choice = dialogs::MessageDialog(*this, dialogContext, quitDialogID, dialogs::MessageDialogDesc{
+    .icon = dialogs::MessageIcon::Quit, .title = "Quit?", .message = "Unsaved edits will be lost.",
     .buttons = kButtons, .defaultButton = 0, .cancelButton = 0 });
 if (choice == 1) applicationQuit = true;
 if (choice >= 0) asking = false;
@@ -265,16 +299,16 @@ A dialog that lists the affected files and offers "Don't ask again":
 
 ```cpp
 // members: bool asking; bool dontAskAgain; bool saveScene = true
-const MessageDialogItem affected[] = {
+const dialogs::MessageDialogItem affected[] = {
     { .name = "Forest.level", .meta = "12 edits", .checked = &saveScene },
 };
-static constexpr MessageButton kSaveButtons[] = {
+static constexpr dialogs::MessageButton kSaveButtons[] = {
     { .label = "Don't save", .alignLeft = true },
     { .label = "Cancel" },
-    { .label = "Save", .kind = MessageButtonKind::Primary },
+    { .label = "Save", .kind = dialogs::MessageButtonKind::Primary },
 };
-const int answer = MessageDialog(*this, MessageDialogDesc{
-    .icon = MessageIcon::Warning, .title = "Save changes before closing?",
+const int answer = dialogs::MessageDialog(*this, dialogContext, dialogs::MessageDialogDesc{
+    .icon = dialogs::MessageIcon::Warning, .title = "Save changes before closing?",
     .buttons = kSaveButtons, .defaultButton = 2, .cancelButton = 1,
     .items = affected, .dontAskAgain = &dontAskAgain });
 if (answer >= 0) asking = false;
@@ -284,12 +318,12 @@ A dialog that asks for a name:
 
 ```cpp
 // members: bool naming; std::string layoutName
-static constexpr MessageButton kNameButtons[] = {
+static constexpr dialogs::MessageButton kNameButtons[] = {
     { .label = "Cancel" },
-    { .label = "Save", .kind = MessageButtonKind::Primary },
+    { .label = "Save", .kind = dialogs::MessageButtonKind::Primary },
 };
-const int answer = MessageDialog(*this, MessageDialogDesc{
-    .icon = MessageIcon::Question, .title = "Save this layout as?",
+const int answer = dialogs::MessageDialog(*this, dialogContext, dialogs::MessageDialogDesc{
+    .icon = dialogs::MessageIcon::Question, .title = "Save this layout as?",
     .message = "Saved layouts can be picked for any document.",
     .buttons = kNameButtons, .defaultButton = 1, .cancelButton = 0, .input = &layoutName });
 if (answer == 1) presets.Save(layoutName, SaveDockLayout(document.layout));
@@ -304,14 +338,14 @@ A toast is a short message that pops up in a corner of the window and goes away 
 itself, such as "Build succeeded". It doesn't interrupt the user.
 
 ```cpp
-ToastID    ShowToast(GUIApplication& app, ToastDesc desc);
-ToastDesc* FindToast(GUIApplication& app, ToastID toast);
-void       DismissToast(GUIApplication& app, ToastID toast);
-void       Toasts(GUIApplication& app);
+dialogs::ToastID    dialogs::ShowToast(GUIApplication& app, Context& context, dialogs::ToastDesc desc);
+dialogs::ToastDesc* dialogs::FindToast(GUIApplication& app, Context& context, dialogs::ToastID toast);
+void       dialogs::DismissToast(GUIApplication& app, Context& context, dialogs::ToastID toast);
+void       dialogs::Toasts(GUIApplication& app, Context& context);
 ```
 
 - `ShowToast` adds a toast.
-- Call `Toasts(app)` last in a window. It draws the toasts:
+- Call `dialogs::Toasts(app, dialogContext)` last in a window. It draws the toasts:
   - in the bottom-right corner, 16 px from the edges
   - or, in a window with a status bar (`BeginStatusBar`), 16 px above it, so it stays readable
   - over the content
@@ -321,20 +355,20 @@ void       Toasts(GUIApplication& app);
   - An error toast stays until it's dismissed, by its close button or by `DismissToast`.
   - Others go after about 6 s, counted only while the pointer isn't over them.
   - A toast with a `progress` below 1 stays.
-- `FindToast` returns the toast's `ToastDesc`, to update its progress, body or title. It
+- `FindToast` returns the toast's `dialogs::ToastDesc`, to update its progress, body or title. It
   returns null once the toast is gone.
 - Clicking an action runs it, and dismisses the toast.
 - The body wraps. The title is one line, cut short with an ellipsis, with the full text in
   a tooltip.
 - Set `age` to show how long ago it happened ("4 min").
 
-| `ToastDesc` field | Meaning |
+| `dialogs::ToastDesc` field | Meaning |
 | --- | --- |
-| `severity` | `Severity::Info`, `Success`, `Warning`, `Error`: icon and circle color |
+| `severity` | `dialogs::Severity::Info`, `Success`, `Warning`, `Error`: icon and circle color |
 | `title`, `body` | |
 | `monospaceBody` | For code or file locations |
 | `progress` | Optional bar, 0 to 1 |
-| `actions` | `ToastAction` list (`label`, `onClick`); the first uses the link color |
+| `actions` | `dialogs::ToastAction` list (`label`, `onClick`); the first uses the link color |
 | `icon` | In place of the severity's icon, such as an up arrow for an upload; the circle keeps the severity's color |
 
 The CSS classes:
@@ -349,7 +383,7 @@ The CSS classes:
 - `toast-earlier`
 
 ```cpp
-ShowToast(*this, ToastDesc{ .severity = Severity::Error, .title = "Shader compile failed",
+dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Error, .title = "Shader compile failed",
                      .body = "Terrain.shader:118", .monospaceBody = true,
                      .actions = { { "Show log", [this] { ShowLog(); } } } });
 ```
@@ -357,21 +391,21 @@ ShowToast(*this, ToastDesc{ .severity = Severity::Error, .title = "Shader compil
 A toast with a progress bar, updated every frame, and drawn last in the window:
 
 ```cpp
-// Once: member ToastID uploadToast
-uploadToast = ShowToast(*this, ToastDesc{ .title = "Uploading build", .progress = 0.0f });
+// Once: member dialogs::ToastID uploadToast
+uploadToast = dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .title = "Uploading build", .progress = 0.0f });
 
 // Each frame, inside the window:
-if (ToastDesc* upload = FindToast(*this, uploadToast))
+if (dialogs::ToastDesc* upload = dialogs::FindToast(*this, dialogContext, uploadToast))
 {
     upload->progress = uploadDone;   // member: float uploadDone, 0 to 1
     if (uploadDone >= 1.0f)
         upload->title = "Uploaded build";
 }
-Toasts(*this);
+dialogs::Toasts(*this, dialogContext);
 ```
 
 ```cpp
-Button("Cancel upload", [this] { DismissToast(*this, uploadToast); });
+Button("Cancel upload", [this] { dialogs::DismissToast(*this, dialogContext, uploadToast); });
 ```
 
 ### Banner
@@ -379,13 +413,13 @@ Button("Cancel upload", [this] { DismissToast(*this, uploadToast); });
 A banner is a message across the top of a panel, tinted in the color of its severity.
 
 ```cpp
-void Banner(GUIApplication& app, ID id, Severity severity, const GUIContent& message, std::span<const BannerAction> actions = {},
+void dialogs::Banner(GUIApplication& app, Context& context, ID id, dialogs::Severity severity, const GUIContent& message, std::span<const dialogs::BannerAction> actions = {},
             LayoutOverride&& constraints = {});
 ```
 
 - Its icon is `message.icon`, or else the severity's icon.
 - Its actions sit on the right. Each is one of:
-  - `BannerActionKind::Primary`: an accent button
+  - `dialogs::BannerActionKind::Primary`: an accent button
   - `Secondary`: a plain button
   - `Link`
 - The CSS classes:
@@ -394,16 +428,16 @@ void Banner(GUIApplication& app, ID id, Severity severity, const GUIContent& mes
   - `banner-primary`, `banner-secondary` and `banner-link`
 
 ```cpp
-const BannerAction actions[] = {
+const dialogs::BannerAction actions[] = {
     { "Discard", [this] { Discard(); } },
-    { "Save",    [this] { Save(); }, BannerActionKind::Primary },
+    { "Save",    [this] { Save(); }, dialogs::BannerActionKind::Primary },
 };
-Banner(*this, idManager.AllocateDynamicID("unsaved"), Severity::Warning, "Scene has unsaved changes", actions);
+dialogs::Banner(*this, dialogContext, idManager.AllocateDynamicID("unsaved"), dialogs::Severity::Warning, "Scene has unsaved changes", actions);
 ```
 
 ```cpp
-const BannerAction links[] = { { "Learn more", [this] { showHelp = true; }, BannerActionKind::Link } };
-Banner(*this, Severity::Info, "This project uses an older file format.", links);
+const dialogs::BannerAction links[] = { { "Learn more", [this] { showHelp = true; }, dialogs::BannerActionKind::Link } };
+dialogs::Banner(*this, dialogContext, dialogs::Severity::Info, "This project uses an older file format.", links);
 ```
 
 ---

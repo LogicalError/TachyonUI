@@ -231,7 +231,7 @@ for (const FileEntry& entry : files.List("TachyonUI"))
     names.push_back(entry.isFolder ? entry.name + "/" : entry.name);
 std::string error;
 if (!files.Move("TachyonUI/notes.txt", "Archive", error))
-    ShowToast(*this, ToastDesc{ .severity = Severity::Error, .title = "Can't move it", .body = error });
+    dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Error, .title = "Can't move it", .body = error });
 ```
 
 `FileIcons` (`app_controls/gui_file_icons.h`) gets the OS icon for a file or folder.

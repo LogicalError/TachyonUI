@@ -7,9 +7,9 @@
 #include <string>
 #include <utility>
 
-namespace tachyon
+namespace tachyon::dialogs
 {
-    void DialogStyles::Load(GUITheme& theme, StyleManager& styleManager)
+    void Styles::Load(GUITheme& theme, StyleManager& styleManager)
     {
         messageBoxStyleRef = theme.GetStyle("message-box");
         messageBoxCloseStyleRef = theme.GetStyle("message-box-close");
@@ -97,97 +97,102 @@ namespace tachyon
         }
     }
 
-    const DialogStyles& GetDialogStyles(GUIApplication& app) { return Dialogs(app).styles; }
-
-    void DialogsExtension::OnStylesLoaded()
-    {
-        styles.Load(app.theme, app.styleManager);
-        // The reload cleared every color style, the scrims' with them.
-        for (auto& [window, scrim] : scrims)
-            scrim.color = VisualColorStyleIndex::Invalid;
-    }
-
-    void DialogsExtension::OnPostConstruct(float frameTimeSecs)
+    namespace
     {
         // The toasts over everything their window built, wherever in it Toasts was called; a
         // modal's scrim, after them, still dims them.
-        BringToastsToFront();
-        // Scrims go over windows once everything in them is declared.
-        DrawScrims(frameTimeSecs);
-    }
-
-    void DialogsExtension::BringToastsToFront()
-    {
-        if (!std::exchange(toastsBuilt, false))
-            return;
-        ElementRef stack = app.elementStorage.FindElementRefByID(toastStackID);
-        if (!app.elementStorage.IsValidRef(stack))
-            return;
-        // Its window's last child, so the pointer finds it first; then drawn last.
-        const IndexRange siblings = app.elementStorage.GetChildRange(app.elementStorage.GetParentRef(stack));
-        if (!siblings.Empty() && stack.index + 1 < siblings.end)
+        void BringToastsToFront(GUIApplication& app, Context& context)
         {
-            if (app.elementStorage.MoveChild(stack.depth, siblings.begin, stack.index - siblings.begin,
-                                         siblings.end - 1 - siblings.begin) == ElementStorageResult::Success)
+            if (!std::exchange(context.toastsBuilt, false))
+                return;
+            ElementRef stack = app.elementStorage.FindElementRefByID(context.toastStackID);
+            if (!app.elementStorage.IsValidRef(stack))
+                return;
+            // Its window's last child, so the pointer finds it first; then drawn last.
+            const IndexRange siblings = app.elementStorage.GetChildRange(app.elementStorage.GetParentRef(stack));
+            if (!siblings.Empty() && stack.index + 1 < siblings.end)
             {
-                app.windowRegistry.ApplyElementMove(app.elementStorage.LastMove());
-                stack = app.elementStorage.FindElementRefByID(toastStackID);
+                if (app.elementStorage.MoveChild(stack.depth, siblings.begin, stack.index - siblings.begin,
+                                             siblings.end - 1 - siblings.begin) == ElementStorageResult::Success)
+                {
+                    app.windowRegistry.ApplyElementMove(app.elementStorage.LastMove());
+                    stack = app.elementStorage.FindElementRefByID(context.toastStackID);
+                }
+            }
+            if (app.elementStorage.IsValidRef(stack))
+                app.windowRegistry.MoveSubtreeToEnd(stack);
+        }
+
+        void DrawScrims(GUIApplication& app, Context& context, float now)
+        {
+            // Each dimmed window's scrim fades in (or out, after its dialog closed) over 120 ms,
+            // eased out, drawn over everything in the window.
+            constexpr float kFadeSecs = 0.12f;
+            const float step = context.scrimTime < 0.0f ? 0.0f : std::max(0.0f, now - context.scrimTime) / kFadeSecs;
+            context.scrimTime = now;
+            for (auto it = context.scrims.begin(); it != context.scrims.end(); )
+            {
+                Context::ScrimFade& scrim = it->second;
+                const bool wanted = std::exchange(scrim.wanted, false);
+                scrim.amount = std::clamp(scrim.amount + (wanted ? step : -step), 0.0f, 1.0f);
+                const ElementRef owner = app.windowRegistry.GetWindowRef(it->first);
+                if ((scrim.amount <= 0.0f && !wanted) || !app.elementStorage.IsValidRef(owner))
+                {
+                    if (scrim.color != VisualColorStyleIndex::Invalid)
+                        app.styleManager.DestroyColorStyle(scrim.color);
+                    it = context.scrims.erase(it);
+                    continue;
+                }
+                const float eased = 1.0f - (1.0f - scrim.amount) * (1.0f - scrim.amount) * (1.0f - scrim.amount);
+                if (eased > 0.0f)
+                {
+                    SetColorStyle(app.styleManager, scrim.color, color4f{ app.theme.scrim.r / 255.0f, app.theme.scrim.g / 255.0f,
+                                                                      app.theme.scrim.b / 255.0f, app.theme.scrim.a / 255.0f * eased });
+                    VERIFY(app.elementStorage.AddCustomDrawAfter(owner, [color = scrim.color](CustomDrawContext& ctx)
+                        { ctx.RenderQuad(ctx.ElementRect(), color); }));
+                }
+                ++it;
             }
         }
-        if (app.elementStorage.IsValidRef(stack))
-            app.windowRegistry.MoveSubtreeToEnd(stack);
     }
 
-    void DialogsExtension::OnEndFrame()
+    Context& Prepare(GUIApplication& app, Context& context)
     {
-        busyButtonWidths.EndFrame();
-        tasksPopovers.EndFrame([this](ID, TasksPopover& popover) { app.RetireWindow(popover.windowID); return true; });
+        if (context.stylesGeneration != app.StylesGeneration())
+        {
+            context.styles.Load(app.theme, app.styleManager);
+            context.stylesGeneration = app.StylesGeneration();
+            // The load cleared every color style, the scrims' with them.
+            for (auto& [window, scrim] : context.scrims)
+                scrim.color = VisualColorStyleIndex::Invalid;
+        }
+        return context;
     }
 
-    void DialogsExtension::OnCleanup()
+    const Styles& GetStyles(GUIApplication& app, Context& context) { return Prepare(app, context).styles; }
+
+    void EndGUI(GUIApplication& app, Context& context)
     {
-        auto release = [this](ID& id) {
+        Prepare(app, context);
+        BringToastsToFront(app, context);
+        // Scrims go over windows once everything in them is declared.
+        DrawScrims(app, context, app.guiStateManager.Interaction().GetFrameTime());
+        context.busyButtonWidths.EndFrame();
+        context.tasksPopovers.EndFrame([&app](ID, Context::TasksPopover& popover) { app.RetireWindow(popover.windowID); return true; });
+    }
+
+    void Cleanup(GUIApplication& app, Context& context)
+    {
+        auto release = [&app](ID& id) {
             if (id != ID::Invalid() && id.GetMode() == IDMode::Static)
                 app.idManager.ReleaseStaticID(id);
             id = ID::Invalid();
         };
-        for (ShownToast& toast : toasts)
+        for (Context::ShownToast& toast : context.toasts)
             release(toast.id);
-        toasts.clear();
-        release(toastStackID);
-        tasksPopovers.ForEach([&](ID, TasksPopover& popover) { release(popover.windowID); });
-        tasksPopovers.Clear();
-    }
-
-    void DialogsExtension::DrawScrims(float now)
-    {
-        // Each dimmed window's scrim fades in (or out, after its dialog closed) over 120 ms,
-        // eased out, drawn over everything in the window.
-        constexpr float kFadeSecs = 0.12f;
-        const float step = scrimTime < 0.0f ? 0.0f : std::max(0.0f, now - scrimTime) / kFadeSecs;
-        scrimTime = now;
-        for (auto it = scrims.begin(); it != scrims.end(); )
-        {
-            ScrimFade& scrim = it->second;
-            const bool wanted = std::exchange(scrim.wanted, false);
-            scrim.amount = std::clamp(scrim.amount + (wanted ? step : -step), 0.0f, 1.0f);
-            const ElementRef owner = app.windowRegistry.GetWindowRef(it->first);
-            if ((scrim.amount <= 0.0f && !wanted) || !app.elementStorage.IsValidRef(owner))
-            {
-                if (scrim.color != VisualColorStyleIndex::Invalid)
-                    app.styleManager.DestroyColorStyle(scrim.color);
-                it = scrims.erase(it);
-                continue;
-            }
-            const float eased = 1.0f - (1.0f - scrim.amount) * (1.0f - scrim.amount) * (1.0f - scrim.amount);
-            if (eased > 0.0f)
-            {
-                SetColorStyle(app.styleManager, scrim.color, color4f{ app.theme.scrim.r / 255.0f, app.theme.scrim.g / 255.0f,
-                                                                  app.theme.scrim.b / 255.0f, app.theme.scrim.a / 255.0f * eased });
-                VERIFY(app.elementStorage.AddCustomDrawAfter(owner, [color = scrim.color](CustomDrawContext& ctx)
-                    { ctx.RenderQuad(ctx.ElementRect(), color); }));
-            }
-            ++it;
-        }
+        context.toasts.clear();
+        release(context.toastStackID);
+        context.tasksPopovers.ForEach([&](ID, Context::TasksPopover& popover) { release(popover.windowID); });
+        context.tasksPopovers.Clear();
     }
 }

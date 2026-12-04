@@ -21,11 +21,12 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            dialogs::Context dialogContext;
             const int2 windowSize{ 1200, 800 };
             std::function<void()> content;   // built before the toasts
 
             void SetUp() override { ASSERT_TRUE(app.Initialize()); }
-            void TearDown() override { app.Cleanup(); }
+            void TearDown() override { dialogs::Cleanup(app, dialogContext); app.Cleanup(); }
 
             void Frame()
             {
@@ -33,8 +34,9 @@ namespace tachyon
                     app.BeginRootWindow(windowSize, ElementFlags::None, app.theme.mainWindowStyleRef);
                     if (content)
                         content();
-                    tachyon::Toasts(app);
+                    tachyon::dialogs::Toasts(app, dialogContext);
                     app.EndRootWindow();
+                    dialogs::EndGUI(app, dialogContext);
                 });
             }
             // Time passes, a frame at a time.
@@ -61,15 +63,15 @@ namespace tachyon
             std::vector<IntRect> Toasts()
             {
                 std::vector<IntRect> rects;
-                for (const ID id : FindAllByStyle(GetDialogStyles(app).toastStyleRef))
+                for (const ID id : FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastStyleRef))
                     rects.push_back(app.GetElementRect(id));
                 return rects;
             }
             bool Shown(std::string_view title) const { return app.FindByText(title) != ID::Invalid(); }
 
-            ToastID Show(std::string title, Severity severity = Severity::Info)
+            dialogs::ToastID Show(std::string title, dialogs::Severity severity = dialogs::Severity::Info)
             {
-                return ShowToast(app, ToastDesc{ .severity = severity, .title = std::move(title) });
+                return dialogs::ShowToast(app, dialogContext, dialogs::ToastDesc{ .severity = severity, .title = std::move(title) });
             }
         };
 
@@ -118,10 +120,10 @@ namespace tachyon
         // Its own icon in place of its severity's; the circle keeps the severity's color.
         TEST_F(NotificationsTest, AToastCanHaveItsOwnIcon)
         {
-            ShowToast(app, ToastDesc{ .severity = Severity::Info, .title = "Uploading build", .icon = app.theme.addIcon });
+            dialogs::ShowToast(app, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Info, .title = "Uploading build", .icon = app.theme.addIcon });
             Show("Plain");
             Wait(300);
-            const std::vector<ID> circles = FindAllByStyle(GetDialogStyles(app).toastCircleStyleRefs[int(Severity::Info)]);
+            const std::vector<ID> circles = FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastCircleStyleRefs[int(dialogs::Severity::Info)]);
             ASSERT_EQ(circles.size(), 2u);
             const auto iconOf = [&](ID id) { return app.elementStorage.GetElementUnsafe(app.elementStorage.FindElementRefByID(id)).iconID; };
             EXPECT_EQ(iconOf(circles[0]), app.theme.addIcon);
@@ -146,9 +148,9 @@ namespace tachyon
             // A button filling the window under it: the click goes to the toast.
             int under = 0;
             content = [&] { app.Button("Under", [&] { ++under; }, LayoutOverride{}.FlexGrow(1)); };
-            Show("On top", Severity::Error);
+            Show("On top", dialogs::Severity::Error);
             Wait(300);
-            const std::vector<ID> dismiss = FindAllByStyle(GetDialogStyles(app).toastDismissStyleRef);
+            const std::vector<ID> dismiss = FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastDismissStyleRef);
             ASSERT_EQ(dismiss.size(), 1u);
             app.ClickAt(app.CenterOf(dismiss[0]));
             Wait(300);
@@ -156,17 +158,18 @@ namespace tachyon
             EXPECT_EQ(under, 0);
 
             // Built before the window's content, the toasts are still over it.
-            Show("Before", Severity::Error);
+            Show("Before", dialogs::Severity::Error);
             auto frameToastsFirst = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow(windowSize, ElementFlags::None, app.theme.mainWindowStyleRef);
-                    tachyon::Toasts(app);
+                    tachyon::dialogs::Toasts(app, dialogContext);
                     content();
                     app.EndRootWindow();
+                    dialogs::EndGUI(app, dialogContext);
                 });
             };
             for (int i = 0; i < 6; ++i) { app.AdvanceTime(50); frameToastsFirst(); }
-            const std::vector<ID> again = FindAllByStyle(GetDialogStyles(app).toastDismissStyleRef);
+            const std::vector<ID> again = FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastDismissStyleRef);
             ASSERT_EQ(again.size(), 1u);
             app.ClickAt(app.CenterOf(again[0]));
             for (int i = 0; i < 6; ++i) { app.AdvanceTime(50); frameToastsFirst(); }
@@ -176,10 +179,10 @@ namespace tachyon
 
         TEST_F(NotificationsTest, OnlyErrorsStay)
         {
-            Show("Info", Severity::Info);
-            Show("Done", Severity::Success);
-            Show("Careful", Severity::Warning);
-            Show("Failed", Severity::Error);
+            Show("Info", dialogs::Severity::Info);
+            Show("Done", dialogs::Severity::Success);
+            Show("Careful", dialogs::Severity::Warning);
+            Show("Failed", dialogs::Severity::Error);
             Wait(5800);
             EXPECT_TRUE(Shown("Info")) << "still there before 6 s";
             Wait(600);
@@ -195,8 +198,8 @@ namespace tachyon
         // A toast about something earlier says when it happened, and still stays its 6 s.
         TEST_F(NotificationsTest, AnEarlierToastSaysWhenItHappened)
         {
-            ShowToast(app, ToastDesc{ .title = "Built", .age = 4.0f * 60.0f + 10.0f });
-            ShowToast(app, ToastDesc{ .title = "Old", .age = 2.0f * 3600.0f });
+            dialogs::ShowToast(app, dialogContext, dialogs::ToastDesc{ .title = "Built", .age = 4.0f * 60.0f + 10.0f });
+            dialogs::ShowToast(app, dialogContext, dialogs::ToastDesc{ .title = "Old", .age = 2.0f * 3600.0f });
             Wait(300);
             EXPECT_TRUE(Shown("4 min"));
             EXPECT_TRUE(Shown("2 h"));
@@ -222,31 +225,31 @@ namespace tachyon
 
         TEST_F(NotificationsTest, AProgressBarKeepsItUntilDone)
         {
-            const ToastID upload = ShowToast(app, ToastDesc{ .title = "Uploading", .body = "build.zip", .progress = 0.48f });
+            const dialogs::ToastID upload = dialogs::ShowToast(app, dialogContext, dialogs::ToastDesc{ .title = "Uploading", .body = "build.zip", .progress = 0.48f });
             Wait(7000, 200);
             ASSERT_TRUE(Shown("Uploading"));
-            ToastDesc* desc = FindToast(app, upload);
+            dialogs::ToastDesc* desc = dialogs::FindToast(app, dialogContext, upload);
             ASSERT_NE(desc, nullptr);
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).toastProgressStyleRef).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastProgressStyleRef).size(), 1u);
             desc->progress = 1.0f;
             Wait(7000, 200);
             EXPECT_FALSE(Shown("Uploading"));
-            EXPECT_EQ(FindToast(app, upload), nullptr) << "gone";
+            EXPECT_EQ(dialogs::FindToast(app, dialogContext, upload), nullptr) << "gone";
         }
 
         TEST_F(NotificationsTest, ItsCloseButtonAndDismissToastTakeItAway)
         {
-            Show("Failed", Severity::Error);
-            const ToastID other = Show("Also failed", Severity::Error);
+            Show("Failed", dialogs::Severity::Error);
+            const dialogs::ToastID other = Show("Also failed", dialogs::Severity::Error);
             Wait(300);
-            const std::vector<ID> dismiss = FindAllByStyle(GetDialogStyles(app).toastDismissStyleRef);
+            const std::vector<ID> dismiss = FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastDismissStyleRef);
             ASSERT_EQ(dismiss.size(), 2u);
             app.ClickAt(app.CenterOf(dismiss[0]));
             Wait(300);
             EXPECT_FALSE(Shown("Failed"));
             EXPECT_TRUE(Shown("Also failed"));
-            DismissToast(app, other);
-            EXPECT_EQ(FindToast(app, other), nullptr) << "going: no longer to change";
+            dialogs::DismissToast(app, dialogContext, other);
+            EXPECT_EQ(dialogs::FindToast(app, dialogContext, other), nullptr) << "going: no longer to change";
             Wait(300);
             EXPECT_TRUE(Toasts().empty());
         }
@@ -254,11 +257,11 @@ namespace tachyon
         TEST_F(NotificationsTest, AnActionRunsAndTheToastGoes)
         {
             int opened = 0, ran = 0;
-            ShowToast(app, ToastDesc{ .severity = Severity::Success, .title = "Build succeeded", .body = "Windows x64",
+            dialogs::ShowToast(app, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Success, .title = "Build succeeded", .body = "Windows x64",
                                      .actions = { { "Open folder", [&] { ++opened; } }, { "Run", [&] { ++ran; } } } });
             Wait(300);
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).toastActionStyleRef).size(), 1u) << "the first in the link color";
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).toastActionSecondaryStyleRef).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastActionStyleRef).size(), 1u) << "the first in the link color";
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastActionSecondaryStyleRef).size(), 1u);
             app.ClickAt(app.CenterOf(app.FindByText("Run")));
             Wait(300);
             EXPECT_EQ(ran, 1);
@@ -269,7 +272,7 @@ namespace tachyon
         TEST_F(NotificationsTest, MoreThanFourFoldIntoAPill)
         {
             for (int i = 0; i < 6; ++i)
-                Show("Toast " + std::to_string(i), Severity::Error);
+                Show("Toast " + std::to_string(i), dialogs::Severity::Error);
             Wait(300);
             EXPECT_EQ(Toasts().size(), 4u);
             EXPECT_FALSE(Shown("Toast 0"));
@@ -285,12 +288,12 @@ namespace tachyon
             EXPECT_EQ(app.FindByText("+2 earlier"), ID::Invalid());
 
             // Down to four, it folds again when more come.
-            for (const ID id : FindAllByStyle(GetDialogStyles(app).toastDismissStyleRef))
+            for (const ID id : FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastDismissStyleRef))
                 if (id != ID::Invalid()) { app.ClickAt(app.CenterOf(id)); Wait(300); break; }
-            for (const ID id : FindAllByStyle(GetDialogStyles(app).toastDismissStyleRef))
+            for (const ID id : FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastDismissStyleRef))
                 if (id != ID::Invalid()) { app.ClickAt(app.CenterOf(id)); Wait(300); break; }
             ASSERT_EQ(Toasts().size(), 4u);
-            Show("Toast 6", Severity::Error);
+            Show("Toast 6", dialogs::Severity::Error);
             Wait(300);
             EXPECT_EQ(Toasts().size(), 4u);
             EXPECT_NE(app.FindByText("+1 earlier"), ID::Invalid());
@@ -298,7 +301,7 @@ namespace tachyon
 
         TEST_F(NotificationsTest, ItSlidesInFromTheRightAndOut)
         {
-            const ToastID toast = Show("Sliding", Severity::Error);
+            const dialogs::ToastID toast = Show("Sliding", dialogs::Severity::Error);
             app.AdvanceTime(20);
             Frame();
             const int32_t settledX = windowSize.x - app.styleManager.Px(16) - app.styleManager.Px(380);
@@ -307,7 +310,7 @@ namespace tachyon
             Wait(300);
             EXPECT_EQ(Toasts().at(0).x, settledX);
 
-            DismissToast(app, toast);
+            dialogs::DismissToast(app, dialogContext, toast);
             app.AdvanceTime(40);
             Frame();
             ASSERT_EQ(Toasts().size(), 1u) << "going, not gone";
@@ -319,25 +322,25 @@ namespace tachyon
         TEST_F(NotificationsTest, WithReducedMotionItDoesntSlide)
         {
             app.SetReducedMotion(true);
-            const ToastID toast = Show("Still", Severity::Error);
+            const dialogs::ToastID toast = Show("Still", dialogs::Severity::Error);
             app.AdvanceTime(20);
             Frame();
             EXPECT_EQ(Toasts().at(0).x, windowSize.x - app.styleManager.Px(16) - app.styleManager.Px(380));
-            DismissToast(app, toast);
+            dialogs::DismissToast(app, dialogContext, toast);
             Frame();
             EXPECT_TRUE(Toasts().empty());
         }
 
         TEST_F(NotificationsTest, AMonospaceBodyForCode)
         {
-            ShowToast(app, ToastDesc{ .severity = Severity::Error, .title = "Shader compile failed",
+            dialogs::ShowToast(app, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Error, .title = "Shader compile failed",
                                      .body = "Terrain.shader:118", .monospaceBody = true });
-            ShowToast(app, ToastDesc{ .severity = Severity::Warning, .title = "3 textures exceed 4K", .body = "Downscaled on import." });
+            dialogs::ShowToast(app, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Warning, .title = "3 textures exceed 4K", .body = "Downscaled on import." });
             Wait(300);
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).toastBodyMonoStyleRef).size(), 1u);
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).toastBodyStyleRef).size(), 1u);
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).toastCircleStyleRefs[int(Severity::Error)]).size(), 1u);
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).toastCircleStyleRefs[int(Severity::Warning)]).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastBodyMonoStyleRef).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastBodyStyleRef).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastCircleStyleRefs[int(dialogs::Severity::Error)]).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastCircleStyleRefs[int(dialogs::Severity::Warning)]).size(), 1u);
         }
 
         // A long body wraps onto as many lines as it takes, inside the toast; a long title
@@ -346,13 +349,13 @@ namespace tachyon
         {
             const std::string longBody  = "Terrain.shader:118 - undeclared identifier uv2 in the vertex stage of the terrain pass";
             const std::string longTitle = "Shader compile failed in every one of the twelve terrain material variants";
-            ShowToast(app, ToastDesc{ .severity = Severity::Error, .title = longTitle, .body = longBody, .monospaceBody = true });
-            ShowToast(app, ToastDesc{ .severity = Severity::Error, .title = "Short", .body = "One line." });
+            dialogs::ShowToast(app, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Error, .title = longTitle, .body = longBody, .monospaceBody = true });
+            dialogs::ShowToast(app, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Error, .title = "Short", .body = "One line." });
             Wait(300);
             const std::vector<IntRect> toasts = Toasts();
             ASSERT_EQ(toasts.size(), 2u);
-            const IntRect body = app.GetElementRect(FindAllByStyle(GetDialogStyles(app).toastBodyMonoStyleRef).at(0));
-            const IntRect shortBody = app.GetElementRect(FindAllByStyle(GetDialogStyles(app).toastBodyStyleRef).at(0));
+            const IntRect body = app.GetElementRect(FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastBodyMonoStyleRef).at(0));
+            const IntRect shortBody = app.GetElementRect(FindAllByStyle(dialogs::GetStyles(app, dialogContext).toastBodyStyleRef).at(0));
             EXPECT_LE(body.x + body.w, toasts[0].x + toasts[0].w - app.styleManager.Px(12)) << "inside the toast";
             EXPECT_GE(body.h, 2 * shortBody.h) << "on more than one line";
             EXPECT_GT(toasts[0].h, toasts[1].h) << "the toast grows with it";
@@ -372,15 +375,15 @@ namespace tachyon
             int saved = 0, discarded = 0, editable = 0;
             const ID warning = app.idManager.CreateStaticID();
             const ID info    = app.idManager.CreateStaticID();
-            const BannerAction actions[] = {
+            const dialogs::BannerAction actions[] = {
                 { "Discard", [&] { ++discarded; } },
-                { "Save", [&] { ++saved; }, BannerActionKind::Primary },
+                { "Save", [&] { ++saved; }, dialogs::BannerActionKind::Primary },
             };
-            const BannerAction link[] = { { "Make editable", [&] { ++editable; }, BannerActionKind::Link } };
+            const dialogs::BannerAction link[] = { { "Make editable", [&] { ++editable; }, dialogs::BannerActionKind::Link } };
             content = [&] {
                 app.BeginVertical(LayoutOverride{}.Width(480));
-                Banner(app, warning, Severity::Warning, "Scene has unsaved changes", actions);
-                Banner(app, info, Severity::Info, "Read-only", link);
+                dialogs::Banner(app, dialogContext, warning, dialogs::Severity::Warning, "Scene has unsaved changes", actions);
+                dialogs::Banner(app, dialogContext, info, dialogs::Severity::Info, "Read-only", link);
                 app.EndVertical();
             };
             Frame();
@@ -391,11 +394,11 @@ namespace tachyon
             const IntRect save = app.GetElementRect(app.FindByText("Save"));
             EXPECT_EQ(save.x + save.w, banner.x + banner.w - app.styleManager.Px(12)) << "right-aligned, inside the padding";
             EXPECT_LT(app.GetElementRect(app.FindByText("Discard")).x, save.x);
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).bannerStyleRefs[int(Severity::Warning)]).size(), 1u);
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).bannerMessageStyleRefs[int(Severity::Info)]).size(), 1u);
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).bannerPrimaryStyleRef).size(), 1u);
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).bannerSecondaryStyleRef).size(), 1u);
-            EXPECT_EQ(FindAllByStyle(GetDialogStyles(app).bannerLinkStyleRef).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).bannerStyleRefs[int(dialogs::Severity::Warning)]).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).bannerMessageStyleRefs[int(dialogs::Severity::Info)]).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).bannerPrimaryStyleRef).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).bannerSecondaryStyleRef).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(dialogs::GetStyles(app, dialogContext).bannerLinkStyleRef).size(), 1u);
 
             app.ClickAt(app.CenterOf(app.FindByText("Save")));
             Frame();

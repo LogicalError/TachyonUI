@@ -262,7 +262,7 @@ namespace tachyon
                 {
                     case CaptureTarget::ColorSwatch:    match = element.styleRef == theme.colorSwatchStyleRef; break;
                     case CaptureTarget::GradientSwatch: match = element.styleRef == theme.gradientSwatchStyleRef; break;
-                    case CaptureTarget::TasksPill:      match = element.styleRef == GetDialogStyles(*this).tasksPillStyleRef; break;
+                    case CaptureTarget::TasksPill:      match = element.styleRef == dialogs::GetStyles(*this, dialogContext).tasksPillStyleRef; break;
                     case CaptureTarget::Invalid:        match = element.eventHandler && (element.state & ElementState::Invalid) != ElementState::None; break;
                     case CaptureTarget::DockButton:
                     case CaptureTarget::Text:
@@ -590,7 +590,7 @@ namespace tachyon
                 if (shot.act == CaptureAct::Toasts)
                 {
                     UpdateDemoToasts();
-                    Toasts(*this);
+                    dialogs::Toasts(*this, dialogContext);
                 }
             }
             else if (shot.scene == CaptureScene::Document)

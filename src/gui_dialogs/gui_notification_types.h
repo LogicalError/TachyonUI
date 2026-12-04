@@ -12,7 +12,7 @@
 // Telling the user something without a dialog: toasts in a window's corner, banners at the
 // top of a panel.
 
-namespace tachyon
+namespace tachyon::dialogs
 {
     /// @addtogroup controls
     /// @{

@@ -19,8 +19,9 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            dialogs::Context dialogContext;
             void SetUp() override { ASSERT_TRUE(app.Initialize()); }
-            void TearDown() override { app.Cleanup(); }
+            void TearDown() override { dialogs::Cleanup(app, dialogContext); app.Cleanup(); }
         };
 
         // A panel CreatePanel made an ID for goes with that ID when its tab is closed; one given
@@ -56,6 +57,7 @@ namespace tachyon
                 app.BeginDockingContainer(containerID, &layout, LayoutOverride{}.Size(800, 600));
                 app.EndDockingContainer();
                 app.EndRootWindow();
+                dialogs::EndGUI(app, dialogContext);
             });
             ASSERT_GT(app.idManager.GetStaticIDCount(), before + 3) << "test setup: the tree has IDs";
 
@@ -86,11 +88,12 @@ namespace tachyon
         // torn-off windows) goes back at Cleanup: none is left.
         TEST_F(StaticIDReleaseTest, CleanupGivesBackTheApplicationsOwnIDs)
         {
-            ShowToast(app, { .title = "Saved" });
+            dialogs::ShowToast(app, dialogContext, { .title = "Saved" });
             app.Frame([&] {
                 app.BeginRootWindow();
-                Toasts(app);
+                dialogs::Toasts(app, dialogContext);
                 app.EndRootWindow();
+                dialogs::EndGUI(app, dialogContext);
             });
             const ID trigger = app.idManager.CreateStaticID();
             (void)app.menuManager.PopupWindowFor(trigger, app.idManager);
@@ -107,7 +110,7 @@ namespace tachyon
             app.m_floatingDockWindows.push_back(std::move(fw));
 
             ASSERT_GT(app.idManager.GetStaticIDCount(), 0u);
-            app.Cleanup();
+            dialogs::Cleanup(app, dialogContext); app.Cleanup();
             EXPECT_EQ(app.idManager.GetStaticIDCount(), 0u);
             EXPECT_TRUE(app.m_floatingDockWindows.empty());
         }
