@@ -9,8 +9,9 @@
 
 #include <gtest/gtest.h>
 
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
 #include <gui_core/gui_base_types.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -106,7 +107,7 @@ namespace tachyon
         const int2 outPt{ src.Max(0) - 6,  40 };
         const int2 inPt { tgt.Min(0) + 6, 240 };
 
-        const auto route = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
+        const auto route = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
 
         ExpectEndpoints(route, outPt, inPt);
         ExpectOrthogonal(route);
@@ -124,7 +125,7 @@ namespace tachyon
         const int2 outPt{ src.Max(0) - 6,  30 };
         const int2 inPt { tgt.Min(0) + 6, 200 };
 
-        const auto route = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
+        const auto route = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
 
         ExpectEndpoints(route, outPt, inPt);
         ExpectOrthogonal(route);
@@ -142,7 +143,7 @@ namespace tachyon
         const int2 outPt{ src.Max(0) - 6, 40 };
         const int2 inPt { tgt.Min(0) + 6, 60 };
 
-        const auto route = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
+        const auto route = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
 
         ExpectEndpoints(route, outPt, inPt);
         ExpectOrthogonal(route);
@@ -162,7 +163,7 @@ namespace tachyon
         const int2 outPt{ src.Max(0) - 6, 40 };
         const int2 inPt { tgt.Min(0) + 6, 40 };       // same row
 
-        const auto route = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
+        const auto route = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
 
         ExpectEndpoints(route, outPt, inPt);
         ExpectOrthogonal(route);
@@ -175,7 +176,7 @@ namespace tachyon
     {
         const int2 outPt{ 10, 10 };
         const int2 inPt { 90, 70 };
-        const auto route = BuildWireRoute(outPt, inPt, IntRect{}, IntRect{ 80, 40, 40, 40 }, kGrid, kOrigin).points;
+        const auto route = nodes::BuildWireRoute(outPt, inPt, IntRect{}, IntRect{ 80, 40, 40, 40 }, kGrid, kOrigin).points;
 
         ASSERT_EQ(route.size(), 2u);
         ExpectEndpoints(route, outPt, inPt);
@@ -185,7 +186,7 @@ namespace tachyon
     {
         const int2 outPt{ 10, 10 };
         const int2 inPt { 90, 70 };
-        const auto route = BuildWireRoute(outPt, inPt, IntRect{ 0, 0, 40, 40 }, IntRect{ 80, 40, 40, 40 },
+        const auto route = nodes::BuildWireRoute(outPt, inPt, IntRect{ 0, 0, 40, 40 }, IntRect{ 80, 40, 40, 40 },
                                           /*grid=*/0, kOrigin).points;
 
         ASSERT_EQ(route.size(), 2u);
@@ -210,7 +211,7 @@ namespace tachyon
                 continue;
             const int2 inPt{ tgt.Min(0) + 6, tgt.Center().y };
 
-            const auto route = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
+            const auto route = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
             ExpectEndpoints(route, outPt, inPt);
             ExpectOrthogonal(route);
             ExpectClearOfBodies(route, src, tgt);
@@ -223,10 +224,10 @@ namespace tachyon
     {
         const IntRect src{ 0, 0, 180, 80 };
         const IntRect tgt{ 300, 200, 180, 80 };
-        const auto route = BuildWireRoute({ src.Max(0) - 6, 40 }, { tgt.Min(0) + 6, 240 },
+        const auto route = nodes::BuildWireRoute({ src.Max(0) - 6, 40 }, { tgt.Min(0) + 6, 240 },
                                           src, tgt, kGrid, kOrigin);
         ASSERT_EQ(route.handles.size(), 1u);
-        EXPECT_EQ(route.handles[0].role, WireHandle::LaneX);
+        EXPECT_EQ(route.handles[0].role, nodes::WireHandle::LaneX);
         EXPECT_TRUE(route.handles[0].vertical);
         EXPECT_EQ(route.handles[0].a.x, route.handles[0].b.x);   // genuinely vertical
     }
@@ -235,12 +236,12 @@ namespace tachyon
     {
         const IntRect src{ 0, 0, 180, 80 };
         const IntRect tgt{ -300, 20, 180, 80 };   // around-case detour shape
-        const auto route = BuildWireRoute({ src.Max(0) - 6, 40 }, { tgt.Min(0) + 6, 60 },
+        const auto route = nodes::BuildWireRoute({ src.Max(0) - 6, 40 }, { tgt.Min(0) + 6, 60 },
                                           src, tgt, kGrid, kOrigin);
         ASSERT_EQ(route.handles.size(), 3u);
-        EXPECT_EQ(route.handles[0].role, WireHandle::ExitX);  EXPECT_TRUE (route.handles[0].vertical);
-        EXPECT_EQ(route.handles[1].role, WireHandle::LaneY);  EXPECT_FALSE(route.handles[1].vertical);
-        EXPECT_EQ(route.handles[2].role, WireHandle::EntryX); EXPECT_TRUE (route.handles[2].vertical);
+        EXPECT_EQ(route.handles[0].role, nodes::WireHandle::ExitX);  EXPECT_TRUE (route.handles[0].vertical);
+        EXPECT_EQ(route.handles[1].role, nodes::WireHandle::LaneY);  EXPECT_FALSE(route.handles[1].vertical);
+        EXPECT_EQ(route.handles[2].role, nodes::WireHandle::EntryX); EXPECT_TRUE (route.handles[2].vertical);
         EXPECT_EQ(route.handles[0].a.x, route.handles[0].b.x);   // vertical
         EXPECT_EQ(route.handles[1].a.y, route.handles[1].b.y);   // horizontal
         EXPECT_EQ(route.handles[2].a.x, route.handles[2].b.x);   // vertical
@@ -254,8 +255,8 @@ namespace tachyon
         const int2 inPt { tgt.Min(0) + 6, 240 };
 
         // An in-range override snaps to the nearest grid line (250 -> 240 @ grid 20).
-        WireRouteOverrides ov; ov.laneX = 250;
-        const auto r1 = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, ov);
+        nodes::WireRouteOverrides ov; ov.laneX = 250;
+        const auto r1 = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, ov);
         ASSERT_EQ(r1.handles.size(), 1u);
         EXPECT_EQ(r1.handles[0].a.x, 240);
         EXPECT_EQ(r1.handles[0].a.x % kGrid, 0) << "dragged lane must land on a grid line";
@@ -263,7 +264,7 @@ namespace tachyon
         // Out-of-range override (deep inside the source) clamps into the
         // corridor, stays on the grid, and the wire still clears both bodies.
         ov.laneX = -1000;
-        const auto r2 = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, ov);
+        const auto r2 = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, ov);
         ASSERT_EQ(r2.handles.size(), 1u);
         EXPECT_GE(r2.handles[0].a.x, src.Max(0));
         EXPECT_LE(r2.handles[0].a.x, tgt.Min(0));
@@ -281,11 +282,11 @@ namespace tachyon
         const int2 outPt{ src.Max(0) - 6,  30 };
         const int2 inPt { tgt.Min(0) + 6, 200 };
         auto laneFor = [&](int32_t y) {
-            WireRouteOverrides ov; ov.laneY = y;
-            const auto route = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, ov);
+            nodes::WireRouteOverrides ov; ov.laneY = y;
+            const auto route = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, ov);
             ExpectClearOfBodies(route.points, src, tgt);
             for (const auto& h : route.handles)
-                if (h.role == WireHandle::LaneY)
+                if (h.role == nodes::WireHandle::LaneY)
                     return h.a.y;
             ADD_FAILURE() << "no return lane for " << y;
             return 0;
@@ -306,12 +307,12 @@ namespace tachyon
         const IntRect src{ 0,  160, 180, 80 };
         const int2 outPt{ src.Max(0) - 6, 200 };
         const int2 inPt { tgt.Min(0) + 6,  30 };
-        WireRouteOverrides ov; ov.laneY = 400;
-        const auto route = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, ov);
+        nodes::WireRouteOverrides ov; ov.laneY = 400;
+        const auto route = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, ov);
         ExpectClearOfBodies(route.points, src, tgt);
         bool found = false;
         for (const auto& h : route.handles)
-            if (h.role == WireHandle::LaneY)
+            if (h.role == nodes::WireHandle::LaneY)
             {
                 found = true;
                 EXPECT_EQ(h.a.y, 400) << "below the source, as it was put";
@@ -329,8 +330,8 @@ namespace tachyon
         const int2 inPt { tgt.Min(0) + 6, 240 };
         const int2 cursor{ inPt.x + 20, inPt.y };
 
-        const auto dragged   = BuildPendingWireRoute(outPt, src, cursor, inPt, tgt, kGrid, kOrigin).points;
-        const auto connected = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
+        const auto dragged   = nodes::BuildPendingWireRoute(outPt, src, cursor, inPt, tgt, kGrid, kOrigin).points;
+        const auto connected = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin).points;
         ASSERT_EQ(dragged.size(), connected.size());
         for (size_t i = 0; i < dragged.size(); ++i)
         {
@@ -347,13 +348,13 @@ namespace tachyon
         const int2 outPt { src.Max(0) - 6, 40 };
         for (const int2 cursor : { int2{ 600, 200 }, int2{ 100, 300 }, int2{ 300, 40 } })
         {
-            const auto route = BuildPendingWireRoute(outPt, src, cursor, std::nullopt, {}, kGrid, kOrigin).points;
+            const auto route = nodes::BuildPendingWireRoute(outPt, src, cursor, std::nullopt, {}, kGrid, kOrigin).points;
             ExpectEndpoints(route, outPt, cursor);
             ExpectOrthogonal(route);
             ASSERT_GE(route.size(), 3u);
             EXPECT_GT(route[1].x, outPt.x) << "leaves the output to the right";
             const IntRect atCursor{ cursor.x, cursor.y, 1, 1 };
-            const auto expected = BuildWireRoute(outPt, cursor, src, atCursor, kGrid, kOrigin).points;
+            const auto expected = nodes::BuildWireRoute(outPt, cursor, src, atCursor, kGrid, kOrigin).points;
             EXPECT_EQ(route.size(), expected.size());
         }
     }
@@ -367,14 +368,14 @@ namespace tachyon
         const IntRect tgt{ 40, 200, 180, 80 };
         const int2 outPt{ src.Max(0) - 6, 40 };
         const int2 inPt { tgt.Min(0) + 6, 240 };
-        WireLane lane;
+        nodes::WireLane lane;
         lane.offset = -1;
         lane.count  = 2;
-        WireRouteOverrides withLane;
+        nodes::WireRouteOverrides withLane;
         withLane.lane = lane;
 
-        const auto over      = BuildPendingWireRouteToInput(inPt, tgt, { 10, 10 }, outPt, src, kGrid, kOrigin, lane).points;
-        const auto connected = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, withLane).points;
+        const auto over      = nodes::BuildPendingWireRouteToInput(inPt, tgt, { 10, 10 }, outPt, src, kGrid, kOrigin, lane).points;
+        const auto connected = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, withLane).points;
         ASSERT_EQ(over.size(), connected.size());
         for (size_t i = 0; i < over.size(); ++i)
         {
@@ -384,10 +385,10 @@ namespace tachyon
 
         for (const int2 cursor : { int2{ -300, 40 }, int2{ 600, 400 }, int2{ 0, 240 } })
         {
-            const auto route = BuildPendingWireRouteToInput(inPt, tgt, cursor, std::nullopt, {}, kGrid, kOrigin, lane).points;
+            const auto route = nodes::BuildPendingWireRouteToInput(inPt, tgt, cursor, std::nullopt, {}, kGrid, kOrigin, lane).points;
             ExpectEndpoints(route, cursor, inPt);
             ExpectOrthogonal(route);
-            const auto expected = BuildWireRoute(cursor, inPt, IntRect{ cursor.x, cursor.y, 1, 1 }, tgt, kGrid, kOrigin).points;
+            const auto expected = nodes::BuildWireRoute(cursor, inPt, IntRect{ cursor.x, cursor.y, 1, 1 }, tgt, kGrid, kOrigin).points;
             ASSERT_EQ(route.size(), expected.size());
             for (size_t i = 0; i < route.size(); ++i)
                 EXPECT_EQ(route[i].x, expected[i].x) << i;
@@ -403,9 +404,9 @@ namespace tachyon
         const int2 outPt{ 174, 40 }, inPt{ 306, 40 };
         for (const int32_t offset : { 0, -1, 1 })
         {
-            WireRouteOverrides o;
+            nodes::WireRouteOverrides o;
             o.lane.offset = offset;
-            const auto route = BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, o).points;
+            const auto route = nodes::BuildWireRoute(outPt, inPt, src, tgt, kGrid, kOrigin, o).points;
             ASSERT_EQ(route.size(), 2u) << offset;
             ExpectEndpoints(route, outPt, inPt);
         }
@@ -447,9 +448,9 @@ namespace tachyon
             std::vector<std::vector<Seg>> wires;
             for (int32_t i = 0; i < count; ++i)
             {
-                WireRouteOverrides o;
-                o.lane = WireLane{ .offset = 0, .index = i, .count = count };
-                const auto route = BuildWireRoute({ src.Max(0) - 6, srcRows[size_t(i)] }, { tgt.Min(0) + 6, tgtRows[size_t(i)] },
+                nodes::WireRouteOverrides o;
+                o.lane = nodes::WireLane{ .offset = 0, .index = i, .count = count };
+                const auto route = nodes::BuildWireRoute({ src.Max(0) - 6, srcRows[size_t(i)] }, { tgt.Min(0) + 6, tgtRows[size_t(i)] },
                                                   src, tgt, kGrid, kOrigin, o);
                 wires.push_back(Segments(route.points));
             }

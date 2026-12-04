@@ -20,7 +20,7 @@
 
 // Node-view (graph editor) data model. The caller owns one NodeView per view.
 
-namespace tachyon
+namespace tachyon::nodes
 {
     /// @addtogroup controls_nodes
     /// @{

@@ -432,8 +432,6 @@ namespace tachyon
             };
 
         lineGrayStyle      = lineColorFromCSS("--text-3", color4f{ 0.4f, 0.4f, 0.4f, 1.0f });
-        lineYellowStyle    = lineColorFromCSS("--warn", color4f{ 1.0f, 0.8f, 0.2f, 1.0f });
-        lineWhiteStyle     = lineColorFromCSS("--text-1", color4f{ 1.0f, 1.0f, 1.0f, 1.0f });
         lineDarkStyle      = lineColorFromCSS("--bg-app", color4f{ 0.1f, 0.1f, 0.1f, 1.0f });
         dividerHoverLineStyle = lineColorFromCSS("--divider-hover", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
         tooltipArrowFill      = lineColorFromCSS("--tooltip-bg", color4f{ 0.16f, 0.18f, 0.22f, 1.0f });
@@ -444,10 +442,6 @@ namespace tachyon
         if (textSystem)
             textSystem->SetCaretColor(lineColorFromCSS("--caret", color4f{ 0.42f, 0.61f, 1.0f, 1.0f }));
         nanTextColor          = lineColorFromCSS("--warn-text", color4f{ 0.9f, 0.7f, 0.33f, 1.0f });
-        nodeTransitionColor          = lineColorFromCSS("--text-3", color4f{ 0.56f, 0.59f, 0.65f, 1.0f });
-        nodeTransitionHoverColor     = lineColorFromCSS("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
-        nodeTransitionSelectedColor  = lineColorFromCSS("--accent", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
-        nodeInitialStateColor        = lineColorFromCSS("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
         if (const auto* prop = sheet.GetCustomProperty("--scrim"); prop && prop->hasColor) scrim = prop->color;
         else                                                                                  scrim = color4b{ 0, 0, 0, 140 };
         if (const auto* prop = sheet.GetCustomProperty("--error"); prop && prop->hasColor) invalidColor = prop->color;
@@ -463,20 +457,6 @@ namespace tachyon
             disabledOpacity = std::clamp(prop->number, 0.0f, 1.0f);
         else
             disabledOpacity = 0.4f;
-        {
-            auto tint = [&](const char* name, float& out) {
-                if (const auto* prop = sheet.GetCustomProperty(name); prop && prop->hasNumber && prop->dimCount == 1)
-                    out = std::clamp(prop->number, 0.0f, 1.0f);
-            };
-            nodeTints = {};
-            tint("--node-header-tint", nodeTints.header);
-            tint("--node-header-line-tint", nodeTints.headerLine);
-            tint("--state-tint", nodeTints.state);
-            tint("--state-border-tint", nodeTints.stateBorder);
-            tint("--frame-fill-tint", nodeTints.frameFill);
-            tint("--frame-band-tint", nodeTints.frameBand);
-            tint("--frame-border-tint", nodeTints.frameBorder);
-        }
         auto linkFrom = [&sheet](const char* name) {
             const Style* link = sheet.GetStyle(name);
             return link ? LinkStyle{ .color      = link->states[ElementState::None].textColor.GetFirstColor(),
@@ -494,9 +474,6 @@ namespace tachyon
         accentColor           = lineColorFromCSS("--accent", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
         panelColor            = lineColorFromCSS("--bg-panel", color4f{ 0.07f, 0.08f, 0.09f, 1.0f });
         treeDropIndicatorStyle = lineColorFromCSS("--accent", color4f{ 0.0f, 0.478f, 0.8f, 1.0f });
-
-        marqueeFillColorStyle = styleManager.RegisterColorStyle(
-            ColorStyle::Create(color4f{ 0.3f, 0.6f, 1.0f, 0.15f }));
 
         imageFillColorStyle = styleManager.RegisterColorStyle(
             ColorStyle::Create(color4b{ 255, 255, 255, 255 }, color4b{ 255, 255, 255, 255 }, ColorType::StretchedTexture));
@@ -548,8 +525,6 @@ namespace tachyon
         toolbarControls.number       = registerCSS("toolbar-number-field");
         toolbarControls.menuTrigger  = registerCSS("toolbar-menu-trigger");
 
-        nodeControls                 = regularControls;
-        nodeControls.number          = registerCSS("node-number-field");
 
         labelStyleRef                     = registerCSS("label");
         iconLabelStyleRef                 = registerCSS("icon-label");
@@ -641,41 +616,13 @@ namespace tachyon
         checkboxStyleRef                  = registerCSS("checkbox");
         checkboxBoxStyleRef               = registerCSS("checkbox-box");
         checkboxLabelStyleRef             = registerCSS("checkbox-label");
-        nodeFrameMenuStyleRef             = registerCSS("node-frame-menu");
-        nodeViewOverlayDividerStyleRef    = registerCSS("node-view-overlay-divider");
-        nodeStateTimeStyleRef             = registerCSS("node-state-time");
-        nodeStateNestedMarkStyleRef       = registerCSS("node-state-nested-mark");
         dialogSmallButtonStyleRef             = registerCSS("dialog-small-button");
         dialogIconButtonStyleRef              = registerCSS("dialog-icon-button");
         dialogSquareButtonStyleRef            = registerCSS("dialog-square-button");
         dialogDeleteButtonStyleRef            = registerCSS("dialog-delete-button");
         itemListStyleRef                  = registerCSS("item-list");
 
-        nodeViewStyleRef                  = registerCSS("node-view");
         viewBackgroundStyleRef            = registerCSS("view-background");
-        nodeStyleRef                      = registerCSS("node");
-        nodeRerouteStyleRef               = registerCSS("node-reroute");
-        nodeFrameStyleRef                 = registerCSS("node-frame");
-        nodeFrameBandStyleRef             = registerCSS("node-frame-band");
-        nodeFrameTitleStyleRef            = registerCSS("node-frame-title");
-        nodeFrameRenameStyleRef           = registerCSS("node-frame-rename");
-        nodeTransitionLabelStyleRef       = registerCSS("node-transition-label");
-        nodeTransitionRenameStyleRef      = registerCSS("node-transition-rename");
-        nodeStateActiveStyleRef           = registerCSS("node-state-active");
-        nodeStateEdgeStyleRef             = registerCSS("node-state-edge");
-        nodeStateNestedStyleRef           = registerCSS("node-state-nested");
-        nodeFramePortsStyleRef            = registerCSS("node-frame-ports");
-        nodeFramePortStyleRef             = registerCSS("node-frame-port");
-        nodeFramePortOutStyleRef          = registerCSS("node-frame-port-out");
-        nodeHeaderStyleRef                = registerCSS("node-header");
-        nodeHeaderStateStyleRef           = registerCSS("node-header-state");
-        nodeStateStyleRef                 = registerCSS("node-state");
-        nodeCategoryStyleRef              = registerCSS("node-category");
-        nodeTitleStyleRef                 = registerCSS("node-title");
-        nodeCaptionStyleRef               = registerCSS("node-caption");
-        nodeViewOverlayStyleRef           = registerCSS("node-view-overlay");
-        nodeViewOverlayButtonStyleRef     = registerCSS("node-view-overlay-button");
-        nodeViewMinimapStyleRef           = registerCSS("node-view-minimap");
         breadcrumbStyleRef                = registerCSS("breadcrumb");
         breadcrumbSegmentStyleRef         = registerCSS("breadcrumb-segment");
         breadcrumbCurrentStyleRef         = registerCSS("breadcrumb-current");
@@ -693,28 +640,7 @@ namespace tachyon
         commandSearchKeyStyleRef          = registerCSS("command-search-key");
         commandSearchListStyleRef         = registerCSS("command-search-list");
         commandSearchCurrentRowStyleRef   = registerCSS("command-search-current-row");
-        nodeRowStyleRef                   = registerCSS("node-row");
-        nodeBodyCenterStyleRef            = registerCSS("node-body-center");
-        nodeSocketStyleRef                = registerCSS("node-socket");
-        if (const LayoutStyle* p = styleManager.GetLayoutStyle(nodeSocketStyleRef.layoutStyleIndex); p && p->layoutData.width > 0)
-            socketSize = p->layoutData.width;
 
-        // Text-only node properties: one CSS rule, registered per alignment (follows the sockets).
-        {
-            const Style* base = sheet.GetStyle("node-text");
-            auto registerAligned = [&](TextAlign align) -> StyleRef
-            {
-                Style s = base ? *base : sheet.baseStyle;
-                if (fontScale != 1.0f)
-                    for (int i = 0; i < Style::kStateCount; i++)
-                        s.states[i].textStyle.fontSize *= fontScale;
-                s.textLayoutStyle.horizontalAlignment = align;
-                return styleManager.Register(s);
-            };
-            nodeTextLeftStyleRef   = registerAligned(TextAlign::Start);
-            nodeTextCenterStyleRef = registerAligned(TextAlign::Center);
-            nodeTextRightStyleRef  = registerAligned(TextAlign::End);
-        }
         itemStyleRef                      = registerCSS("item");
         collectionStyleRef                = registerCSS("collection");
 
@@ -931,13 +857,5 @@ namespace tachyon
             gridViewListRowHeight = std::max(listText, iconSize) + pad;
         }
 
-        // The node view's single grid pitch (node/wire snapping and the drawn grid): half a
-        // property row, so row edges and centers (sockets) land on grid lines. The row lays
-        // the field out at its margin box, so the margin is included.
-        float fieldHeight = (float)measure(regularControls.textbox);
-        if (const LayoutStyle* tb = styleManager.GetLayoutStyle(regularControls.textbox.layoutStyleIndex))
-            fieldHeight += tb->margin.Vertical();
-        fieldHeight /= 2.0f;   // one property row = two grid cells
-        nodeGridSize = (int)ceil(fieldHeight);
     }
 } // namespace tachyon

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <gui_controls/gui_node_view_types.h>   // NodeModel, NodeView
+#include <gui_nodes/gui_node_view_types.h>   // NodeModel, NodeView
 
 #include <gui_core/gui_base_types.h>
 #include <gui_core/gui_id.h>
@@ -13,11 +13,15 @@
 
 namespace tachyon
 {
+    class CustomDrawContext;
+    struct LineStyle;
+}
+
+namespace tachyon::nodes
+{
     /// @addtogroup controls_nodes
     /// @{
 
-    class CustomDrawContext;
-    struct LineStyle;
 
     /// The element a view last built for the node, frame or transition `stableID` names: its
     /// stable ID scoped to the view's canvas, so another view of the graph has its own.

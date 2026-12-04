@@ -1,7 +1,7 @@
 #include "application.h"
 
-#include <gui_controls/gui_node_view_helpers.h>
-#include <gui_controls/gui_view_state.h>
+#include <gui_nodes/gui_node_view_helpers.h>
+#include <gui_nodes/gui_nodes.h>
 #include <gui_core/gui_json.h>   // AddTransitionEdit, SetInitialStateEdit, ...
 
 #include <algorithm>
@@ -11,7 +11,7 @@
 #include <vector>
 
 //
-// Demo panel for a node view as a state machine (NodeViewKind::StateMachine): an enemy's
+// Demo panel for a node view as a state machine (nodes::NodeViewKind::StateMachine): an enemy's
 // behaviour, its Combat state holding a machine of its own. Step runs it along a transition.
 //
 
@@ -19,11 +19,11 @@ namespace tachyon
 {
     namespace
     {
-        NodeModel State(IDManager& ids, std::string title, int2 pos, bool subMachine = false)
+        nodes::NodeModel State(IDManager& ids, std::string title, int2 pos, bool subMachine = false)
         {
-            return NodeModel{ .stableID = ids.CreateStaticID(), .title = std::move(title), .pos = pos, .subMachine = subMachine };
+            return nodes::NodeModel{ .stableID = ids.CreateStaticID(), .title = std::move(title), .pos = pos, .subMachine = subMachine };
         }
-        ID Join(IDManager& ids, NodeGraph& view, int from, int to, std::string label)
+        ID Join(IDManager& ids, nodes::NodeGraph& view, int from, int to, std::string label)
         {
             const ID id = ids.CreateStaticID();
             view.transitions.push_back({ .stableID = id, .from = view.nodes[size_t(from)].stableID,
@@ -45,8 +45,8 @@ namespace tachyon
             { "Sleep", "--state-indigo" }, { "Patrol", "--state-teal" }, { "Chase", "--state-amber" },
             { "Hurt", "--state-red" },     { "Combat", "--state-violet" },
             { "Attack", "--state-red" },   { "Block", "--state-indigo" }, { "Dodge", "--state-teal" } };
-        for (NodeGraph* machine : { &showcase.enemyMachine, &showcase.combatMachine })
-            for (NodeModel& state : machine->nodes)
+        for (nodes::NodeGraph* machine : { &showcase.enemyMachine, &showcase.combatMachine })
+            for (nodes::NodeModel& state : machine->nodes)
                 for (const StateColor& c : colors)
                     if (state.title == c.title)
                         state.categoryColor = theme.GetColor(c.color);
@@ -56,8 +56,8 @@ namespace tachyon
     {
         // The enemy: asleep until it hears something, then patrols, chases what it sees, and
         // fights once it's close; hurt from patrolling or chasing, it goes back to chasing.
-        NodeGraph& enemy = showcase.enemyMachine;
-        enemy.kind = NodeViewKind::StateMachine;
+        nodes::NodeGraph& enemy = showcase.enemyMachine;
+        enemy.kind = nodes::NodeViewKind::StateMachine;
         enemy.nodes = {
             State(idManager, "Sleep",  { -320, -140 }),
             State(idManager, "Patrol", { 80, -140 }),
@@ -80,8 +80,8 @@ namespace tachyon
         enemy.activeState  = enemy.initialState;
 
         // Combat, inside: attack, block, dodge, round and round.
-        NodeGraph& combat = showcase.combatMachine;
-        combat.kind = NodeViewKind::StateMachine;
+        nodes::NodeGraph& combat = showcase.combatMachine;
+        combat.kind = nodes::NodeViewKind::StateMachine;
         combat.nodes = {
             State(idManager, "Attack", { -200, -100 }),
             State(idManager, "Block",  { 160, -100 }),
@@ -98,14 +98,14 @@ namespace tachyon
         showcase.stateEnteredAt[0] = showcase.stateEnteredAt[1] = Now();
 
         // Each edit on the app's undo history, as the node graph's are.
-        for (NodeGraph* machine : { &enemy, &combat })
-            machine->onEdit = [this, machine](const NodeViewEdit& edit)
+        for (nodes::NodeGraph* machine : { &enemy, &combat })
+            machine->onEdit = [this, machine](const nodes::NodeViewEdit& edit)
             {
-                const auto shared = std::make_shared<const NodeViewEdit>(edit);
+                const auto shared = std::make_shared<const nodes::NodeViewEdit>(edit);
                 commandManager.History().Push({ .description = "Edit state machine",
-                    .undo = [this, machine, shared] { ApplyNodeViewEdit({ *machine, showcase.noView }, *shared, /*undo*/ true); },
-                    .redo = [this, machine, shared] { ApplyNodeViewEdit({ *machine, showcase.noView }, *shared, /*undo*/ false); },
-                    .drop = [this, shared](bool undone) { ReleaseNodeViewEditIDs(idManager, *shared, undone); } });
+                    .undo = [this, machine, shared] { nodes::ApplyNodeViewEdit({ *machine, showcase.noView }, *shared, /*undo*/ true); },
+                    .redo = [this, machine, shared] { nodes::ApplyNodeViewEdit({ *machine, showcase.noView }, *shared, /*undo*/ false); },
+                    .drop = [this, shared](bool undone) { nodes::ReleaseNodeViewEditIDs(idManager, *shared, undone); } });
                 commandManager.History().EndMerge();
             };
     }
@@ -113,7 +113,7 @@ namespace tachyon
     // A StateMachine panel's own: its views of the two machines, and which one it shows.
     struct StateMachinePanel
     {
-        NodeViewState enemy, combat;
+        nodes::NodeViewState enemy, combat;
         bool          combatOpen = false;   // Combat's machine is the one shown
     };
 
@@ -126,17 +126,17 @@ namespace tachyon
         }
         auto panel = std::make_shared<StateMachinePanel>();
         StateMachinePanel* const self = panel.get();
-        for (NodeGraph* machine : { &showcase.enemyMachine, &showcase.combatMachine })
+        for (nodes::NodeGraph* machine : { &showcase.enemyMachine, &showcase.combatMachine })
         {
-            NodeViewState* const view = machine == &showcase.enemyMachine ? &self->enemy : &self->combat;
+            nodes::NodeViewState* const view = machine == &showcase.enemyMachine ? &self->enemy : &self->combat;
             view->commandMode = stateMachineMode;
             view->showMinimap = false;
             // A state where the right click was.
             view->onCanvasContextMenu = [this, machine, view](float2 at)
             {
                 MenuItem("Add state", [this, machine, view, at] {
-                    NodeModel state = State(idManager, "State", { int32_t(at.x), int32_t(at.y) });
-                    CommitNodeViewEdit({ *machine, *view }, AddNodeEdit({ *machine, *view }, std::move(state)));
+                    nodes::NodeModel state = State(idManager, "State", { int32_t(at.x), int32_t(at.y) });
+                    nodes::CommitNodeViewEdit({ *machine, *view }, nodes::AddNodeEdit({ *machine, *view }, std::move(state)));
                 });
             };
             // The state's: start here, or go.
@@ -144,7 +144,7 @@ namespace tachyon
             {
                 const ID id = machine->nodes[size_t(node)].stableID;
                 if (id != machine->initialState)
-                    MenuItem("Set as initial state", [machine, view, id] { CommitNodeViewEdit({ *machine, *view }, SetInitialStateEdit({ *machine, *view }, id)); });
+                    MenuItem("Set as initial state", [machine, view, id] { nodes::CommitNodeViewEdit({ *machine, *view }, nodes::SetInitialStateEdit({ *machine, *view }, id)); });
                 MenuItem({ showcase.deleteIcon, "Delete state" }, "Delete", [this, machine, view] { DeleteSelectedStates({ *machine, *view }); });
             };
         }
@@ -190,17 +190,17 @@ namespace tachyon
         return nullptr;
     }
 
-    NodeViewRef Application::FocusedMachineView()
+    nodes::NodeViewRef Application::FocusedMachineView()
     {
         StateMachinePanel& panel = *FocusedStateMachine();
-        return panel.combatOpen ? NodeViewRef{ showcase.combatMachine, panel.combat } : NodeViewRef{ showcase.enemyMachine, panel.enemy };
+        return panel.combatOpen ? nodes::NodeViewRef{ showcase.combatMachine, panel.combat } : nodes::NodeViewRef{ showcase.enemyMachine, panel.enemy };
     }
 
     void Application::RenderStateMachinePanel(StateMachinePanel& panel)
     {
-        const NodeViewRef view = panel.combatOpen ? NodeViewRef{ showcase.combatMachine, panel.combat }
-                                                  : NodeViewRef{ showcase.enemyMachine, panel.enemy };
-        NodeGraph& machine = view.graph;
+        const nodes::NodeViewRef view = panel.combatOpen ? nodes::NodeViewRef{ showcase.combatMachine, panel.combat }
+                                                  : nodes::NodeViewRef{ showcase.enemyMachine, panel.enemy };
+        nodes::NodeGraph& machine = view.graph;
         double& enteredAt = showcase.stateEnteredAt[panel.combatOpen ? 1 : 0];
         BeginVertical(theme.emptyVertStyleRef, LayoutOverride{}.FlexGrow(1));
 
@@ -208,8 +208,8 @@ namespace tachyon
         BeginHorizontal(idManager.AllocateDynamicID("state-machine-toolbar"), stateMachineToolbarStyleRef, LayoutOverride::Auto().NoShrink());
         // Step: the machine takes the next transition out of the state it's in, in turn.
         Button(idManager.AllocateDynamicID("state-machine-step"), { showcase.stepIcon, "Step" }, [this, &machine, &enteredAt] {
-            std::vector<const StateTransition*> out;
-            for (const StateTransition& t : machine.transitions)
+            std::vector<const nodes::StateTransition*> out;
+            for (const nodes::StateTransition& t : machine.transitions)
                 if (t.from == machine.activeState) out.push_back(&t);
             if (out.empty()) return;
             machine.activeState = out[showcase.stateMachineSteps++ % out.size()]->to;
@@ -241,11 +241,11 @@ namespace tachyon
         machine.activeStateTime = running ? float(Now() - enteredAt) : -1.0f;
         if (running)
             RequestRedrawIn(0.1f);
-        RenderNodeView(view);
+        nodes::RenderNodeView(*this, nodesContext, view);
         EndVertical();
     }
 
-    void Application::DeleteSelectedStates(NodeViewRef view)
+    void Application::DeleteSelectedStates(nodes::NodeViewRef view)
     {
         // The selected states, their transitions with them, and the selected transitions, as
         // one edit.
@@ -253,21 +253,21 @@ namespace tachyon
         for (int n = 0; n < (int)view.graph.nodes.size(); ++n)
             if (view.state.selectedNodeIDs.contains(view.graph.nodes[size_t(n)].stableID))
                 selected.push_back(n);
-        NodeViewEdit edit = RemoveNodesEdit(view, selected);
+        nodes::NodeViewEdit edit = nodes::RemoveNodesEdit(view, selected);
         // The selected transitions not already going with their states.
         std::vector<ID> transitions;
         for (const ID id : view.state.selectedTransitionIDs)
             if (std::none_of(edit.transitions.begin(), edit.transitions.end(),
-                             [id](const NodeViewEdit::Transition& t) { return t.transition.stableID == id; }))
+                             [id](const nodes::NodeViewEdit::Transition& t) { return t.transition.stableID == id; }))
                 transitions.push_back(id);
         // Applied after the states are gone: by then each one's index is as it is without them.
-        NodeGraph     afterGraph = view.graph;
-        NodeViewState afterView  = view.state;
-        ApplyNodeViewEdit({ afterGraph, afterView }, edit);
-        const NodeViewEdit removed = RemoveTransitionsEdit({ afterGraph, afterView }, transitions);
+        nodes::NodeGraph     afterGraph = view.graph;
+        nodes::NodeViewState afterView  = view.state;
+        nodes::ApplyNodeViewEdit({ afterGraph, afterView }, edit);
+        const nodes::NodeViewEdit removed = nodes::RemoveTransitionsEdit({ afterGraph, afterView }, transitions);
         edit.transitions.insert(edit.transitions.end(), removed.transitions.begin(), removed.transitions.end());
         if (view.state.selectedNodeIDs.contains(view.graph.activeState))
             view.graph.activeState = ID::Invalid();
-        CommitNodeViewEdit(view, edit);
+        nodes::CommitNodeViewEdit(view, edit);
     }
 }

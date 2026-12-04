@@ -94,17 +94,17 @@ A panel can keep its own view with its layout: a pan and zoom, a camera, the pag
   in the dock tree.
   - For example, of two Viewports side by side, the left one gets the left one's camera
     back.
-- `gui_view_state.h` has `SaveViewState` and `RestoreViewState` for the library's views:
-  - a node view's pan and zoom (`NodeViewState`);
-  - the part of a timeline in view (`TimelineViewState`);
-  - the part of a curve plot in view (`CurveViewState`);
-  - a viewport's camera (`ViewportCamera`);
-  - the settings page open (`views::SettingsPanelState`, in `<gui_views/gui_views.h>`), by its name.
+- Each library has `SaveViewState` and `RestoreViewState` for its own views:
+  - a node view's pan and zoom (`nodes::NodeViewState`, in `<gui_nodes/gui_nodes.h>`);
+  - the part of a curve plot in view (`curves::CurveViewState`, in `<gui_curves/gui_curves.h>`);
+  - the settings page open (`views::SettingsPanelState`, in `<gui_views/gui_views.h>`), by its name;
+  - and in the examples, the part of a timeline in view (`app_controls::TimelineViewState`) and
+    a viewport's camera (`app_controls::ViewportCamera`), in `<app_controls/gui_app_controls.h>`.
 
 ```cpp
 const ID graphPanel = CreatePanel(layout.panels, "Graph", IconID::Invalid, [this] { GraphPanel(); });
-layout.panels[graphPanel].saveState    = [this] { return SaveViewState(graph); };
-layout.panels[graphPanel].restoreState = [this](std::string_view state) { RestoreViewState(graph, state); };
+layout.panels[graphPanel].saveState    = [this] { return nodes::SaveViewState(graph); };
+layout.panels[graphPanel].restoreState = [this](std::string_view state) { nodes::RestoreViewState(graph, state); };
 ```
 
 Set up a view's defaults before its state is restored, not the first time it's drawn, or

@@ -107,7 +107,6 @@ namespace
         }
 
         HeadlessGUIApp app;
-        color::Context colorContext;
         ASSERT_TRUE(app.Initialize());
         std::mt19937 rng(99);
         for (int i = 0; i < 30; i++)
@@ -282,7 +281,6 @@ namespace
     TEST(FuzzTest, InputGarbage)
     {
         HeadlessGUIApp app;
-        color::Context colorContext;
         ASSERT_TRUE(app.Initialize());
         const ID fieldID = app.idManager.CreateStaticID();
         const ID buttonID = app.idManager.CreateStaticID();
@@ -374,7 +372,6 @@ namespace
     TEST(FuzzTest, CommandMisuse)
     {
         HeadlessGUIApp app;
-        color::Context colorContext;
         ASSERT_TRUE(app.Initialize());
         app.inputManager->PushGlobalHandler(app.commandManager.MakeHandler());
         int fired = 0;

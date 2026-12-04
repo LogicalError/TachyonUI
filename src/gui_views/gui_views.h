@@ -481,7 +481,7 @@ namespace tachyon::views
     void PersistTable(GUIApplication& app, std::string key, TableState& state, std::span<VirtualTableColumn> columns);
 
     /// The settings page open, by its name, as text for a panel to keep with its layout
-    /// (see gui_controls/gui_view_state.h), and back. False when no page has that name: the one open
+    /// (Panel::saveState and Panel::restoreState), and back. False when no page has that name: the one open
     /// stays.
     std::string SaveViewState(const SettingsPanelState& settings);
     bool        RestoreViewState(SettingsPanelState& settings, std::string_view state);

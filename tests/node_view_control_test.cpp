@@ -10,7 +10,8 @@
 #include "headless_gui_app.h"
 
 #include <gui_core/gui_id.h>
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include <algorithm>
 #include <string>
@@ -27,7 +28,8 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            NodeView       view;
+            nodes::Context nodesContext;
+            nodes::NodeView       view;
             tachyon::ID        nodeA{};
             tachyon::ID        nodeB{};
 
@@ -37,17 +39,17 @@ namespace tachyon
                 nodeA = app.idManager.CreateStaticID();
                 nodeB = app.idManager.CreateStaticID();
 
-                NodeModel a{};
+                nodes::NodeModel a{};
                 a.stableID = nodeA;
                 a.title    = "A";
                 a.pos      = { 100, 80 };
-                a.properties.push_back(NodeProperty{ .output = true });
+                a.properties.push_back(nodes::NodeProperty{ .output = true });
 
-                NodeModel b{};
+                nodes::NodeModel b{};
                 b.stableID = nodeB;
                 b.title    = "B";
                 b.pos      = { 520, 320 };
-                b.properties.push_back(NodeProperty{ .input = PropertyEndpoint{} });
+                b.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{} });
 
                 view = {};
                 view.transform = tachyon::float3x2::Scale(1.0f); // identity
@@ -60,7 +62,7 @@ namespace tachyon
             {
                 app.Frame([&] {
                     app.BeginRootWindow({ 1920, 1080 }, ElementFlags::None, app.theme.mainWindowStyleRef);
-                    app.RenderNodeView(view);
+                    nodes::RenderNodeView(app, nodesContext, view);
                     app.EndRootWindow();
                 });
             }
@@ -68,9 +70,9 @@ namespace tachyon
             void Settle() { Frame(); Frame(); }
 
             // The canvas's inner rect (the node-view style is unique to it).
-            tachyon::IntRect CanvasInner() const
+            tachyon::IntRect CanvasInner()
             {
-                const auto style = app.theme.nodeViewStyleRef;
+                const auto style = nodes::GetStyles(app, nodesContext).nodeViewStyleRef;
                 for (uint32_t d = 0; d < app.elementStorage.NumberOfDepthLevels(); d++)
                 {
                     const uint32_t count = app.elementStorage.DepthSizeOf(d);
@@ -87,7 +89,7 @@ namespace tachyon
             }
 
             // A point on the canvas background, clear of the nodes and the overlays.
-            tachyon::int2 CanvasPoint() const
+            tachyon::int2 CanvasPoint()
             {
                 const auto inner = CanvasInner();
                 return { inner.x + inner.w * 3 / 4, inner.y + inner.h / 2 };
@@ -109,10 +111,10 @@ namespace tachyon
             }
 
             // The centre of the first socket inside `node`'s rect.
-            tachyon::int2 SocketOf(tachyon::ID node) const
+            tachyon::int2 SocketOf(tachyon::ID node)
             {
-                const auto n = app.GetElementRect(NodeElementID(view, node));
-                for (const auto& r : RectsWithStyle(app.theme.nodeSocketStyleRef))
+                const auto n = app.GetElementRect(nodes::NodeElementID(view, node));
+                for (const auto& r : RectsWithStyle(nodes::GetStyles(app, nodesContext).nodeSocketStyleRef))
                 {
                     const tachyon::int2 c{ r.x + r.w / 2, r.y + r.h / 2 };
                     if (c.x >= n.x - r.w && c.x <= n.x + n.w + r.w && c.y >= n.y && c.y < n.y + n.h)
@@ -164,10 +166,10 @@ namespace tachyon
             }
 
             // A point on `node`'s header, clear of its sockets.
-            tachyon::int2 HeaderOf(tachyon::ID node) const
+            tachyon::int2 HeaderOf(tachyon::ID node)
             {
-                const auto n = app.GetElementRect(NodeElementID(view, node));
-                return { n.x + n.w / 2, n.y + app.theme.nodeGridSize };
+                const auto n = app.GetElementRect(nodes::NodeElementID(view, node));
+                return { n.x + n.w / 2, n.y + nodes::GetStyles(app, nodesContext).nodeGridSize };
             }
         };
 
@@ -193,7 +195,7 @@ namespace tachyon
         // box style table doesn't grow by one a frame either.
         TEST_F(NodeViewControlTest, AnimatedEdgeColorsDoNotGrowTheBoxStyleTable)
         {
-            view.frames.push_back(NodeFrame{ .stableID = app.idManager.CreateStaticID(), .title = "Frame",
+            view.frames.push_back(nodes::NodeFrame{ .stableID = app.idManager.CreateStaticID(), .title = "Frame",
                                              .color = tachyon::color4f{ 0.2f, 0.4f, 0.8f, 1.0f },
                                              .pos = { 60, 40 }, .size = { 400, 300 } });
             Settle();
@@ -206,7 +208,7 @@ namespace tachyon
             EXPECT_LE(app.styleManager.VisualBoxStyleCount(), before + 2) << "a frame's edge";
 
             view.frames.clear();
-            view.kind = NodeViewKind::StateMachine;
+            view.kind = nodes::NodeViewKind::StateMachine;
             Settle();
             before = app.styleManager.VisualBoxStyleCount();
             for (int i = 0; i < 60; ++i)
@@ -233,15 +235,15 @@ namespace tachyon
                     }
                 return out;
             };
-            const auto nodeRect = app.GetElementRect(NodeElementID(view, nodeA));
+            const auto nodeRect = app.GetElementRect(nodes::NodeElementID(view, nodeA));
             tachyon::IntRect header{}, socket{};
-            for (const auto& r : rectsWithStyle(app.theme.nodeHeaderStyleRef))
+            for (const auto& r : rectsWithStyle(nodes::GetStyles(app, nodesContext).nodeHeaderStyleRef))
                 if (r.x >= nodeRect.x && r.x < nodeRect.x + nodeRect.w && r.y >= nodeRect.y && r.y < nodeRect.y + nodeRect.h) header = r;
-            for (const auto& r : rectsWithStyle(app.theme.nodeSocketStyleRef))
+            for (const auto& r : rectsWithStyle(nodes::GetStyles(app, nodesContext).nodeSocketStyleRef))
                 if (std::abs(r.y - nodeRect.y) < nodeRect.h) socket = r;
             ASSERT_GT(header.h, 0);
             ASSERT_GT(socket.h, 0);
-            const int rowPitch = 2 * app.theme.nodeGridSize;
+            const int rowPitch = 2 * nodes::GetStyles(app, nodesContext).nodeGridSize;
             EXPECT_EQ(socket.y + socket.h / 2, nodeRect.y + rowPitch / 2)
                 << "on the header slot's centre (a grid line), not a fixed offset";
         }
@@ -267,27 +269,27 @@ namespace tachyon
         {
             Settle();
             int edits = 0;
-            view.onEdit = [&](const NodeViewEdit& edit) { edits++; EXPECT_EQ(edit.moves.size(), 1u); };
+            view.onEdit = [&](const nodes::NodeViewEdit& edit) { edits++; EXPECT_EQ(edit.moves.size(), 1u); };
             const tachyon::int2 before = view.nodes[1].pos;
             const tachyon::int2 from = HeaderOf(nodeB);
-            Drag(from, { from.x + 5 * app.theme.nodeGridSize, from.y + 3 * app.theme.nodeGridSize });
+            Drag(from, { from.x + 5 * nodes::GetStyles(app, nodesContext).nodeGridSize, from.y + 3 * nodes::GetStyles(app, nodesContext).nodeGridSize });
             Settle();
             EXPECT_GT(view.nodes[1].pos.x, before.x);
             EXPECT_GT(view.nodes[1].pos.y, before.y);
-            EXPECT_EQ(view.nodes[1].pos.x % app.theme.nodeGridSize, 0) << "positions snap to the grid";
+            EXPECT_EQ(view.nodes[1].pos.x % nodes::GetStyles(app, nodesContext).nodeGridSize, 0) << "positions snap to the grid";
             EXPECT_EQ(edits, 1);
         }
 
         // A position off the grid moves onto it while snapping, and stays put without.
         TEST_F(NodeViewControlTest, PositionsSnapToTheGridOnlyWhileSnapping)
         {
-            const int32_t grid = app.theme.nodeGridSize;
+            const int32_t grid = nodes::GetStyles(app, nodesContext).nodeGridSize;
             ASSERT_GT(grid, 1);
             view.snapToGrid = false;
             view.nodes[1].pos = { 10 * grid + 1, 6 * grid + 1 };
             Settle();
             EXPECT_EQ(view.nodes[1].pos, (tachyon::int2{ 10 * grid + 1, 6 * grid + 1 }));
-            EXPECT_EQ(app.GetElementRect(NodeElementID(view, nodeB)).x - app.GetElementRect(NodeElementID(view, nodeA)).x, 10 * grid + 1 - view.nodes[0].pos.x) << "laid out there";
+            EXPECT_EQ(app.GetElementRect(nodes::NodeElementID(view, nodeB)).x - app.GetElementRect(nodes::NodeElementID(view, nodeA)).x, 10 * grid + 1 - view.nodes[0].pos.x) << "laid out there";
 
             view.snapToGrid = true;
             Settle();
@@ -299,9 +301,9 @@ namespace tachyon
         {
             view.snapToGrid = false;
             Settle();
-            std::vector<NodeViewEdit> edits;
-            view.onEdit = [&](const NodeViewEdit& edit) { edits.push_back(edit); };
-            const int32_t grid = app.theme.nodeGridSize;
+            std::vector<nodes::NodeViewEdit> edits;
+            view.onEdit = [&](const nodes::NodeViewEdit& edit) { edits.push_back(edit); };
+            const int32_t grid = nodes::GetStyles(app, nodesContext).nodeGridSize;
             const tachyon::int2 before = view.nodes[1].pos;
             const tachyon::int2 by{ 5 * grid + 3, 3 * grid + 7 };
             const tachyon::int2 from = HeaderOf(nodeB);
@@ -318,19 +320,19 @@ namespace tachyon
         {
             view.nodes.resize(2);
             view.ordering.clear();
-            view.nodes[1].properties[0].input = PropertyEndpoint{ 0, 0 };
+            view.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 0, 0 };
             Settle();
             auto wired = [&] { return view.nodes[1].properties[0].input && view.nodes[1].properties[0].input->valid(); };
             const tachyon::int2 at = CanvasPoint() + tachyon::int2{ 3, 5 };
             app.InjectMouseMove(at);
             Frame();
-            view.hoveredWire.part = WireKey(1, 0);
+            view.hoveredWire.part = nodes::WireKey(1, 0);
             app.DragFrom(at, { at.x + 40, at.y }, MouseButtons::Middle);
             Frame();
             EXPECT_TRUE(wired()) << "a drag pans";
             app.InjectMouseMove(at);
             Frame();
-            view.hoveredWire.part = WireKey(1, 0);
+            view.hoveredWire.part = nodes::WireKey(1, 0);
             app.ClickAt(at, MouseButtons::Middle);
             Frame();
             EXPECT_FALSE(wired()) << "a click removes it";
@@ -340,27 +342,27 @@ namespace tachyon
         // where the wire was clicked without.
         TEST_F(NodeViewControlTest, AddRerouteHereSnapsOnlyWhileSnapping)
         {
-            const int32_t grid = app.theme.nodeGridSize;
+            const int32_t grid = nodes::GetStyles(app, nodesContext).nodeGridSize;
             for (const bool snap : { true, false })
             {
                 SCOPED_TRACE(snap ? "snapping" : "not snapping");
                 view.snapToGrid = snap;
                 view.nodes.resize(2);
                 view.ordering.clear();
-                view.nodes[1].properties[0].input = PropertyEndpoint{ 0, 0 };
+                view.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 0, 0 };
                 Settle();
                 const tachyon::int2 at = CanvasPoint() + tachyon::int2{ 3, 5 };
                 app.InjectMouseMove(at);
                 Frame();
-                view.hoveredWire.part = WireKey(1, 0);
+                view.hoveredWire.part = nodes::WireKey(1, 0);
                 app.ClickAt(at, MouseButtons::Right);
                 Frame();
                 Frame();
                 ASSERT_TRUE(view.wireMenuWire);
                 ASSERT_NE(app.FindByText("Add reroute here"), tachyon::ID::Invalid());
                 const tachyon::int2 clicked{ int32_t(std::lround(view.wireMenuPos.x)), int32_t(std::lround(view.wireMenuPos.y)) };
-                std::vector<NodeViewEdit> edits;
-                view.onEdit = [&](const NodeViewEdit& edit) { edits.push_back(edit); };
+                std::vector<nodes::NodeViewEdit> edits;
+                view.onEdit = [&](const nodes::NodeViewEdit& edit) { edits.push_back(edit); };
                 app.InjectKey(KeyCode::Down);   // past "Delete wire", the first
                 Frame();
                 app.InjectKey(KeyCode::Return);
@@ -406,12 +408,12 @@ namespace tachyon
             void Settle()
             {
                 NodeViewControlTest::Settle();
-                for (NodeModel& node : view.nodes)
-                    node.lastSize = app.GetElementRect(NodeElementID(view, node.stableID)).size;
+                for (nodes::NodeModel& node : view.nodes)
+                    node.lastSize = app.GetElementRect(nodes::NodeElementID(view, node.stableID)).size;
             }
         };
 
-        struct CanvasDrop { PropertyEndpoint from; bool fromOutput; float2 at; };
+        struct CanvasDrop { nodes::PropertyEndpoint from; bool fromOutput; float2 at; };
 
         // A new wire from an output, released over the empty canvas: the app hears where.
         TEST_F(NodeViewWireDropTest, ANewWireFromAnOutputDroppedOnTheCanvasIsReported)
@@ -420,22 +422,22 @@ namespace tachyon
             std::vector<CanvasDrop> drops;
             int edits = 0;
             bool stillDragging = true;
-            view.onWireDroppedOnCanvas = [&](PropertyEndpoint from, bool fromOutput, float2 at) {
+            view.onWireDroppedOnCanvas = [&](nodes::PropertyEndpoint from, bool fromOutput, float2 at) {
                 drops.push_back({ from, fromOutput, at });
                 stillDragging = view.pendingConnection.IsActive();
             };
-            view.onEdit = [&](const NodeViewEdit&) { edits++; };
+            view.onEdit = [&](const nodes::NodeViewEdit&) { edits++; };
             const tachyon::int2 to = CanvasPoint();
             Drag(SocketOf(nodeA), to);
             Settle();
             ASSERT_EQ(drops.size(), 1u);
-            EXPECT_EQ(drops[0].from, (PropertyEndpoint{ 0, 0 }));
+            EXPECT_EQ(drops[0].from, (nodes::PropertyEndpoint{ 0, 0 }));
             EXPECT_TRUE(drops[0].fromOutput);
             // Through the transform the canvas was drawn with: centred for view.lastInnerSize.
-            const float2 expected = NodeViewScreenToCanvas(view.transform, IntRect{ .position = CanvasInner().position, .size = view.lastInnerSize }, to);
+            const float2 expected = nodes::NodeViewScreenToCanvas(view.transform, IntRect{ .position = CanvasInner().position, .size = view.lastInnerSize }, to);
             EXPECT_FLOAT_EQ(drops[0].at.x, expected.x);
             EXPECT_FLOAT_EQ(drops[0].at.y, expected.y);
-            EXPECT_EQ(NodeAtCanvasPos(view, drops[0].at), -1);
+            EXPECT_EQ(nodes::NodeAtCanvasPos(view, drops[0].at), -1);
             EXPECT_FALSE(stillDragging) << "the wire is done with when the app hears of it";
             EXPECT_EQ(edits, 0) << "nothing changed";
             EXPECT_FALSE(view.pendingConnection.IsActive());
@@ -447,11 +449,11 @@ namespace tachyon
         {
             Settle();
             std::vector<CanvasDrop> drops;
-            view.onWireDroppedOnCanvas = [&](PropertyEndpoint from, bool fromOutput, float2 at) { drops.push_back({ from, fromOutput, at }); };
+            view.onWireDroppedOnCanvas = [&](nodes::PropertyEndpoint from, bool fromOutput, float2 at) { drops.push_back({ from, fromOutput, at }); };
             Drag(SocketOf(nodeB), CanvasPoint());
             Settle();
             ASSERT_EQ(drops.size(), 1u);
-            EXPECT_EQ(drops[0].from, (PropertyEndpoint{ 1, 0 }));
+            EXPECT_EQ(drops[0].from, (nodes::PropertyEndpoint{ 1, 0 }));
             EXPECT_FALSE(drops[0].fromOutput);
             EXPECT_FALSE(view.nodes[1].properties[0].input->valid());
         }
@@ -461,8 +463,8 @@ namespace tachyon
         TEST_F(NodeViewWireDropTest, DraggingFromAnInputToAnOutputConnects)
         {
             Settle();
-            std::vector<NodeViewEdit> edits;
-            view.onEdit = [&](const NodeViewEdit& e) { edits.push_back(e); };
+            std::vector<nodes::NodeViewEdit> edits;
+            view.onEdit = [&](const nodes::NodeViewEdit& e) { edits.push_back(e); };
             const tachyon::int2 in = SocketOf(nodeB), out = SocketOf(nodeA);
             app.InjectMouseMove(in);
             app.InjectMouseDown(in);
@@ -471,19 +473,19 @@ namespace tachyon
             Frame();
             EXPECT_TRUE(view.pendingConnection.IsActive());
             EXPECT_TRUE(view.pendingConnection.fromInput);
-            EXPECT_EQ(view.pendingConnection.source, (PropertyEndpoint{ 1, 0 }));
+            EXPECT_EQ(view.pendingConnection.source, (nodes::PropertyEndpoint{ 1, 0 }));
             app.InjectMouseMove(out, MouseButtons::Left);
             Frame();
             Frame();
-            EXPECT_EQ(view.pendingConnection.target, (PropertyEndpoint{ 0, 0 })) << "over the output";
+            EXPECT_EQ(view.pendingConnection.target, (nodes::PropertyEndpoint{ 0, 0 })) << "over the output";
             app.InjectMouseUp(out);
             Frame();
             Settle();
-            EXPECT_EQ(*view.nodes[1].properties[0].input, (PropertyEndpoint{ 0, 0 }));
+            EXPECT_EQ(*view.nodes[1].properties[0].input, (nodes::PropertyEndpoint{ 0, 0 }));
             ASSERT_EQ(edits.size(), 1u);
             ASSERT_EQ(edits[0].rewires.size(), 1u);
-            EXPECT_EQ(edits[0].rewires[0].input, (PropertyEndpoint{ 1, 0 }));
-            EXPECT_EQ(edits[0].rewires[0].to, (PropertyEndpoint{ 0, 0 }));
+            EXPECT_EQ(edits[0].rewires[0].input, (nodes::PropertyEndpoint{ 1, 0 }));
+            EXPECT_EQ(edits[0].rewires[0].to, (nodes::PropertyEndpoint{ 0, 0 }));
             EXPECT_FALSE(view.pendingConnection.IsActive());
         }
 
@@ -492,10 +494,10 @@ namespace tachyon
         {
             Settle();
             int drops = 0;
-            view.onWireDroppedOnCanvas = [&](PropertyEndpoint, bool, float2) { drops++; };
+            view.onWireDroppedOnCanvas = [&](nodes::PropertyEndpoint, bool, float2) { drops++; };
             Drag(SocketOf(nodeB), HeaderOf(nodeA));
             Settle();
-            EXPECT_EQ(*view.nodes[1].properties[0].input, (PropertyEndpoint{ 0, 0 }));
+            EXPECT_EQ(*view.nodes[1].properties[0].input, (nodes::PropertyEndpoint{ 0, 0 }));
             EXPECT_EQ(drops, 0) << "a node isn't the empty canvas";
         }
 
@@ -505,8 +507,8 @@ namespace tachyon
         {
             Settle();
             int drops = 0;
-            view.onWireDroppedOnCanvas = [&](PropertyEndpoint, bool, float2) { drops++; };
-            view.canConnect = [](const NodeGraph&, PropertyEndpoint, PropertyEndpoint) { return false; };
+            view.onWireDroppedOnCanvas = [&](nodes::PropertyEndpoint, bool, float2) { drops++; };
+            view.canConnect = [](const nodes::NodeGraph&, nodes::PropertyEndpoint, nodes::PropertyEndpoint) { return false; };
             Drag(SocketOf(nodeB), SocketOf(nodeA));
             Settle();
             Drag(SocketOf(nodeA), HeaderOf(nodeB));
@@ -518,11 +520,11 @@ namespace tachyon
         // A wire pulled off an input and dropped on the canvas is a disconnect, not a new wire.
         TEST_F(NodeViewWireDropTest, AWirePulledOffAnInputOntoTheCanvasDisconnects)
         {
-            view.nodes[1].properties[0].input = PropertyEndpoint{ 0, 0 };
+            view.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 0, 0 };
             Settle();
             int drops = 0, edits = 0;
-            view.onWireDroppedOnCanvas = [&](PropertyEndpoint, bool, float2) { drops++; };
-            view.onEdit = [&](const NodeViewEdit&) { edits++; };
+            view.onWireDroppedOnCanvas = [&](nodes::PropertyEndpoint, bool, float2) { drops++; };
+            view.onEdit = [&](const nodes::NodeViewEdit&) { edits++; };
             Drag(SocketOf(nodeB), CanvasPoint());
             Settle();
             EXPECT_FALSE(view.nodes[1].properties[0].input->valid());
@@ -535,7 +537,7 @@ namespace tachyon
         TEST_F(NodeViewWireDropTest, AnOutputThatMayNotTakeAWireRefusesIt)
         {
             Settle();
-            view.canConnect = [](const NodeGraph&, PropertyEndpoint, PropertyEndpoint) { return false; };
+            view.canConnect = [](const nodes::NodeGraph&, nodes::PropertyEndpoint, nodes::PropertyEndpoint) { return false; };
             const tachyon::int2 in = SocketOf(nodeB), out = SocketOf(nodeA);
             app.InjectMouseMove(in);
             app.InjectMouseDown(in);
@@ -555,20 +557,20 @@ namespace tachyon
         // A wire pulled off one input and let go over another moves there: one edit.
         TEST_F(NodeViewWireDropTest, AWirePulledOffAnInputMovesToAnother)
         {
-            NodeModel c{};
+            nodes::NodeModel c{};
             c.stableID = app.idManager.CreateStaticID();
             c.title    = "C";
             c.pos      = { 520, 80 };
-            c.properties.push_back(NodeProperty{ .input = PropertyEndpoint{} });
+            c.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{} });
             view.nodes.push_back(std::move(c));
-            view.nodes[1].properties[0].input = PropertyEndpoint{ 0, 0 };
+            view.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 0, 0 };
             Settle();
-            std::vector<NodeViewEdit> edits;
-            view.onEdit = [&](const NodeViewEdit& e) { edits.push_back(e); };
+            std::vector<nodes::NodeViewEdit> edits;
+            view.onEdit = [&](const nodes::NodeViewEdit& e) { edits.push_back(e); };
             Drag(SocketOf(nodeB), SocketOf(view.nodes[2].stableID));
             Settle();
             EXPECT_FALSE(view.nodes[1].properties[0].input->valid());
-            EXPECT_EQ(*view.nodes[2].properties[0].input, (PropertyEndpoint{ 0, 0 }));
+            EXPECT_EQ(*view.nodes[2].properties[0].input, (nodes::PropertyEndpoint{ 0, 0 }));
             ASSERT_EQ(edits.size(), 1u);
             EXPECT_EQ(edits[0].rewires.size(), 2u) << "the detach and the connect";
         }
@@ -578,7 +580,7 @@ namespace tachyon
         {
             Settle();
             int drops = 0;
-            view.onWireDroppedOnCanvas = [&](PropertyEndpoint, bool, float2) { drops++; };
+            view.onWireDroppedOnCanvas = [&](nodes::PropertyEndpoint, bool, float2) { drops++; };
             const tachyon::int2 at = CanvasPoint(), to{ at.x + 40, at.y };
             app.InjectMouseMove(at);
             Frame();
@@ -603,7 +605,7 @@ namespace tachyon
         {
             Settle();
             int edits = 0;
-            view.onEdit = [&](const NodeViewEdit&) { edits++; };
+            view.onEdit = [&](const nodes::NodeViewEdit&) { edits++; };
             Drag(SocketOf(nodeB), CanvasPoint());
             Settle();
             EXPECT_FALSE(view.pendingConnection.IsActive());
@@ -623,13 +625,13 @@ namespace tachyon
                 view.lastCanvasRect = CanvasInner();
             }
             // The canvas element: the node-view style is unique to it.
-            tachyon::ID CanvasID() const
+            tachyon::ID CanvasID()
             {
                 for (uint32_t d = 0; d < app.elementStorage.NumberOfDepthLevels(); d++)
                     for (uint32_t i = 0; i < app.elementStorage.DepthSizeOf(d); i++)
                     {
                         const tachyon::ElementRef ref{ d, i };
-                        if (app.elementStorage.IsValidRef(ref) && app.elementStorage.GetElementUnsafe(ref).styleRef == app.theme.nodeViewStyleRef)
+                        if (app.elementStorage.IsValidRef(ref) && app.elementStorage.GetElementUnsafe(ref).styleRef == nodes::GetStyles(app, nodesContext).nodeViewStyleRef)
                             return app.elementStorage.GetElementUnsafe(ref).id;
                     }
                 return tachyon::ID::Invalid();
@@ -656,7 +658,7 @@ namespace tachyon
             const tachyon::int2 at = CanvasPoint();
             RightClick(at);
             ASSERT_FALSE(built.empty());
-            const float2 expected = NodeViewScreenToCanvas(view, at);
+            const float2 expected = nodes::NodeViewScreenToCanvas(view, at);
             EXPECT_FLOAT_EQ(built.back().x, expected.x);
             EXPECT_FLOAT_EQ(built.back().y, expected.y);
             EXPECT_TRUE(app.menuManager.IsOpen());
@@ -760,7 +762,7 @@ namespace tachyon
             press(KeyCode::Application);
             ASSERT_FALSE(canvasMenus.empty());
             const tachyon::IntRect inner = CanvasInner();
-            const float2 centre = NodeViewScreenToCanvas(view, inner.position + tachyon::int2{ inner.w / 2, inner.h / 2 });
+            const float2 centre = nodes::NodeViewScreenToCanvas(view, inner.position + tachyon::int2{ inner.w / 2, inner.h / 2 });
             EXPECT_FLOAT_EQ(canvasMenus.back().x, centre.x);
             EXPECT_FLOAT_EQ(canvasMenus.back().y, centre.y);
             EXPECT_TRUE(nodeMenus.empty());
@@ -770,8 +772,8 @@ namespace tachyon
             press(KeyCode::F10, KeyModifier::Shift);
             ASSERT_FALSE(nodeMenus.empty());
             EXPECT_EQ(nodeMenus.back(), 1) << "the one clicked last";
-            const NodeModel& b = view.nodes[1];
-            const float2 below = NodeViewCanvasToScreen(view, float2{ float(b.pos.x), float(b.pos.y + b.lastSize.y) });
+            const nodes::NodeModel& b = view.nodes[1];
+            const float2 below = nodes::NodeViewCanvasToScreen(view, float2{ float(b.pos.x), float(b.pos.y + b.lastSize.y) });
             ASSERT_TRUE(app.menuManager.IsOpen());
             EXPECT_EQ(app.GetElementRect(app.menuManager.levels[0].windowID).position,
                       (tachyon::int2{ int32_t(below.x), int32_t(below.y) })) << "the menu just below it";
@@ -803,20 +805,20 @@ namespace tachyon
             {
                 NodeViewWireDropTest::SetUp();
                 reroute = app.idManager.CreateStaticID();
-                NodeModel r{};
+                nodes::NodeModel r{};
                 r.stableID = reroute;
                 r.reroute  = true;
                 r.pos      = { 360, 192 };
-                r.properties.push_back(NodeProperty{ .input = PropertyEndpoint{ 0, 0 }, .output = true });
+                r.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{ 0, 0 }, .output = true });
                 view.nodes.push_back(std::move(r));
-                view.nodes[1].properties[0].input = PropertyEndpoint{ 2, 0 };
+                view.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 2, 0 };
             }
             // The reroute's two sockets: its input (left edge) and output (right edge).
-            std::vector<tachyon::IntRect> RerouteSockets() const
+            std::vector<tachyon::IntRect> RerouteSockets()
             {
-                const auto square = app.GetElementRect(NodeElementID(view, reroute));
+                const auto square = app.GetElementRect(nodes::NodeElementID(view, reroute));
                 std::vector<tachyon::IntRect> out;
-                for (const auto& r : RectsWithStyle(app.theme.nodeSocketStyleRef))
+                for (const auto& r : RectsWithStyle(nodes::GetStyles(app, nodesContext).nodeSocketStyleRef))
                     if (r.y >= square.y && r.y < square.y + square.h && r.x >= square.x - r.w && r.x < square.x + square.w)
                         out.push_back(r);
                 std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.x < b.x; });
@@ -828,8 +830,8 @@ namespace tachyon
         TEST_F(NodeViewRerouteTest, ARerouteIsADotWithASocketOnEachEdge)
         {
             Settle();
-            const int pitch = 2 * app.theme.nodeGridSize;
-            const auto square = app.GetElementRect(NodeElementID(view, reroute));
+            const int pitch = 2 * nodes::GetStyles(app, nodesContext).nodeGridSize;
+            const auto square = app.GetElementRect(nodes::NodeElementID(view, reroute));
             EXPECT_EQ(square.w, pitch);
             EXPECT_EQ(square.h, pitch);
             const auto sockets = RerouteSockets();
@@ -837,8 +839,8 @@ namespace tachyon
             EXPECT_EQ(sockets[0].x + sockets[0].w / 2, square.x) << "the input on the left edge";
             EXPECT_EQ(sockets[1].x + sockets[1].w / 2, square.x + pitch) << "the output on the right";
             EXPECT_EQ(sockets[0].y + sockets[0].h / 2, square.y + pitch / 2);
-            EXPECT_EQ(RectsWithStyle(app.theme.nodeHeaderStyleRef).size(), 2u) << "a header for A and B, none for the reroute";
-            EXPECT_EQ(RectsWithStyle(app.theme.nodeRowStyleRef).size(), 2u) << "and no rows";
+            EXPECT_EQ(RectsWithStyle(nodes::GetStyles(app, nodesContext).nodeHeaderStyleRef).size(), 2u) << "a header for A and B, none for the reroute";
+            EXPECT_EQ(RectsWithStyle(nodes::GetStyles(app, nodesContext).nodeRowStyleRef).size(), 2u) << "and no rows";
         }
 
         // Dragging its middle moves it, one edit; double-clicking doesn't collapse it.
@@ -846,16 +848,16 @@ namespace tachyon
         {
             Settle();
             int edits = 0;
-            view.onEdit = [&](const NodeViewEdit&) { edits++; };
-            const auto square = app.GetElementRect(NodeElementID(view, reroute));
+            view.onEdit = [&](const nodes::NodeViewEdit&) { edits++; };
+            const auto square = app.GetElementRect(nodes::NodeElementID(view, reroute));
             const tachyon::int2 start = view.nodes[2].pos;   // on the grid
             const tachyon::int2 middle{ square.x + square.w / 2, square.y + square.h / 2 };
-            Drag(middle, { middle.x + 4 * app.theme.nodeGridSize, middle.y + 2 * app.theme.nodeGridSize });
+            Drag(middle, { middle.x + 4 * nodes::GetStyles(app, nodesContext).nodeGridSize, middle.y + 2 * nodes::GetStyles(app, nodesContext).nodeGridSize });
             Settle();
-            EXPECT_EQ(view.nodes[2].pos, (tachyon::int2{ start.x + 4 * app.theme.nodeGridSize, start.y + 2 * app.theme.nodeGridSize }));
+            EXPECT_EQ(view.nodes[2].pos, (tachyon::int2{ start.x + 4 * nodes::GetStyles(app, nodesContext).nodeGridSize, start.y + 2 * nodes::GetStyles(app, nodesContext).nodeGridSize }));
             EXPECT_EQ(edits, 1);
 
-            const auto moved = app.GetElementRect(NodeElementID(view, reroute));
+            const auto moved = app.GetElementRect(nodes::NodeElementID(view, reroute));
             const tachyon::int2 at{ moved.x + moved.w / 2, moved.y + moved.h / 2 };
             app.ClickAt(at);
             Frame();
@@ -868,10 +870,10 @@ namespace tachyon
         // A wire drags out of its right edge into another input, and its left edge takes one.
         TEST_F(NodeViewRerouteTest, WiresDragOutOfAndIntoARerouteAtItsEdges)
         {
-            NodeModel c{};
+            nodes::NodeModel c{};
             c.stableID = app.idManager.CreateStaticID();
             c.pos      = { 520, 520 };
-            c.properties.push_back(NodeProperty{ .input = PropertyEndpoint{} });
+            c.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{} });
             view.nodes.push_back(std::move(c));
             Settle();
             const auto sockets = RerouteSockets();
@@ -879,16 +881,16 @@ namespace tachyon
             const tachyon::int2 out{ sockets[1].x + sockets[1].w / 2, sockets[1].y + sockets[1].h / 2 };
             Drag(out, SocketOf(view.nodes[3].stableID));
             Settle();
-            EXPECT_EQ(*view.nodes[3].properties[0].input, (PropertyEndpoint{ 2, 0 })) << "one output feeds many";
-            EXPECT_EQ(*view.nodes[1].properties[0].input, (PropertyEndpoint{ 2, 0 }));
+            EXPECT_EQ(*view.nodes[3].properties[0].input, (nodes::PropertyEndpoint{ 2, 0 })) << "one output feeds many";
+            EXPECT_EQ(*view.nodes[1].properties[0].input, (nodes::PropertyEndpoint{ 2, 0 }));
 
-            view.nodes[2].properties[0].input = PropertyEndpoint{};
+            view.nodes[2].properties[0].input = nodes::PropertyEndpoint{};
             Settle();
             const auto again = RerouteSockets();
             const tachyon::int2 in{ again[0].x + again[0].w / 2, again[0].y + again[0].h / 2 };
             Drag(SocketOf(nodeA), in);
             Settle();
-            EXPECT_EQ(*view.nodes[2].properties[0].input, (PropertyEndpoint{ 0, 0 }));
+            EXPECT_EQ(*view.nodes[2].properties[0].input, (nodes::PropertyEndpoint{ 0, 0 }));
         }
 
         // A right click on a reroute opens its menu, even with a wire hovered last that reaches
@@ -896,11 +898,11 @@ namespace tachyon
         TEST_F(NodeViewRerouteTest, ARightClickOnARerouteOpensItsMenuNotAWires)
         {
             Settle();
-            const auto square = app.GetElementRect(NodeElementID(view, reroute));
+            const auto square = app.GetElementRect(nodes::NodeElementID(view, reroute));
             const tachyon::int2 middle{ square.x + square.w / 2, square.y + square.h / 2 };
             app.InjectMouseMove(middle);
             Frame();
-            view.hoveredWire.part = WireKey(2, 0);
+            view.hoveredWire.part = nodes::WireKey(2, 0);
             app.ClickAt(middle, MouseButtons::Right);
             Frame();
             Frame();
@@ -942,8 +944,8 @@ namespace tachyon
             app.ClickAt(CanvasPoint());   // focuses the canvas
             Frame();
             view.selectedNodeIDs = { reroute, nodeA };
-            std::vector<NodeViewEdit> edits;
-            view.onEdit = [&](const NodeViewEdit& e) { edits.push_back(e); };
+            std::vector<nodes::NodeViewEdit> edits;
+            view.onEdit = [&](const nodes::NodeViewEdit& e) { edits.push_back(e); };
             app.InjectKey(KeyCode::Return);
             Frame();
             EXPECT_TRUE(view.nodes[0].collapsed) << "A";
@@ -956,7 +958,7 @@ namespace tachyon
         TEST_F(NodeViewRerouteTest, RemoveRerouteFromItsMenu)
         {
             Settle();
-            const auto square = app.GetElementRect(NodeElementID(view, reroute));
+            const auto square = app.GetElementRect(nodes::NodeElementID(view, reroute));
             const tachyon::int2 middle{ square.x + square.w / 2, square.y + square.h / 2 };
             app.InjectMouseMove(middle);
             Frame();
@@ -970,20 +972,20 @@ namespace tachyon
             Frame();
             Frame();
             ASSERT_EQ(view.nodes.size(), 2u);
-            EXPECT_EQ(*view.nodes[1].properties[0].input, (PropertyEndpoint{ 0, 0 }));
+            EXPECT_EQ(*view.nodes[1].properties[0].input, (nodes::PropertyEndpoint{ 0, 0 }));
         }
 
         // Its pins show while it's hovered or selected, else only the dot.
         TEST_F(NodeViewRerouteTest, ARerouteShowsItsPinsWhileHoveredOrSelected)
         {
             auto pinsDrawn = [&] {
-                const auto square = app.GetElementRect(NodeElementID(view, reroute));
+                const auto square = app.GetElementRect(nodes::NodeElementID(view, reroute));
                 int drawn = 0;
                 for (uint32_t d = 0; d < app.elementStorage.NumberOfDepthLevels(); d++)
                     for (uint32_t i = 0; i < app.elementStorage.DepthSizeOf(d); i++)
                     {
                         const tachyon::ElementRef ref{ d, i };
-                        if (!app.elementStorage.IsValidRef(ref) || app.elementStorage.GetElementUnsafe(ref).styleRef != app.theme.nodeSocketStyleRef)
+                        if (!app.elementStorage.IsValidRef(ref) || app.elementStorage.GetElementUnsafe(ref).styleRef != nodes::GetStyles(app, nodesContext).nodeSocketStyleRef)
                             continue;
                         const auto& r = app.elementStorage.GetElementRectPtr(ref)->rect;
                         if (r.y >= square.y && r.y < square.y + square.h && r.x >= square.x - r.w && r.x < square.x + square.w
@@ -998,7 +1000,7 @@ namespace tachyon
             Settle();
             EXPECT_EQ(pinsDrawn(), 2) << "selected";
             view.selectedNodeIDs.clear();
-            const auto square = app.GetElementRect(NodeElementID(view, reroute));
+            const auto square = app.GetElementRect(nodes::NodeElementID(view, reroute));
             app.InjectMouseMove({ square.x + square.w / 2, square.y + square.h / 2 });
             Settle();
             EXPECT_EQ(pinsDrawn(), 2) << "hovered";
@@ -1011,16 +1013,16 @@ namespace tachyon
             app.runPostLayoutCallbacks = true;
             view.nodes[0].title = "A node with a much longer title than B";
             Settle();
-            const tachyon::int2 sizeB = app.GetElementRect(NodeElementID(view, nodeB)).size;
-            ASSERT_NE(app.GetElementRect(NodeElementID(view, nodeA)).size, sizeB);
+            const tachyon::int2 sizeB = app.GetElementRect(nodes::NodeElementID(view, nodeB)).size;
+            ASSERT_NE(app.GetElementRect(nodes::NodeElementID(view, nodeA)).size, sizeB);
 
             view.nodes[1].lastSize = {};
             app.Frame([&] {
                 app.BeginRootWindow({ 1920, 1080 }, ElementFlags::None, app.theme.mainWindowStyleRef);
-                app.RenderNodeView(view);
+                nodes::RenderNodeView(app, nodesContext, view);
                 app.EndRootWindow();
                 const int first[] = { 0 };
-                ApplyNodeViewEdit(view, RemoveNodesEdit(view, first));
+                nodes::ApplyNodeViewEdit(view, nodes::RemoveNodesEdit(view, first));
             });
             ASSERT_EQ(view.nodes.size(), 1u);
             EXPECT_EQ(view.nodes[0].stableID, nodeB);
@@ -1049,12 +1051,12 @@ namespace tachyon
             EXPECT_EQ(built.back(), 1);
 
             const int first[] = { 0 };
-            ApplyNodeViewEdit(view, RemoveNodesEdit(view, first));
+            nodes::ApplyNodeViewEdit(view, nodes::RemoveNodesEdit(view, first));
             Frame();
             EXPECT_EQ(built.back(), 0) << "B is node 0 now";
 
             const int last[] = { 0 };
-            ApplyNodeViewEdit(view, RemoveNodesEdit(view, last));
+            nodes::ApplyNodeViewEdit(view, nodes::RemoveNodesEdit(view, last));
             const size_t count = built.size();
             Frame();
             Frame();
@@ -1116,7 +1118,7 @@ namespace tachyon
             EXPECT_EQ(reported, 1) << "nothing changed since";
 
             const int first[] = { 0 };
-            ApplyNodeViewEdit(view, RemoveNodesEdit(view, first));
+            nodes::ApplyNodeViewEdit(view, nodes::RemoveNodesEdit(view, first));
             Frame();
             EXPECT_EQ(reported, 2) << "a selected node went";
             EXPECT_EQ(view.selectedNodeIDs, std::unordered_set<tachyon::ID>{ nodeB });
@@ -1145,21 +1147,21 @@ namespace tachyon
                 view.nodes[0].properties[0].renderBody = [this] { app.Field(a); };
                 view.nodes[1].properties[0].renderBody = [this] { app.Field(b); };
                 far = app.idManager.CreateStaticID();
-                NodeModel node{};
+                nodes::NodeModel node{};
                 node.stableID = far;
                 node.title    = "F";
                 node.pos      = { 40000, 0 };
-                node.properties.push_back(NodeProperty{ .input = PropertyEndpoint{ 0, 0 }, .renderBody = [this] { ++farBodies; app.Field(f1); } });
-                node.properties.push_back(NodeProperty{ .output = true, .renderBody = [this] { ++farBodies; app.Field(f2); }, .rowSpan = 2 });
+                node.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{ 0, 0 }, .renderBody = [this] { ++farBodies; app.Field(f1); } });
+                node.properties.push_back(nodes::NodeProperty{ .output = true, .renderBody = [this] { ++farBodies; app.Field(f2); }, .rowSpan = 2 });
                 view.nodes.push_back(std::move(node));
             }
             tachyon::ID FocusedID() const { return app.guiStateManager.Interaction().GetFocusedID(); }
             // The socket rects inside `node`'s rect, relative to it, left to right then top down.
-            std::vector<tachyon::IntRect> SocketsOf(tachyon::ID node) const
+            std::vector<tachyon::IntRect> SocketsOf(tachyon::ID node)
             {
-                const auto n = app.GetElementRect(NodeElementID(view, node));
+                const auto n = app.GetElementRect(nodes::NodeElementID(view, node));
                 std::vector<tachyon::IntRect> out;
-                for (auto r : RectsWithStyle(app.theme.nodeSocketStyleRef))
+                for (auto r : RectsWithStyle(nodes::GetStyles(app, nodesContext).nodeSocketStyleRef))
                     if (r.y >= n.y && r.y < n.y + n.h && r.x >= n.x - r.w && r.x < n.x + n.w + r.w)
                         out.push_back({ r.x - n.x, r.y - n.y, r.w, r.h });
                 std::sort(out.begin(), out.end(), [](const auto& p, const auto& q) { return p.x != q.x ? p.x < q.x : p.y < q.y; });
@@ -1174,7 +1176,7 @@ namespace tachyon
             view.virtualizeLayout = false;
             Settle();
             Settle();
-            const tachyon::IntRect whole = app.GetElementRect(NodeElementID(view, far));
+            const tachyon::IntRect whole = app.GetElementRect(nodes::NodeElementID(view, far));
             const auto wholeSockets = SocketsOf(far);
             ASSERT_EQ(wholeSockets.size(), 2u);
             ASSERT_GT(farBodies, 0);
@@ -1184,7 +1186,7 @@ namespace tachyon
             farBodies = 0;
             Settle();
             EXPECT_EQ(farBodies, 0) << "no renderBody for it";
-            EXPECT_EQ(app.GetElementRect(NodeElementID(view, far)).size, whole.size) << "its last size";
+            EXPECT_EQ(app.GetElementRect(nodes::NodeElementID(view, far)).size, whole.size) << "its last size";
             EXPECT_EQ(SocketsOf(far), wholeSockets) << "its sockets where they'd be";
             EXPECT_EQ(view.nodes[2].lastSize, whole.size);
             EXPECT_FALSE(app.HasElement(app.FindByText("F"))) << "no header";
@@ -1237,10 +1239,10 @@ namespace tachyon
             for (int y = 0; y < 30; ++y)
                 for (int x = 0; x < 30; ++x)
                 {
-                    NodeModel node{};
+                    nodes::NodeModel node{};
                     node.stableID = app.idManager.CreateStaticID();
                     node.pos      = { (x - 15) * 600, (y - 15) * 400 };
-                    node.properties.push_back(NodeProperty{ .output = true, .renderBody = [&bodies] { ++bodies; } });
+                    node.properties.push_back(nodes::NodeProperty{ .output = true, .renderBody = [&bodies] { ++bodies; } });
                     view.nodes.push_back(std::move(node));
                 }
             Settle();   // each laid out once, to learn its size
@@ -1273,11 +1275,11 @@ namespace tachyon
         TEST_F(NodeViewVirtualTest, ANewNodeFarAwayIsLaidOutOnce)
         {
             Settle();
-            NodeModel node{};
+            nodes::NodeModel node{};
             node.stableID = app.idManager.CreateStaticID();
             node.title    = "G";
             node.pos      = { 0, 40000 };
-            node.properties.push_back(NodeProperty{ .output = true, .renderBody = [this] { app.Field(f1); } });
+            node.properties.push_back(nodes::NodeProperty{ .output = true, .renderBody = [this] { app.Field(f1); } });
             view.nodes.push_back(std::move(node));
             Settle();
             EXPECT_GT(view.nodes[3].lastSize.x, 0);
@@ -1289,11 +1291,11 @@ namespace tachyon
         TEST_F(NodeViewVirtualTest, CollapsedNodesAndReroutesNeverStandIn)
         {
             view.nodes[2].collapsed = true;
-            NodeModel dot{};
+            nodes::NodeModel dot{};
             dot.stableID = app.idManager.CreateStaticID();
             dot.reroute  = true;
             dot.pos      = { 0, 40000 };
-            dot.properties.push_back(NodeProperty{ .input = PropertyEndpoint{}, .output = true });
+            dot.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{}, .output = true });
             view.nodes.push_back(std::move(dot));
             const tachyon::ID dotID = view.nodes[3].stableID;
 
@@ -1355,10 +1357,10 @@ namespace tachyon
         TEST_F(NodeViewControlTest, NodesLayOutAtTheirPositions)
         {
             Settle();
-            ASSERT_TRUE(app.HasElement(NodeElementID(view, nodeA)));
-            ASSERT_TRUE(app.HasElement(NodeElementID(view, nodeB)));
-            const auto a = app.GetElementRect(NodeElementID(view, nodeA));
-            const auto b = app.GetElementRect(NodeElementID(view, nodeB));
+            ASSERT_TRUE(app.HasElement(nodes::NodeElementID(view, nodeA)));
+            ASSERT_TRUE(app.HasElement(nodes::NodeElementID(view, nodeB)));
+            const auto a = app.GetElementRect(nodes::NodeElementID(view, nodeA));
+            const auto b = app.GetElementRect(nodes::NodeElementID(view, nodeB));
             EXPECT_GT(a.w, 0);
             EXPECT_GT(b.w, 0);
             // B sits below-right of A (pos {100,80} vs {520,320}).
@@ -1372,8 +1374,8 @@ namespace tachyon
             // every frame; running several proves RenderNodeView opens and
             // closes its element scopes correctly each time.
             for (int i = 0; i < 4; ++i) Frame();
-            EXPECT_TRUE(app.HasElement(NodeElementID(view, nodeA)));
-            EXPECT_TRUE(app.HasElement(NodeElementID(view, nodeB)));
+            EXPECT_TRUE(app.HasElement(nodes::NodeElementID(view, nodeA)));
+            EXPECT_TRUE(app.HasElement(nodes::NodeElementID(view, nodeB)));
         }
 
         TEST_F(NodeViewControlTest, BareClickOnEmptyCanvasClearsSelection)
@@ -1506,18 +1508,18 @@ namespace tachyon
             EXPECT_LT(view.transform.r0.z, panBefore) << "Right with nothing selected pans";
 
             press(KeyCode::Equals);
-            EXPECT_GT(NodeViewZoom(view), 0.99f);
+            EXPECT_GT(nodes::NodeViewZoom(view), 0.99f);
             view.transform = tachyon::float3x2::Scale(0.5f);
             press(KeyCode::Equals);
-            EXPECT_NEAR(NodeViewZoom(view), 0.55f, 1e-3f) << "+ zooms in";
+            EXPECT_NEAR(nodes::NodeViewZoom(view), 0.55f, 1e-3f) << "+ zooms in";
             press(KeyCode::Minus);
-            EXPECT_NEAR(NodeViewZoom(view), 0.5f, 1e-3f) << "- zooms out";
+            EXPECT_NEAR(nodes::NodeViewZoom(view), 0.5f, 1e-3f) << "- zooms out";
 
             press(KeyCode::KeyA, KeyModifier::Control);
             EXPECT_EQ(view.selectedNodeIDs.size(), 2u) << "Ctrl+A selects every node";
 
             const int2 a = view.nodes[0].pos, b = view.nodes[1].pos;
-            const int32_t grid = app.theme.nodeGridSize;
+            const int32_t grid = nodes::GetStyles(app, nodesContext).nodeGridSize;
             press(KeyCode::Down);
             EXPECT_EQ(view.nodes[0].pos, (int2{ a.x, a.y + grid })) << "Down moves the selected nodes a grid step";
             EXPECT_EQ(view.nodes[1].pos, (int2{ b.x, b.y + grid }));
@@ -1538,11 +1540,11 @@ namespace tachyon
         {
             app.runPostLayoutCallbacks = true;   // the view learns its size and the nodes theirs there
             const ID farID = app.idManager.CreateStaticID();
-            NodeModel far{};
+            nodes::NodeModel far{};
             far.stableID = farID;
             far.title    = "Far";
             far.pos      = { 4000, 80 };
-            far.properties.push_back(NodeProperty{ .renderBody = [this] { app.Button("Go", [] {}); } });
+            far.properties.push_back(nodes::NodeProperty{ .renderBody = [this] { app.Button("Go", [] {}); } });
             view.nodes.push_back(std::move(far));
             Settle();
 
@@ -1550,7 +1552,7 @@ namespace tachyon
             // canvas position.
             const tachyon::IntRect inner = CanvasInner();
             auto onScreen = [&] {
-                const NodeModel& node = view.nodes[2];
+                const nodes::NodeModel& node = view.nodes[2];
                 const float2 a = view.transform.TransformPoint(float2{ (float)node.pos.x, (float)node.pos.y });
                 const float2 b = view.transform.TransformPoint(float2{ (float)(node.pos.x + node.lastSize.x),
                                                                        (float)(node.pos.y + node.lastSize.y) });
@@ -1561,7 +1563,7 @@ namespace tachyon
             ASSERT_GT(onScreen().x, inner.x + inner.w) << "test setup: the node starts out of view";
 
             auto focusInFar = [&] {
-                return (app.guiStateManager.GetCurrentState(NodeElementID(view, farID)) & ElementState::Focused) != ElementState::None;
+                return (app.guiStateManager.GetCurrentState(nodes::NodeElementID(view, farID)) & ElementState::Focused) != ElementState::None;
             };
             for (int i = 0; i < 8 && !focusInFar(); ++i)
             {
@@ -1582,11 +1584,11 @@ namespace tachyon
         TEST_F(NodeViewControlTest, PanningAwayFromTheFocusedNodeStays)
         {
             app.runPostLayoutCallbacks = true;
-            view.nodes[0].properties.push_back(NodeProperty{ .renderBody = [this] { app.Button("Go", [] {}); } });
+            view.nodes[0].properties.push_back(nodes::NodeProperty{ .renderBody = [this] { app.Button("Go", [] {}); } });
             Settle();
             app.InjectKey(KeyCode::Tab);
             Settle();
-            ASSERT_TRUE((app.guiStateManager.GetCurrentState(NodeElementID(view, nodeA)) & ElementState::Focused) != ElementState::None);
+            ASSERT_TRUE((app.guiStateManager.GetCurrentState(nodes::NodeElementID(view, nodeA)) & ElementState::Focused) != ElementState::None);
 
             view.transform = tachyon::float3x2::Translate(tachyon::float2{ -5000.0f, 0.0f });
             Settle();
@@ -1601,7 +1603,7 @@ namespace tachyon
         {
             Settle();
             int edits = 0;
-            view.onEdit = [&](const NodeViewEdit&) { edits++; };
+            view.onEdit = [&](const nodes::NodeViewEdit&) { edits++; };
             const tachyon::int2 before = view.nodes[1].pos;
             const tachyon::int2 from = HeaderOf(nodeB);
             app.InjectMouseMove(from);
@@ -1609,7 +1611,7 @@ namespace tachyon
             Frame();
             app.InjectMouseMove({ from.x + 2, from.y + 1 }, MouseButtons::Left);
             Frame();
-            EXPECT_TRUE(view.nodeDrag.IsPressed(NodeElementID(view, nodeB)));
+            EXPECT_TRUE(view.nodeDrag.IsPressed(nodes::NodeElementID(view, nodeB)));
             EXPECT_EQ(view.nodeDrag.Phase(), GesturePhase::Pressed) << "under the drag distance it isn't a move yet";
             app.InjectMouseUp({ from.x + 2, from.y + 1 });
             Settle();
@@ -1622,10 +1624,10 @@ namespace tachyon
         {
             Settle();
             int edits = 0;
-            view.onEdit = [&](const NodeViewEdit&) { edits++; };
+            view.onEdit = [&](const nodes::NodeViewEdit&) { edits++; };
             const tachyon::int2 before = view.nodes[1].pos;
             const tachyon::int2 from = HeaderOf(nodeB);
-            const tachyon::int2 to{ from.x + 6 * app.theme.nodeGridSize, from.y + 2 * app.theme.nodeGridSize };
+            const tachyon::int2 to{ from.x + 6 * nodes::GetStyles(app, nodesContext).nodeGridSize, from.y + 2 * nodes::GetStyles(app, nodesContext).nodeGridSize };
             app.InjectMouseMove(from);
             app.InjectMouseDown(from);
             Frame();
@@ -1648,7 +1650,7 @@ namespace tachyon
         {
             view.transform = tachyon::float3x2::Scale(2.0f);
             Settle();
-            const int32_t grid = app.theme.nodeGridSize;
+            const int32_t grid = nodes::GetStyles(app, nodesContext).nodeGridSize;
             const tachyon::int2 before = view.nodes[0].pos;
             // The canvas scales its content around its inner rect's top-left.
             const tachyon::int2 pivot = CanvasInner().position;
@@ -1709,7 +1711,7 @@ namespace tachyon
         TEST_F(NodeViewControlTest, TheMinimapFollowsOnlyItsOwnPress)
         {
             Settle();
-            const auto minimaps = RectsWithStyle(app.theme.nodeViewMinimapStyleRef);
+            const auto minimaps = RectsWithStyle(nodes::GetStyles(app, nodesContext).nodeViewMinimapStyleRef);
             ASSERT_EQ(minimaps.size(), 1u);
             const tachyon::IntRect m = minimaps[0];
             const tachyon::int2 inMinimap{ m.x + m.w / 4, m.y + m.h / 4 };
@@ -1747,19 +1749,19 @@ namespace tachyon
         // Dragging a wire's lane moves it; Escape puts it back and records nothing.
         TEST_F(NodeViewControlTest, EscapeDuringALaneDragPutsTheLaneBack)
         {
-            view.nodes[1].properties[0].input = PropertyEndpoint{ 0, 0 };
+            view.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 0, 0 };
             Settle();
             int edits = 0;
-            view.onEdit = [&](const NodeViewEdit&) { edits++; };
-            const uint32_t key = WireKey(1, 0);
+            view.onEdit = [&](const nodes::NodeViewEdit&) { edits++; };
+            const uint32_t key = nodes::WireKey(1, 0);
             // Each frame's route pass caches the wires' draggable segments for the next one; this
             // wire is straight, so the test gives it a vertical segment before every frame.
-            const CachedWireHandle handle{ .wireKey = key, .role = WireHandle::LaneX, .vertical = true,
+            const nodes::CachedWireHandle handle{ .wireKey = key, .role = nodes::WireHandle::LaneX, .vertical = true,
                                            .a = { 300, 100 }, .b = { 300, 300 } };
             auto frame = [&] { view.wireHandleCache = { handle }; Frame(); };
             frame();
             // Node A's laid-out rect against its pos gives where node.pos space starts.
-            const tachyon::int2 origin = app.GetElementRect(NodeElementID(view, nodeA)).position - view.nodes[0].pos;
+            const tachyon::int2 origin = app.GetElementRect(nodes::NodeElementID(view, nodeA)).position - view.nodes[0].pos;
             const tachyon::int2 grab = origin + tachyon::int2{ 300, 200 };
             app.InjectMouseMove(grab);
             app.InjectMouseDown(grab);
@@ -1793,7 +1795,7 @@ namespace tachyon
                 {
                     const tachyon::ElementRef ref{ d, i };
                     if (app.elementStorage.IsValidRef(ref) &&
-                        app.elementStorage.GetElementUnsafe(ref).styleRef == app.theme.nodeViewMinimapStyleRef) { minimapRef = ref; break; }
+                        app.elementStorage.GetElementUnsafe(ref).styleRef == nodes::GetStyles(app, nodesContext).nodeViewMinimapStyleRef) { minimapRef = ref; break; }
                 }
             ASSERT_TRUE(minimapRef.IsValid());
             const Element& minimap = app.elementStorage.GetElementUnsafe(minimapRef);
@@ -1820,7 +1822,7 @@ namespace tachyon
             strength.name  = "Strength";
             strength.type  = "float";
             strength.value = [&] { ++asked; return std::string("0.75"); };
-            strength.input = PropertyEndpoint{ 0, 0 };
+            strength.input = nodes::PropertyEndpoint{ 0, 0 };
             Settle();
             EXPECT_EQ(asked, 0);
 
@@ -1856,13 +1858,13 @@ namespace tachyon
             view.nodes[0].properties[0].name = "Value";
             auto& through = view.nodes[1].properties[0];
             through.name   = "Through";
-            through.input  = PropertyEndpoint{ 0, 0 };
+            through.input  = nodes::PropertyEndpoint{ 0, 0 };
             through.output = true;
             Settle();
             // B's output socket: right of B.
-            const tachyon::IntRect n = app.GetElementRect(NodeElementID(view, nodeB));
+            const tachyon::IntRect n = app.GetElementRect(nodes::NodeElementID(view, nodeB));
             tachyon::int2 out{ -1, -1 };
-            for (const auto& r : RectsWithStyle(app.theme.nodeSocketStyleRef))
+            for (const auto& r : RectsWithStyle(nodes::GetStyles(app, nodesContext).nodeSocketStyleRef))
                 if (r.x + r.w / 2 > n.x + n.w / 2 && r.y >= n.y && r.y < n.y + n.h)
                     out = { r.x + r.w / 2, r.y + r.h / 2 };
             ASSERT_NE(out.x, -1);
@@ -1882,7 +1884,7 @@ namespace tachyon
                 for (uint32_t i = 0; i < app.elementStorage.DepthSizeOf(d); i++)
                 {
                     const tachyon::ElementRef ref{ d, i };
-                    if (app.elementStorage.IsValidRef(ref) && app.elementStorage.GetElementUnsafe(ref).styleRef == app.theme.nodeSocketStyleRef &&
+                    if (app.elementStorage.IsValidRef(ref) && app.elementStorage.GetElementUnsafe(ref).styleRef == nodes::GetStyles(app, nodesContext).nodeSocketStyleRef &&
                         app.elementStorage.GetElementRectUnsafe(ref).rect.Contains(SocketOf(nodeB)))
                     { socket = ref; break; }
                 }
@@ -1920,10 +1922,10 @@ namespace tachyon
             const ID field = app.FindByText("1.00");
             ASSERT_NE(field, ID::Invalid()) << "two decimals";
             EXPECT_EQ(app.elementStorage.GetElementUnsafe(app.elementStorage.FindElementRefByID(field)).styleRef,
-                      app.theme.nodeControls.number);
+                      nodes::GetStyles(app, nodesContext).nodeControls.number);
             EXPECT_EQ(app.theme.controls, &app.theme.regularControls) << "back to the regular ones after the node";
 
-            const tachyon::LayoutStyle* style = app.styleManager.GetLayoutStyle(app.theme.nodeControls.number.layoutStyleIndex);
+            const tachyon::LayoutStyle* style = app.styleManager.GetLayoutStyle(nodes::GetStyles(app, nodesContext).nodeControls.number.layoutStyleIndex);
             ASSERT_NE(style, nullptr);
             EXPECT_EQ(style->textLayoutStyle.horizontalAlignment, TextAlign::End) << "at the end of its box";
         }
@@ -1934,7 +1936,7 @@ namespace tachyon
             Settle();
             const ID fit = app.FindByText("Fit");
             ASSERT_NE(fit, ID::Invalid());
-            const std::vector<tachyon::IntRect> dividers = RectsWithStyle(app.theme.nodeViewOverlayDividerStyleRef);
+            const std::vector<tachyon::IntRect> dividers = RectsWithStyle(nodes::GetStyles(app, nodesContext).nodeViewOverlayDividerStyleRef);
             ASSERT_EQ(dividers.size(), 1u);
             const tachyon::IntRect fitRect = app.GetElementRect(fit);
             const tachyon::IntRect plus = app.GetElementRect(app.FindByText("+"));
@@ -1947,13 +1949,13 @@ namespace tachyon
         // only does: the output's at the end anyway.
         TEST_F(NodeViewControlTest, ATextRowWithSocketsOnBothSidesIsAtTheStart)
         {
-            view.nodes[0].properties[0].input = PropertyEndpoint{};
-            view.nodes[0].properties[0].renderBody = [this] { app.NodeText("Bypass"); };
+            view.nodes[0].properties[0].input = nodes::PropertyEndpoint{};
+            view.nodes[0].properties[0].renderBody = [this] { nodes::NodeText(app, nodesContext, "Bypass"); };
             Settle();
             const ID text = app.FindByText("Bypass");
             ASSERT_NE(text, ID::Invalid());
             EXPECT_EQ(app.elementStorage.GetElementUnsafe(app.elementStorage.FindElementRefByID(text)).styleRef,
-                      app.theme.nodeTextLeftStyleRef);
+                      nodes::GetStyles(app, nodesContext).nodeTextLeftStyleRef);
         }
 
     } // namespace

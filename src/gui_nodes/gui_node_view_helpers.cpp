@@ -1,4 +1,4 @@
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
 
 #include <gui_core/graphics/gui_custom_draw_context.h>
 
@@ -6,7 +6,7 @@
 #include <cmath>
 #include <functional>
 
-namespace tachyon
+namespace tachyon::nodes
 {
     namespace
     {

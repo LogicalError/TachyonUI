@@ -6,7 +6,8 @@
 
 #include "headless_gui_app.h"
 
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include <random>
 #include <vector>
@@ -17,24 +18,24 @@ namespace tachyon
 
     namespace
     {
-        NodeModel MakeNode(HeadlessGUIApp& app, int2 pos, int inputs, int outputs)
+        nodes::NodeModel MakeNode(HeadlessGUIApp& app, int2 pos, int inputs, int outputs)
         {
-            NodeModel node{};
+            nodes::NodeModel node{};
             node.stableID = app.idManager.CreateStaticID();
             node.title    = "N";
             node.pos      = pos;
             for (int i = 0; i < std::max(inputs, outputs); ++i)
-                node.properties.push_back(NodeProperty{
-                    .input  = i < inputs ? std::optional<PropertyEndpoint>(PropertyEndpoint{}) : std::nullopt,
+                node.properties.push_back(nodes::NodeProperty{
+                    .input  = i < inputs ? std::optional<nodes::PropertyEndpoint>(nodes::PropertyEndpoint{}) : std::nullopt,
                     .output = i < outputs });
             return node;
         }
 
         // Every wire names a node and row that are there, and an input on that row.
-        void ExpectSound(const NodeView& view)
+        void ExpectSound(const nodes::NodeView& view)
         {
-            for (const NodeModel& node : view.nodes)
-                for (const NodeProperty& prop : node.properties)
+            for (const nodes::NodeModel& node : view.nodes)
+                for (const nodes::NodeProperty& prop : node.properties)
                     if (prop.input && prop.input->valid())
                     {
                         ASSERT_LT(prop.input->nodeIdx, (int)view.nodes.size());
@@ -50,25 +51,26 @@ namespace tachyon
         for (uint32_t seed = 1; seed <= 12; ++seed)
         {
             HeadlessGUIApp app;
+            nodes::Context nodesContext;
             ASSERT_TRUE(app.Initialize());
             app.runPostLayoutCallbacks = (seed % 2) == 0;
-            NodeView view;
+            nodes::NodeView view;
             view.transform = float3x2::Scale(1.0f);
             view.nodes.push_back(MakeNode(app, { 40, 40 }, 0, 2));
             view.nodes.push_back(MakeNode(app, { 360, 60 }, 2, 1));
             view.nodes.push_back(MakeNode(app, { 680, 120 }, 2, 0));
             view.nodes.push_back(MakeNode(app, { 360, 360 }, 1, 1));
-            view.nodes[1].properties[0].input = PropertyEndpoint{ 0, 0 };
-            view.nodes[2].properties[0].input = PropertyEndpoint{ 1, 0 };
-            view.nodes[3].properties[0].input = PropertyEndpoint{ 0, 1 };
+            view.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 0, 0 };
+            view.nodes[2].properties[0].input = nodes::PropertyEndpoint{ 1, 0 };
+            view.nodes[3].properties[0].input = nodes::PropertyEndpoint{ 0, 1 };
 
             // The host's history: done edits, and undone ones to redo.
-            std::vector<NodeViewEdit> done, undone;
-            view.onEdit = [&](const NodeViewEdit& edit) { done.push_back(edit); undone.clear(); };
-            view.onWireDroppedOnCanvas = [&](PropertyEndpoint, bool, float2 at) {
-                NodeModel r = MakeNode(app, { int32_t(at.x), int32_t(at.y) }, 1, 1);
+            std::vector<nodes::NodeViewEdit> done, undone;
+            view.onEdit = [&](const nodes::NodeViewEdit& edit) { done.push_back(edit); undone.clear(); };
+            view.onWireDroppedOnCanvas = [&](nodes::PropertyEndpoint, bool, float2 at) {
+                nodes::NodeModel r = MakeNode(app, { int32_t(at.x), int32_t(at.y) }, 1, 1);
                 r.reroute = true;
-                CommitNodeViewEdit(view, AddNodeEdit(view, std::move(r)));
+                nodes::CommitNodeViewEdit(view, nodes::AddNodeEdit(view, std::move(r)));
             };
             view.onCanvasContextMenu = [&](float2) { app.MenuItem("Item", [] {}); };
             view.onNodeContextMenu   = [&](int) { app.MenuItem("Item", [] {}); };
@@ -76,7 +78,7 @@ namespace tachyon
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow({ 1280, 800 }, ElementFlags::None, app.theme.mainWindowStyleRef);
-                    app.RenderNodeView(view);
+                    nodes::RenderNodeView(app, nodesContext, view);
                     app.EndRootWindow();
                 });
             };
@@ -126,9 +128,9 @@ namespace tachyon
                         for (int n = 0; n < (int)view.nodes.size(); ++n)
                             for (int p = 0; p < (int)view.nodes[size_t(n)].properties.size(); ++p)
                                 if (const auto& in = view.nodes[size_t(n)].properties[size_t(p)].input; in && in->valid())
-                                    wires.push_back(WireKey(n, p));
+                                    wires.push_back(nodes::WireKey(n, p));
                         if (!wires.empty())
-                            CommitNodeViewEdit(view, RerouteWireEdit(view, wires[size_t(pick((int)wires.size()))],
+                            nodes::CommitNodeViewEdit(view, nodes::RerouteWireEdit(view, wires[size_t(pick((int)wires.size()))],
                                                                      app.idManager.CreateStaticID(), point()));
                         break;
                     }
@@ -138,13 +140,13 @@ namespace tachyon
                         for (int n = 0; n < (int)view.nodes.size(); ++n)
                             if (pick(3) == 0) some.push_back(n);
                         if (view.nodes.size() > 2)
-                            CommitNodeViewEdit(view, RemoveNodesEdit(view, some));
+                            nodes::CommitNodeViewEdit(view, nodes::RemoveNodesEdit(view, some));
                         break;
                     }
                     case 7:
                         if (!done.empty())
                         {
-                            ApplyNodeViewEdit(view, done.back(), /*undo*/ true);
+                            nodes::ApplyNodeViewEdit(view, done.back(), /*undo*/ true);
                             undone.push_back(done.back());
                             done.pop_back();
                         }
@@ -152,7 +154,7 @@ namespace tachyon
                     case 8:
                         if (!undone.empty())
                         {
-                            ApplyNodeViewEdit(view, undone.back());
+                            nodes::ApplyNodeViewEdit(view, undone.back());
                             done.push_back(undone.back());
                             undone.pop_back();
                         }

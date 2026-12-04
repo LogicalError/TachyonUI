@@ -5,9 +5,10 @@
 #include <gtest/gtest.h>
 
 #include <gui_curves/gui_curve_types.h>
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
 #include <gui_core/gui_id_manager.h>
 #include <gui_curves/gui_curves.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include <vector>
 
@@ -47,23 +48,23 @@ namespace tachyon
             IDManager ids;
             const ID node = ids.CreateStaticID(), frame = ids.CreateStaticID(), transition = ids.CreateStaticID();
             const ID addedNode = ids.CreateStaticID();
-            NodeViewEdit edit;
-            NodeModel removed;  removed.stableID = node;
-            NodeModel added;    added.stableID   = addedNode;
+            nodes::NodeViewEdit edit;
+            nodes::NodeModel removed;  removed.stableID = node;
+            nodes::NodeModel added;    added.stableID   = addedNode;
             edit.nodes.push_back({ .index = 0, .added = false, .node = removed });
             edit.nodes.push_back({ .index = 3, .added = true,  .node = added });
-            edit.frames.push_back({ .index = 0, .added = false, .frame = NodeFrame{ .stableID = frame } });
-            edit.transitions.push_back({ .index = 0, .added = false, .transition = StateTransition{ .stableID = transition } });
-            edit.initial = NodeViewEdit::Initial{ .from = node, .to = ID::Invalid() };   // names a state, holds nothing
+            edit.frames.push_back({ .index = 0, .added = false, .frame = nodes::NodeFrame{ .stableID = frame } });
+            edit.transitions.push_back({ .index = 0, .added = false, .transition = nodes::StateTransition{ .stableID = transition } });
+            edit.initial = nodes::NodeViewEdit::Initial{ .from = node, .to = ID::Invalid() };   // names a state, holds nothing
 
             IDManager undoneIDs = ids;
-            ReleaseNodeViewEditIDs(ids, edit, /*undone*/ false);
+            nodes::ReleaseNodeViewEditIDs(ids, edit, /*undone*/ false);
             EXPECT_FALSE(ids.IsStaticIDValid(node));
             EXPECT_FALSE(ids.IsStaticIDValid(frame));
             EXPECT_FALSE(ids.IsStaticIDValid(transition));
             EXPECT_TRUE(ids.IsStaticIDValid(addedNode));
 
-            ReleaseNodeViewEditIDs(undoneIDs, edit, /*undone*/ true);
+            nodes::ReleaseNodeViewEditIDs(undoneIDs, edit, /*undone*/ true);
             EXPECT_EQ(undoneIDs.GetStaticIDCount(), 3u);
             EXPECT_FALSE(undoneIDs.IsStaticIDValid(addedNode));
         }

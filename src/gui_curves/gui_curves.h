@@ -122,8 +122,8 @@ namespace tachyon::curves
 
     ///@}
 
-    /// A curve plot's own state as text, for a panel to keep with its layout, and back (see
-    /// gui_controls/gui_view_state.h).
+    /// A curve plot's own state as text, for a panel to keep with its layout, and back (Panel::saveState and
+    /// Panel::restoreState).
     /// The part of a curve plot in view in its editor. Empty until the editor has shown it.
     std::string SaveViewState(const CurveViewState& view);
     bool        RestoreViewState(CurveViewState& view, std::string_view state);

@@ -4,7 +4,8 @@
 #include <gtest/gtest.h>
 
 #include <gui_controls/gui_application_internal.h>
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include "gpu_injected_input.h"
 
@@ -16,19 +17,20 @@ namespace
     {
     public:
         ID windowID = ID::Invalid();
-        NodeView view;
+        nodes::NodeView view;
+        nodes::Context nodesContext;
         int frame = 0;
         int added = 0;
         bool addAfterRender = false;   // the app adds a node later in its frame, after the view
 
-        NodeModel Node(int2 pos, bool input, bool output)
+        nodes::NodeModel Node(int2 pos, bool input, bool output)
         {
-            NodeModel node;
+            nodes::NodeModel node;
             node.stableID = idManager.CreateStaticID();
             node.title    = "Node";
             node.pos      = pos;
-            node.properties.push_back(NodeProperty{
-                .input  = input ? std::optional<PropertyEndpoint>(PropertyEndpoint{}) : std::nullopt,
+            node.properties.push_back(nodes::NodeProperty{
+                .input  = input ? std::optional<nodes::PropertyEndpoint>(nodes::PropertyEndpoint{}) : std::nullopt,
                 .output = output });
             return node;
         }
@@ -37,11 +39,11 @@ namespace
         {
             if (BeginWindow(windowID, "Nodes", theme.mainWindowStyleRef, LayoutOverride{}.Size(900, 600),
                             ElementFlags::WindowRenderToImage))
-                RenderNodeView(view);
+                nodes::RenderNodeView(*this, nodesContext, view);
             EndWindow();
             if (addAfterRender && frame == 5)
             {
-                CommitNodeViewEdit(view, RerouteWireEdit(view, WireKey(1, 0), idManager.CreateStaticID(), { -100, -20 }));
+                nodes::CommitNodeViewEdit(view, nodes::RerouteWireEdit(view, nodes::WireKey(1, 0), idManager.CreateStaticID(), { -100, -20 }));
                 ++added;
             }
 
@@ -64,10 +66,10 @@ namespace
             windowID = idManager.CreateStaticID();
             view.nodes.push_back(Node({ -300, -100 }, false, true));
             view.nodes.push_back(Node({ 100, 60 }, true, false));
-            view.nodes[1].properties[0].input = PropertyEndpoint{ 0, 0 };
+            view.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 0, 0 };
             view.onCanvasContextMenu = [this](float2) {
                 MenuItem("Add reroute", [this] {
-                    CommitNodeViewEdit(view, RerouteWireEdit(view, WireKey(1, 0), idManager.CreateStaticID(), { -100, -20 }));
+                    nodes::CommitNodeViewEdit(view, nodes::RerouteWireEdit(view, nodes::WireKey(1, 0), idManager.CreateStaticID(), { -100, -20 }));
                     ++added;
                 });
             };
@@ -88,7 +90,7 @@ namespace
         EXPECT_EQ(app.added, 1) << "the menu item was chosen";
         ASSERT_EQ(app.view.nodes.size(), 3u);
         EXPECT_TRUE(app.view.nodes[2].reroute);
-        EXPECT_EQ(*app.view.nodes[1].properties[0].input, (PropertyEndpoint{ 2, 0 }));
+        EXPECT_EQ(*app.view.nodes[1].properties[0].input, (nodes::PropertyEndpoint{ 2, 0 }));
         app.Cleanup();
     }
 
@@ -116,14 +118,15 @@ namespace
     {
     public:
         ID windowID = ID::Invalid();
-        NodeView view;
+        nodes::NodeView view;
+        nodes::Context nodesContext;
         size_t handles = 0;   // lane handles the draw found, with the wire on
 
         void OnGUI() override
         {
             if (BeginWindow(windowID, "Nodes", theme.mainWindowStyleRef, LayoutOverride{}.Size(900, 600),
                             ElementFlags::WindowRenderToImage))
-                RenderNodeView(view);
+                nodes::RenderNodeView(*this, nodesContext, view);
             EndWindow();
         }
 
@@ -147,25 +150,25 @@ namespace
 
         // Where, a quarter of the way along the wire, it crosses: the middle row of the
         // changed pixels in that column, or -1.
-        int QuarterRow(NodeWireShape shape)
+        int QuarterRow(nodes::NodeWireShape shape)
         {
             if (!Initialize())
                 return -2;
             windowID = idManager.CreateStaticID();
-            NodeModel a, b;
+            nodes::NodeModel a, b;
             a.stableID = idManager.CreateStaticID();
             a.pos      = { -300, -200 };
-            a.properties.push_back(NodeProperty{ .output = true });
+            a.properties.push_back(nodes::NodeProperty{ .output = true });
             b.stableID = idManager.CreateStaticID();
             b.pos      = { 100, 200 };
-            b.properties.push_back(NodeProperty{ .input = PropertyEndpoint{ 0, 0 } });
+            b.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{ 0, 0 } });
             view.nodes = { std::move(a), std::move(b) };
             view.showMinimap = view.showZoomControls = false;
             view.wireShape = shape;
             if (!Frames(6)) return -1;
             handles = view.wireHandleCache.size();
             const std::vector<uint8_t> with = Pixels();
-            view.nodes[1].properties[0].input = PropertyEndpoint{};
+            view.nodes[1].properties[0].input = nodes::PropertyEndpoint{};
             if (!Frames(4)) return -1;
             const std::vector<uint8_t> without = Pixels();
             const IntRect rect = windowManager->GetWindowRect(windowID);
@@ -188,7 +191,7 @@ namespace
             if (top < 0) return -1;
 
             // Wired again, with the mouse there: the view finds the wire under it.
-            view.nodes[1].properties[0].input = PropertyEndpoint{ 0, 0 };
+            view.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 0, 0 };
             if (!Frames(2)) return -1;
             InjectMouseMove(windowID, { column, (top + bottom) / 2 });
             if (!Frames(3)) return -1;
@@ -209,7 +212,7 @@ namespace
         std::optional<uint32_t> gridHovered, curveHovered;
         {
             WireShapeApp app;
-            grid = app.QuarterRow(NodeWireShape::Orthogonal);
+            grid = app.QuarterRow(nodes::NodeWireShape::Orthogonal);
             gridHandles = app.handles;
             gridHovered = app.hovered;
             app.Cleanup();
@@ -218,7 +221,7 @@ namespace
             GTEST_SKIP() << "no GPU device available";
         {
             WireShapeApp app;
-            curve = app.QuarterRow(NodeWireShape::Curved);
+            curve = app.QuarterRow(nodes::NodeWireShape::Curved);
             curveHandles = app.handles;
             curveHovered = app.hovered;
             app.Cleanup();
@@ -228,7 +231,7 @@ namespace
         EXPECT_GT(curve, grid + 8) << "the curve is below the output's row there";
         EXPECT_GT(gridHandles, 0u);
         EXPECT_EQ(curveHandles, 0u);
-        EXPECT_EQ(gridHovered, WireKey(1, 0));
-        EXPECT_EQ(curveHovered, WireKey(1, 0)) << "hovered along the curve it's drawn as";
+        EXPECT_EQ(gridHovered, nodes::WireKey(1, 0));
+        EXPECT_EQ(curveHovered, nodes::WireKey(1, 0)) << "hovered along the curve it's drawn as";
     }
 }

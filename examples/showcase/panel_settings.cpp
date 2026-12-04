@@ -3,7 +3,6 @@
 // The showcase's Settings pages and their registration with `showcase.settings`. The panel
 // chrome lives in gui_views/controls_settings.cpp.
 
-#include <gui_controls/gui_view_state.h>
 #include <gui_core/diagnostics/gui_logging.h>
 #include <gui_core/diagnostics/gui_profiler.h>
 #include <gui_core/gui_version.h>

@@ -124,9 +124,9 @@ namespace tachyon
 
     bool GUIApplication::Field(ID id, std::string& value, TextEditBehavior textEditBehavior, StyleRef style, LayoutOverride&& constraints)
     {
-        // Inside a node row, fill the body after the label so the node stays grid-aligned.
-        if (nodeRowFieldMinWidth > 0 && !constraints.HasFixedWidth())
-            constraints.FlexGrow(1).MinWidth(Pixels{ nodeRowFieldMinWidth });
+        // In a row that fills (SetFieldRowFill), fill the body after the label.
+        if (m_fieldRowFill > 0 && !constraints.HasFixedWidth())
+            constraints.FlexGrow(1).MinWidth(Pixels{ m_fieldRowFill });
 
         if (guiStateManager.Construction().IsIndeterminate())
         {
@@ -961,8 +961,8 @@ namespace tachyon
         // Its parts' IDs go under the switch's own, so they don't depend on what came before.
         [[maybe_unused]] const bool pushed = idManager.PushParent(id);
 
-        // Inside a node row it sits at the right, by its socket, where fields end.
-        if (nodeRowFieldMinWidth > 0)
+        // In a row that fills (SetFieldRowFill) it sits at the row's end, where fields end.
+        if (m_fieldRowFill > 0)
         {
             tachyon::Element spacer{};
             spacer.id       = idManager.AllocateDynamicID("switchSpacer");

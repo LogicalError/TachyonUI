@@ -122,7 +122,7 @@ namespace tachyon
         /// the same key. With several of one key, each gets its own: they're matched by the
         /// order they're in in the dock tree.
         ///
-        ///     panel.saveState    = [this] { return SaveViewState(graph); };   // gui_view_state.h
+        ///     panel.saveState    = [this] { return nodes::SaveViewState(graph); };   // gui_nodes.h
         ///     panel.restoreState = [this](std::string_view s) { RestoreViewState(graph, s); };
         std::function<std::string()>          saveState;
         std::function<void(std::string_view)> restoreState;

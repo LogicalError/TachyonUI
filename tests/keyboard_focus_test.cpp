@@ -217,9 +217,6 @@ namespace tachyon
         TEST(KeyboardFocus, ADisabledControlTakesNoKeysEvenWithTheFocus)
         {
             HeadlessGUIApp app;
-            views::Context viewsContext;
-            color::Context colorContext;
-            curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const ID buttonID = app.idManager.CreateStaticID();
             bool disabled = false;
@@ -254,9 +251,7 @@ namespace tachyon
         TEST(ControlIDs, PartsDontDependOnWhatCameBefore)
         {
             HeadlessGUIApp app;
-            views::Context viewsContext;
             color::Context colorContext;
-            curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const ID firstID = app.idManager.CreateStaticID();
             const ID secondID = app.idManager.CreateStaticID();
@@ -310,9 +305,7 @@ namespace tachyon
         TEST(ControlOverloads, EveryFormBuildsAndTakesTheStyle)
         {
             HeadlessGUIApp app;
-            views::Context viewsContext;
             color::Context colorContext;
-            curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const StyleRef style = app.theme.emptyHorzStyleRef;   // any style, to look for
             bool on = false;
@@ -392,9 +385,6 @@ namespace tachyon
         TEST(KeyboardFocus, AltArrowsMoveAListRow)
         {
             HeadlessGUIApp app;
-            views::Context viewsContext;
-            color::Context colorContext;
-            curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const ID listID = app.idManager.CreateStaticID();
             std::vector<std::string> items{ "alpha", "beta", "gamma" };

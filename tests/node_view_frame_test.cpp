@@ -10,7 +10,8 @@
 
 #include <gui_core/gui_id.h>
 #include <gui_core/graphics/gui_custom_draw_context.h>
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include <algorithm>
 #include <string>
@@ -27,38 +28,39 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            NodeView       view;
+            nodes::Context nodesContext;
+            nodes::NodeView       view;
             int32_t        g = 0;   // the grid
             ID             nodeA{}, nodeB{}, frameOuter{}, frameInner{};
 
             void SetUp() override
             {
                 ASSERT_TRUE(app.Initialize());
-                g = app.theme.nodeGridSize;
+                g = nodes::GetStyles(app, nodesContext).nodeGridSize;
                 ASSERT_GT(g, 1);
                 nodeA = app.idManager.CreateStaticID();
                 nodeB = app.idManager.CreateStaticID();
                 frameOuter = app.idManager.CreateStaticID();
                 frameInner = app.idManager.CreateStaticID();
 
-                NodeModel a{};
+                nodes::NodeModel a{};
                 a.stableID = nodeA;
                 a.title    = "A";
                 a.pos      = { 8 * g, 7 * g };
-                a.properties.push_back(NodeProperty{ .output = true });
-                NodeModel b{};
+                a.properties.push_back(nodes::NodeProperty{ .output = true });
+                nodes::NodeModel b{};
                 b.stableID = nodeB;
                 b.title    = "B";
                 b.pos      = { 60 * g, 30 * g };
-                b.properties.push_back(NodeProperty{ .input = PropertyEndpoint{} });
+                b.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{} });
 
                 view = {};
                 view.transform = float3x2::Scale(1.0f);
                 view.nodes  = { std::move(a), std::move(b) };
                 // The outer frame holds A and the inner frame; B is out of both.
                 view.frames = {
-                    NodeFrame{ .stableID = frameOuter, .title = "Lighting", .pos = { 4 * g, 2 * g }, .size = { 40 * g, 22 * g } },
-                    NodeFrame{ .stableID = frameInner, .title = "Notes", .color = { 0.3f, 0.8f, 0.7f, 1.0f },
+                    nodes::NodeFrame{ .stableID = frameOuter, .title = "Lighting", .pos = { 4 * g, 2 * g }, .size = { 40 * g, 22 * g } },
+                    nodes::NodeFrame{ .stableID = frameInner, .title = "Notes", .color = { 0.3f, 0.8f, 0.7f, 1.0f },
                                .pos = { 26 * g, 12 * g }, .size = { 12 * g, 8 * g } },
                 };
             }
@@ -70,16 +72,16 @@ namespace tachyon
             {
                 view = {};
                 view.transform = float3x2::Scale(1.0f);
-                NodeFrame frame{ .stableID = frameOuter, .title = "Held", .pos = { 0, 0 }, .size = { 40 * g, 40 * g }, .collapsed = true };
+                nodes::NodeFrame frame{ .stableID = frameOuter, .title = "Held", .pos = { 0, 0 }, .size = { 40 * g, 40 * g }, .collapsed = true };
                 frame.members.emplace();
                 for (int n = 0; n < count; ++n)
                 {
-                    NodeModel node{};
+                    nodes::NodeModel node{};
                     node.stableID = app.idManager.CreateStaticID();
                     node.title    = "N";
                     node.pos      = { (n % 10) * 20 * g, (n / 10) * 12 * g };
-                    node.properties.push_back(NodeProperty{ .input = n > 0 ? std::optional<PropertyEndpoint>(PropertyEndpoint{ n - 1, 1 }) : std::nullopt });
-                    node.properties.push_back(NodeProperty{ .output = true });
+                    node.properties.push_back(nodes::NodeProperty{ .input = n > 0 ? std::optional<nodes::PropertyEndpoint>(nodes::PropertyEndpoint{ n - 1, 1 }) : std::nullopt });
+                    node.properties.push_back(nodes::NodeProperty{ .output = true });
                     if (n % 2 == 0)
                         frame.members->push_back(node.stableID);
                     view.nodes.push_back(std::move(node));
@@ -91,7 +93,7 @@ namespace tachyon
             {
                 app.Frame([&] {
                     app.BeginRootWindow({ 1920, 1080 }, ElementFlags::None, app.theme.mainWindowStyleRef);
-                    app.RenderNodeView(view);
+                    nodes::RenderNodeView(app, nodesContext, view);
                     app.EndRootWindow();
                 });
             }
@@ -112,23 +114,23 @@ namespace tachyon
             }
 
             // A frame's title element, by its title.
-            ID TitleOf(std::string_view title) const
+            ID TitleOf(std::string_view title)
             {
-                for (const ID id : WithStyle(app.theme.nodeFrameTitleStyleRef))
+                for (const ID id : WithStyle(nodes::GetStyles(app, nodesContext).nodeFrameTitleStyleRef))
                     if (app.TextOf(id) == title) return id;
                 return ID::Invalid();
             }
             int2 Middle(ID id) const { return app.CenterOf(id); }
 
-            IntRect CanvasInner() const
+            IntRect CanvasInner()
             {
-                for (const ID id : WithStyle(app.theme.nodeViewStyleRef))
+                for (const ID id : WithStyle(nodes::GetStyles(app, nodesContext).nodeViewStyleRef))
                     if (const auto* rp = app.elementStorage.GetElementRectPtr(app.elementStorage.FindElementRefByID(id)))
                         return rp->innerRect;
                 return {};
             }
             // A point on the canvas well clear of the nodes and frames.
-            int2 Empty() const
+            int2 Empty()
             {
                 const IntRect inner = CanvasInner();
                 return { inner.x + inner.w * 7 / 8, inner.y + inner.h / 8 };
@@ -200,7 +202,7 @@ namespace tachyon
             Settle();
             const ID title = TitleOf("Lighting");
             ASSERT_NE(title, ID::Invalid());
-            const IntRect t = app.GetElementRect(title), a = app.GetElementRect(NodeElementID(view, nodeA));
+            const IntRect t = app.GetElementRect(title), a = app.GetElementRect(nodes::NodeElementID(view, nodeA));
             EXPECT_EQ(t.w, 40 * g);
             EXPECT_EQ(t.h, 2 * g);
             EXPECT_EQ(t.x - a.x, (4 - 8) * g) << "where the frame is, in node.pos space";
@@ -251,7 +253,7 @@ namespace tachyon
             EXPECT_TRUE(view.selectedFrameIDs.empty());
 
             Click(Middle(TitleOf("Lighting")));
-            const IntRect b = app.GetElementRect(NodeElementID(view, nodeB));
+            const IntRect b = app.GetElementRect(nodes::NodeElementID(view, nodeB));
             Click({ b.x + b.w / 2, b.y + g });
             EXPECT_TRUE(view.selectedFrameIDs.empty());
             EXPECT_EQ(view.selectedNodeIDs, std::unordered_set<ID>{ nodeB });
@@ -266,9 +268,9 @@ namespace tachyon
         TEST_F(NodeViewFrameTest, DraggingTheTitleMovesTheFrameAndWhatsInside)
         {
             Settle();
-            std::vector<NodeViewEdit> edits;
-            view.onEdit = [&](const NodeViewEdit& edit) { edits.push_back(edit); };
-            const NodeFrame outer = view.frames[0], inner = view.frames[1];
+            std::vector<nodes::NodeViewEdit> edits;
+            view.onEdit = [&](const nodes::NodeViewEdit& edit) { edits.push_back(edit); };
+            const nodes::NodeFrame outer = view.frames[0], inner = view.frames[1];
             const int2 a = view.nodes[0].pos, b = view.nodes[1].pos;
             const int2 from = Middle(TitleOf("Lighting"));
             Drag(from, { from.x + 5 * g + 2, from.y + 3 * g - 1 });
@@ -285,11 +287,11 @@ namespace tachyon
             ASSERT_EQ(edits[0].moves.size(), 1u);
             EXPECT_EQ(edits[0].moves[0].node, 0);
 
-            ApplyNodeViewEdit(view, edits[0], /*undo=*/true);
+            nodes::ApplyNodeViewEdit(view, edits[0], /*undo=*/true);
             EXPECT_EQ(view.frames[0], outer);
             EXPECT_EQ(view.frames[1], inner);
             EXPECT_EQ(view.nodes[0].pos, a);
-            ApplyNodeViewEdit(view, edits[0]);
+            nodes::ApplyNodeViewEdit(view, edits[0]);
             EXPECT_EQ(view.nodes[0].pos, (int2{ a.x + step.x, a.y + step.y }));
         }
 
@@ -298,8 +300,8 @@ namespace tachyon
         {
             Settle();
             int edits = 0;
-            view.onEdit = [&](const NodeViewEdit&) { ++edits; };
-            const NodeFrame outer = view.frames[0];
+            view.onEdit = [&](const nodes::NodeViewEdit&) { ++edits; };
+            const nodes::NodeFrame outer = view.frames[0];
             const int2 a = view.nodes[0].pos;
             Click(Middle(TitleOf("Notes")));
             EXPECT_EQ(edits, 0) << "a click moves nothing";
@@ -330,8 +332,8 @@ namespace tachyon
         TEST_F(NodeViewFrameTest, ADragLetGoAtOnceEndsOnTheGrid)
         {
             Settle();
-            std::vector<NodeViewEdit> edits;
-            view.onEdit = [&](const NodeViewEdit& edit) { edits.push_back(edit); };
+            std::vector<nodes::NodeViewEdit> edits;
+            view.onEdit = [&](const nodes::NodeViewEdit& edit) { edits.push_back(edit); };
             auto dragAtOnce = [&](int2 from, int2 to) {
                 Single();
                 app.InjectMouseMove(from);
@@ -342,7 +344,7 @@ namespace tachyon
                 Frame();
                 Settle();
             };
-            const NodeFrame outer = view.frames[0];
+            const nodes::NodeFrame outer = view.frames[0];
             const int2 a = view.nodes[0].pos;
             const int2 from = Middle(TitleOf("Lighting"));
             dragAtOnce(from, { from.x + 5 * g + 2, from.y + 3 * g - 1 });
@@ -370,8 +372,8 @@ namespace tachyon
         {
             Settle();
             int edits = 0;
-            view.onEdit = [&](const NodeViewEdit&) { ++edits; };
-            const NodeFrame outer = view.frames[0];
+            view.onEdit = [&](const nodes::NodeViewEdit&) { ++edits; };
+            const nodes::NodeFrame outer = view.frames[0];
             const int2 a = view.nodes[0].pos;
             const int2 from = Middle(TitleOf("Lighting"));
             app.InjectMouseMove(from);
@@ -394,9 +396,9 @@ namespace tachyon
         TEST_F(NodeViewFrameTest, TheEdgesResizeIt)
         {
             Settle();
-            std::vector<NodeViewEdit> edits;
-            view.onEdit = [&](const NodeViewEdit& edit) { edits.push_back(edit); };
-            const NodeFrame outer = view.frames[0];
+            std::vector<nodes::NodeViewEdit> edits;
+            view.onEdit = [&](const nodes::NodeViewEdit& edit) { edits.push_back(edit); };
+            const nodes::NodeFrame outer = view.frames[0];
             const int2 a = view.nodes[0].pos;
             const IntRect t = app.GetElementRect(TitleOf("Lighting"));
             const int2 corner{ t.x + outer.size.x - 3, t.y + outer.size.y - 3 };
@@ -446,8 +448,8 @@ namespace tachyon
         TEST_F(NodeViewFrameTest, ADoubleClickRenamesIt)
         {
             Settle();
-            std::vector<NodeViewEdit> edits;
-            view.onEdit = [&](const NodeViewEdit& edit) { edits.push_back(edit); };
+            std::vector<nodes::NodeViewEdit> edits;
+            view.onEdit = [&](const nodes::NodeViewEdit& edit) { edits.push_back(edit); };
             auto startRename = [&](std::string_view title) {
                 const int2 at = Middle(TitleOf(title));
                 Single();
@@ -458,7 +460,7 @@ namespace tachyon
                 Frame();
             };
             auto field = [&] {
-                const std::vector<ID> fields = WithStyle(app.theme.nodeFrameRenameStyleRef);
+                const std::vector<ID> fields = WithStyle(nodes::GetStyles(app, nodesContext).nodeFrameRenameStyleRef);
                 return fields.empty() ? ID::Invalid() : fields[0];
             };
 
@@ -504,12 +506,12 @@ namespace tachyon
         TEST_F(NodeViewFrameTest, RenameFrameStartsTheSameRename)
         {
             Settle();
-            RenameFrame(view, 7);   // none such: nothing
+            nodes::RenameFrame(view, 7);   // none such: nothing
             Settle();
-            EXPECT_TRUE(WithStyle(app.theme.nodeFrameRenameStyleRef).empty());
-            RenameFrame(view, 1);
+            EXPECT_TRUE(WithStyle(nodes::GetStyles(app, nodesContext).nodeFrameRenameStyleRef).empty());
+            nodes::RenameFrame(view, 1);
             Settle();
-            const std::vector<ID> fields = WithStyle(app.theme.nodeFrameRenameStyleRef);
+            const std::vector<ID> fields = WithStyle(nodes::GetStyles(app, nodesContext).nodeFrameRenameStyleRef);
             ASSERT_EQ(fields.size(), 1u);
             EXPECT_EQ(app.guiStateManager.Interaction().GetFocusedID(), fields[0]);
             EXPECT_EQ(app.TextOf(fields[0]), "Notes");
@@ -543,12 +545,12 @@ namespace tachyon
         TEST_F(NodeViewFrameTest, TheTitleBarsMoreButtonOpensItsMenu)
         {
             Settle();
-            EXPECT_TRUE(WithStyle(app.theme.nodeFrameMenuStyleRef).empty()) << "no menu, no button";
+            EXPECT_TRUE(WithStyle(nodes::GetStyles(app, nodesContext).nodeFrameMenuStyleRef).empty()) << "no menu, no button";
 
             int framesMenu = -1;
             view.onFrameContextMenu = [&](int frame) { framesMenu = frame; };
             Settle();
-            const std::vector<ID> buttons = WithStyle(app.theme.nodeFrameMenuStyleRef);
+            const std::vector<ID> buttons = WithStyle(nodes::GetStyles(app, nodesContext).nodeFrameMenuStyleRef);
             ASSERT_EQ(buttons.size(), 2u) << "one per frame";
             const IntRect title = app.GetElementRect(TitleOf("Notes"));
             ID notesButton = ID::Invalid();
@@ -592,12 +594,12 @@ namespace tachyon
             void SetUp() override
             {
                 NodeViewFrameTest::SetUp();
-                NodeModel& a = view.nodes[0];
+                nodes::NodeModel& a = view.nodes[0];
                 a.properties[0].name = "Out";
-                a.properties.push_back(NodeProperty{ .input = PropertyEndpoint{ 1, 1 }, .name = "In" });
-                NodeModel& b = view.nodes[1];
-                b.properties[0].input = PropertyEndpoint{ 0, 0 };
-                b.properties.push_back(NodeProperty{ .output = true, .name = "Value" });
+                a.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{ 1, 1 }, .name = "In" });
+                nodes::NodeModel& b = view.nodes[1];
+                b.properties[0].input = nodes::PropertyEndpoint{ 0, 0 };
+                b.properties.push_back(nodes::NodeProperty{ .output = true, .name = "Value" });
             }
 
             // Clicks the chevron at the title's left.
@@ -607,10 +609,10 @@ namespace tachyon
                 Click({ t.x + app.styleManager.Px(12), t.y + t.h / 2 });
             }
 
-            std::vector<IntRect> SocketRects() const
+            std::vector<IntRect> SocketRects()
             {
                 std::vector<IntRect> out;
-                for (const ID id : WithStyle(app.theme.nodeSocketStyleRef))
+                for (const ID id : WithStyle(nodes::GetStyles(app, nodesContext).nodeSocketStyleRef))
                     out.push_back(app.GetElementRect(id));
                 return out;
             }
@@ -621,8 +623,8 @@ namespace tachyon
         TEST_F(NodeViewCollapsedFrameTest, TheChevronCollapsesItIntoANodesBox)
         {
             Settle();
-            std::vector<NodeViewEdit> edits;
-            view.onEdit = [&](const NodeViewEdit& edit) { edits.push_back(edit); };
+            std::vector<nodes::NodeViewEdit> edits;
+            view.onEdit = [&](const nodes::NodeViewEdit& edit) { edits.push_back(edit); };
             ToggleAt("Lighting");
             Settle();
             ASSERT_TRUE(view.frames[0].collapsed);
@@ -633,7 +635,7 @@ namespace tachyon
 
             const IntRect title = app.GetElementRect(TitleOf("Lighting"));
             EXPECT_EQ(title.w, 16 * g);
-            const std::vector<ID> boxes = WithStyle(app.theme.nodeStyleRef);
+            const std::vector<ID> boxes = WithStyle(nodes::GetStyles(app, nodesContext).nodeStyleRef);
             ASSERT_FALSE(boxes.empty());
             IntRect box{};
             for (const ID id : boxes)
@@ -648,7 +650,7 @@ namespace tachyon
             EXPECT_TRUE(view.nodes[0].hidden);
             EXPECT_FALSE(view.nodes[1].hidden);
             view.nodes[0].lastSize = { 6 * g, 4 * g };   // as a layout would have left it
-            EXPECT_EQ(NodeAtCanvasPos(view,{ float(view.nodes[0].pos.x + 2), float(view.nodes[0].pos.y + 2) }), -1);
+            EXPECT_EQ(nodes::NodeAtCanvasPos(view,{ float(view.nodes[0].pos.x + 2), float(view.nodes[0].pos.y + 2) }), -1);
             Key(KeyCode::KeyA, KeyModifier::Control);
             EXPECT_FALSE(view.selectedNodeIDs.contains(nodeA));
             EXPECT_TRUE(view.selectedNodeIDs.contains(nodeB));
@@ -671,8 +673,8 @@ namespace tachyon
         TEST_F(NodeViewCollapsedFrameTest, ItExpandsAgain)
         {
             Settle();
-            std::vector<NodeViewEdit> edits;
-            view.onEdit = [&](const NodeViewEdit& edit) { edits.push_back(edit); };
+            std::vector<nodes::NodeViewEdit> edits;
+            view.onEdit = [&](const nodes::NodeViewEdit& edit) { edits.push_back(edit); };
             ToggleAt("Lighting");
             Settle();
             ASSERT_TRUE(view.frames[0].collapsed);
@@ -695,10 +697,10 @@ namespace tachyon
             EXPECT_FALSE(view.frames[0].collapsed);
 
             ASSERT_EQ(edits.size(), 4u);
-            ApplyNodeViewEdit(view, edits[0], /*undo=*/false);
+            nodes::ApplyNodeViewEdit(view, edits[0], /*undo=*/false);
             Settle();
             EXPECT_TRUE(view.frames[0].collapsed);
-            ApplyNodeViewEdit(view, edits[0], /*undo=*/true);
+            nodes::ApplyNodeViewEdit(view, edits[0], /*undo=*/true);
             Settle();
             EXPECT_FALSE(view.frames[0].collapsed);
             EXPECT_NE(TitleOf("Notes"), ID::Invalid());
@@ -716,7 +718,7 @@ namespace tachyon
 
             // B, from below and right of it, to where the open frame's middle would be (well
             // past the collapsed box), on frames of its own, as a pointer goes.
-            const IntRect b = app.GetElementRect(NodeElementID(view, nodeB));
+            const IntRect b = app.GetElementRect(nodes::NodeElementID(view, nodeB));
             const int2 from{ b.x + b.w / 2, b.y + g };
             const int2 to{ from.x - 30 * g, from.y - 18 * g };
             Single();
@@ -734,13 +736,13 @@ namespace tachyon
             Settle();
             EXPECT_FALSE(view.nodes[1].hidden);
             EXPECT_EQ(view.nodes[1].pos, (int2{ 30 * g, 12 * g })) << "where it was let go";
-            EXPECT_EQ(NodesInFrame(view, 0), std::vector<int>{ 0 }) << "still only A";
+            EXPECT_EQ(nodes::NodesInFrame(view, 0), std::vector<int>{ 0 }) << "still only A";
 
             // Opened, B lies inside it, and is in it.
             ToggleAt("Lighting");
             Settle();
             EXPECT_FALSE(view.frames[0].members.has_value());
-            EXPECT_EQ(NodesInFrame(view, 0), (std::vector<int>{ 0, 1 }));
+            EXPECT_EQ(nodes::NodesInFrame(view, 0), (std::vector<int>{ 0, 1 }));
         }
 
         // Collapsed in code, by setting the flag: it holds what lies inside it then.
@@ -752,11 +754,11 @@ namespace tachyon
             ASSERT_TRUE(view.frames[0].members.has_value());
             EXPECT_TRUE(view.nodes[0].hidden);
             EXPECT_EQ(view.selectedNodeIDs, std::unordered_set<ID>{ nodeB }) << "what can't be seen isn't selected";
-            const NodeViewEdit expand = CollapseFrameEdit(view, 0, false);
+            const nodes::NodeViewEdit expand = nodes::CollapseFrameEdit(view, 0, false);
             ASSERT_EQ(expand.frameChanges.size(), 1u);
             EXPECT_FALSE(expand.frameChanges[0].to.collapsed);
-            EXPECT_TRUE(CollapseFrameEdit(view, 0, true).empty()) << "collapsed already";
-            EXPECT_TRUE(CollapseFrameEdit(view, 9, true).empty());
+            EXPECT_TRUE(nodes::CollapseFrameEdit(view, 0, true).empty()) << "collapsed already";
+            EXPECT_TRUE(nodes::CollapseFrameEdit(view, 9, true).empty());
         }
 
         // Collapsed, a drag on its title still moves what's inside it; it has no edges to resize.
@@ -785,11 +787,12 @@ namespace tachyon
         // The canvas's own pass (grid, frames, wires) into a stub renderer.
         void DrawCanvas(HeadlessGUIApp& app, GUITest::StubGUIRenderer& renderer)
         {
+            nodes::Context nodesContext;
             for (uint32_t d = 0; d < app.elementStorage.NumberOfDepthLevels(); d++)
                 for (uint32_t i = 0; i < app.elementStorage.DepthSizeOf(d); i++)
                 {
                     const ElementRef ref{ d, i };
-                    if (!app.elementStorage.IsValidRef(ref) || app.elementStorage.GetElementUnsafe(ref).styleRef != app.theme.nodeViewStyleRef)
+                    if (!app.elementStorage.IsValidRef(ref) || app.elementStorage.GetElementUnsafe(ref).styleRef != nodes::GetStyles(app, nodesContext).nodeViewStyleRef)
                         continue;
                     const ElementCustomDraw* draw = app.elementStorage.GetCustomDraw(ref);
                     if (draw == nullptr || !draw->callback)
@@ -837,11 +840,11 @@ namespace tachyon
         // between them isn't drawn.
         TEST_F(NodeViewFrameTest, AWireBetweenTwoNodesInsideIsNotDrawnCollapsed)
         {
-            NodeModel c{};
+            nodes::NodeModel c{};
             c.stableID = app.idManager.CreateStaticID();
             c.title    = "C";
             c.pos      = { 20 * g, 16 * g };
-            c.properties.push_back(NodeProperty{ .input = PropertyEndpoint{ 0, 0 } });
+            c.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{ 0, 0 } });
             view.nodes.push_back(std::move(c));
             view.frames.resize(1);   // just the outer one, round A and C
             Settle();
@@ -851,7 +854,7 @@ namespace tachyon
             const size_t collapsed = WireLinesDrawn(app);
             EXPECT_TRUE(view.nodes[0].hidden);
             EXPECT_TRUE(view.nodes[2].hidden);
-            view.nodes[2].properties[0].input = PropertyEndpoint{};   // no wire at all
+            view.nodes[2].properties[0].input = nodes::PropertyEndpoint{};   // no wire at all
             view.frames[0].collapsed = false;
             Settle();
             const size_t none = WireLinesDrawn(app);
@@ -863,11 +866,11 @@ namespace tachyon
         TEST_F(NodeViewCollapsedFrameTest, AWireInsideIsNotShown)
         {
             // A third node in the outer frame, fed by A: that wire stays inside.
-            NodeModel c{};
+            nodes::NodeModel c{};
             c.stableID = app.idManager.CreateStaticID();
             c.title    = "C";
             c.pos      = { 20 * g, 16 * g };
-            c.properties.push_back(NodeProperty{ .input = PropertyEndpoint{ 0, 0 } });
+            c.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{ 0, 0 } });
             view.nodes.push_back(std::move(c));
             Settle();
             const size_t expanded = SocketRects().size();
@@ -881,18 +884,18 @@ namespace tachyon
         // An output inside feeding two nodes outside is one row, not one per wire.
         TEST_F(NodeViewCollapsedFrameTest, AnOutputFeedingTwoNodesIsOneRow)
         {
-            NodeModel c{};
+            nodes::NodeModel c{};
             c.stableID = app.idManager.CreateStaticID();
             c.title    = "C";
             c.pos      = { 60 * g, 10 * g };
-            c.properties.push_back(NodeProperty{ .input = PropertyEndpoint{ 0, 0 } });
+            c.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{ 0, 0 } });
             view.nodes.push_back(std::move(c));
             Settle();
             ToggleAt("Lighting");
             Settle();
             const IntRect title = app.GetElementRect(TitleOf("Lighting"));
             IntRect box{};
-            for (const ID id : WithStyle(app.theme.nodeStyleRef))
+            for (const ID id : WithStyle(nodes::GetStyles(app, nodesContext).nodeStyleRef))
                 if (app.GetElementRect(id).x == title.x && app.GetElementRect(id).y == title.y) box = app.GetElementRect(id);
             EXPECT_EQ(box.h, 2 * g + 2 * g + g) << "A.In and A.Out side by side on one row";
         }
@@ -932,7 +935,7 @@ namespace tachyon
             ASSERT_TRUE(app.menuManager.IsOpen());
             const ID menuWindow = app.menuManager.levels[0].windowID;
             const float3x2 transform = view.transform;
-            const IntRect a = app.GetElementRect(NodeElementID(view, nodeA));
+            const IntRect a = app.GetElementRect(nodes::NodeElementID(view, nodeA));
             for (const char* item : { "Add Reroute here", "Frame all", "Add frame here", "Add node", "Add Reroute here" })
             {
                 const ID id = app.FindByText(item);
@@ -945,7 +948,7 @@ namespace tachyon
                     ASSERT_TRUE(app.menuManager.IsOpen()) << item << ", frame " << f;
                     EXPECT_EQ(app.menuManager.levels[0].windowID, menuWindow) << item << ", frame " << f;
                     EXPECT_EQ(view.transform, transform) << item << ", frame " << f;
-                    EXPECT_EQ(app.GetElementRect(NodeElementID(view, nodeA)), a) << item << ", frame " << f;
+                    EXPECT_EQ(app.GetElementRect(nodes::NodeElementID(view, nodeA)), a) << item << ", frame " << f;
                     EXPECT_EQ(app.FindByText(item), id) << item << " keeps its ID, frame " << f;
                 }
             }
@@ -959,28 +962,28 @@ namespace tachyon
         TEST_F(NodeViewFrameTest, AddingAndRemovingFramesUndoes)
         {
             const ID added = app.idManager.CreateStaticID();
-            const NodeViewEdit add = AddFrameEdit(view, NodeFrame{ .stableID = added, .title = "New", .pos = { 0, 0 }, .size = { 10 * g, 6 * g } }, 1);
-            ApplyNodeViewEdit(view, add);
+            const nodes::NodeViewEdit add = nodes::AddFrameEdit(view, nodes::NodeFrame{ .stableID = added, .title = "New", .pos = { 0, 0 }, .size = { 10 * g, 6 * g } }, 1);
+            nodes::ApplyNodeViewEdit(view, add);
             ASSERT_EQ(view.frames.size(), 3u);
             EXPECT_EQ(view.frames[1].stableID, added);
             EXPECT_EQ(view.frames[2].stableID, frameInner);
-            ApplyNodeViewEdit(view, add, /*undo=*/true);
+            nodes::ApplyNodeViewEdit(view, add, /*undo=*/true);
             ASSERT_EQ(view.frames.size(), 2u);
             EXPECT_EQ(view.frames[1].stableID, frameInner);
             // No place given, or one past the end: the end.
-            EXPECT_EQ(AddFrameEdit(view, NodeFrame{}, -1).frames[0].index, 2);
-            EXPECT_EQ(AddFrameEdit(view, NodeFrame{}, 9).frames[0].index, 2);
+            EXPECT_EQ(nodes::AddFrameEdit(view, nodes::NodeFrame{}, -1).frames[0].index, 2);
+            EXPECT_EQ(nodes::AddFrameEdit(view, nodes::NodeFrame{}, 9).frames[0].index, 2);
 
             view.selectedFrameIDs = { frameOuter, frameInner };
             const int both[] = { 1, 0, 1, 7 };
-            const NodeViewEdit remove = RemoveFramesEdit(view, both);
+            const nodes::NodeViewEdit remove = nodes::RemoveFramesEdit(view, both);
             ASSERT_EQ(remove.frames.size(), 2u);
-            const std::vector<NodeFrame> before = view.frames;
-            ApplyNodeViewEdit(view, remove);
+            const std::vector<nodes::NodeFrame> before = view.frames;
+            nodes::ApplyNodeViewEdit(view, remove);
             EXPECT_TRUE(view.frames.empty());
             EXPECT_TRUE(view.selectedFrameIDs.empty()) << "gone from the selection";
             EXPECT_EQ(view.nodes.size(), 2u) << "the nodes stay";
-            ApplyNodeViewEdit(view, remove, /*undo=*/true);
+            nodes::ApplyNodeViewEdit(view, remove, /*undo=*/true);
             EXPECT_EQ(view.frames, before);
         }
 
@@ -993,9 +996,9 @@ namespace tachyon
             view.nodes[0].lastSize = { 6 * g, 4 * g };
             view.nodes[1].lastSize = { 7 * g + 5, 3 * g };
             const int both[] = { 0, 1 };
-            const NodeFrame frame = FrameAroundNodes(view, both);
-            const NodeModel& a = view.nodes[0];
-            const NodeModel& b = view.nodes[1];
+            const nodes::NodeFrame frame = nodes::FrameAroundNodes(view, both);
+            const nodes::NodeModel& a = view.nodes[0];
+            const nodes::NodeModel& b = view.nodes[1];
             ASSERT_GT(a.lastSize.x, 0);
             EXPECT_EQ(frame.pos, (int2{ a.pos.x - g, a.pos.y - 3 * g }));
             EXPECT_GE(frame.pos.x + frame.size.x, b.pos.x + b.lastSize.x + g);
@@ -1003,11 +1006,11 @@ namespace tachyon
             EXPECT_GE(frame.pos.y + frame.size.y, b.pos.y + b.lastSize.y + g);
             EXPECT_EQ(frame.size.x % g, 0);
             EXPECT_EQ(frame.size.y % g, 0);
-            EXPECT_EQ(FrameAroundNodes(view, std::span<const int>{}).size, (int2{ 0, 0 }));
+            EXPECT_EQ(nodes::FrameAroundNodes(view, std::span<const int>{}).size, (int2{ 0, 0 }));
 
             view.frames = { frame };
-            EXPECT_EQ(NodesInFrame(view, 0), (std::vector<int>{ 0, 1 }));
-            EXPECT_TRUE(NodesInFrame(view, 3).empty());
+            EXPECT_EQ(nodes::NodesInFrame(view, 0), (std::vector<int>{ 0, 1 }));
+            EXPECT_TRUE(nodes::NodesInFrame(view, 3).empty());
         }
 
         // Round the selected nodes and frames, behind the frames it holds so they stay on top.
@@ -1017,43 +1020,43 @@ namespace tachyon
             view.nodes[0].lastSize = { 6 * g, 4 * g };
             view.nodes[1].lastSize = { 6 * g, 4 * g };
             const ID group = app.idManager.CreateStaticID();
-            const NodeFrame named{ .stableID = group, .title = "Group", .color = { 0.9f, 0.5f, 0.2f, 1.0f } };
-            EXPECT_TRUE(GroupSelectionEdit(view, named).frames.empty()) << "nothing selected";
+            const nodes::NodeFrame named{ .stableID = group, .title = "Group", .color = { 0.9f, 0.5f, 0.2f, 1.0f } };
+            EXPECT_TRUE(nodes::GroupSelectionEdit(view, named).frames.empty()) << "nothing selected";
 
             view.selectedNodeIDs  = { nodeB };
             view.selectedFrameIDs = { frameInner };
-            const NodeViewEdit edit = GroupSelectionEdit(view, named);
+            const nodes::NodeViewEdit edit = nodes::GroupSelectionEdit(view, named);
             ASSERT_EQ(edit.frames.size(), 1u);
             EXPECT_EQ(edit.frames[0].index, 1) << "behind the inner frame";
-            ApplyNodeViewEdit(view, edit);
+            nodes::ApplyNodeViewEdit(view, edit);
             ASSERT_EQ(view.frames.size(), 3u);
-            const NodeFrame& made = view.frames[1];
+            const nodes::NodeFrame& made = view.frames[1];
             EXPECT_EQ(made.stableID, group);
             EXPECT_EQ(made.title, "Group");
             EXPECT_EQ(made.color, named.color);
-            const NodeFrame& inner = view.frames[2];
-            const NodeModel& b = view.nodes[1];
+            const nodes::NodeFrame& inner = view.frames[2];
+            const nodes::NodeModel& b = view.nodes[1];
             EXPECT_EQ(made.pos, (int2{ inner.pos.x - g, inner.pos.y - 3 * g })) << "a cell round, the title bar above";
             EXPECT_GE(made.pos.x + made.size.x, b.pos.x + b.lastSize.x + g);
             EXPECT_GE(made.pos.y + made.size.y, b.pos.y + b.lastSize.y + g);
             EXPECT_EQ(made.size.x % g, 0);
-            EXPECT_EQ(NodesInFrame(view, 1), (std::vector<int>{ 1 })) << "B moves with it";
-            ApplyNodeViewEdit(view, edit, /*undo=*/true);
+            EXPECT_EQ(nodes::NodesInFrame(view, 1), (std::vector<int>{ 1 })) << "B moves with it";
+            nodes::ApplyNodeViewEdit(view, edit, /*undo=*/true);
             EXPECT_EQ(view.frames.size(), 2u);
 
             // Round both frames: behind the first of them.
             view.selectedFrameIDs = { frameOuter, frameInner };
-            EXPECT_EQ(GroupSelectionEdit(view, named).frames[0].index, 0);
+            EXPECT_EQ(nodes::GroupSelectionEdit(view, named).frames[0].index, 0);
 
             // Only nodes: in front of the other frames.
             view.selectedFrameIDs.clear();
-            EXPECT_EQ(GroupSelectionEdit(view, named).frames[0].index, 2);
+            EXPECT_EQ(nodes::GroupSelectionEdit(view, named).frames[0].index, 2);
 
             // A collapsed frame counts with its open size, so it fits when it opens again.
             view.selectedNodeIDs.clear();
             view.selectedFrameIDs = { frameInner };
             view.frames[1].collapsed = true;
-            const NodeFrame around = GroupSelectionEdit(view, named).frames[0].frame;
+            const nodes::NodeFrame around = nodes::GroupSelectionEdit(view, named).frames[0].frame;
             EXPECT_GE(around.pos.x + around.size.x, view.frames[1].pos.x + view.frames[1].size.x + g);
         }
 
@@ -1062,16 +1065,16 @@ namespace tachyon
             Settle();
             view.nodes[0].lastSize = { 6 * g, 4 * g };
             view.nodes[1].lastSize = { 6 * g, 4 * g };
-            EXPECT_EQ(NodesInFrame(view, 0), std::vector<int>{ 0 });
-            EXPECT_TRUE(NodesInFrame(view, 1).empty());
+            EXPECT_EQ(nodes::NodesInFrame(view, 0), std::vector<int>{ 0 });
+            EXPECT_TRUE(nodes::NodesInFrame(view, 1).empty());
             view.nodes[0].lastSize = { 40 * g, 4 * g };
-            EXPECT_TRUE(NodesInFrame(view, 0).empty()) << "sticking out to the right: not inside";
+            EXPECT_TRUE(nodes::NodesInFrame(view, 0).empty()) << "sticking out to the right: not inside";
             view.nodes[0].lastSize = { 6 * g, 4 * g };
             // The title bar, a row pitch high; the inner frame is the frontmost where both are.
-            EXPECT_EQ(FrameTitleAtCanvasPos(view, { float(5 * g), float(3 * g) }), 0);
-            EXPECT_EQ(FrameTitleAtCanvasPos(view, { float(5 * g), float(4 * g) }), -1) << "below the title bar";
-            EXPECT_EQ(FrameTitleAtCanvasPos(view, { float(27 * g), float(13 * g) }), 1);
-            EXPECT_EQ(FrameTitleAtCanvasPos(view, { float(3 * g), float(3 * g) }), -1);
+            EXPECT_EQ(nodes::FrameTitleAtCanvasPos(view, { float(5 * g), float(3 * g) }), 0);
+            EXPECT_EQ(nodes::FrameTitleAtCanvasPos(view, { float(5 * g), float(4 * g) }), -1) << "below the title bar";
+            EXPECT_EQ(nodes::FrameTitleAtCanvasPos(view, { float(27 * g), float(13 * g) }), 1);
+            EXPECT_EQ(nodes::FrameTitleAtCanvasPos(view, { float(3 * g), float(3 * g) }), -1);
         }
     }
 }

@@ -15,6 +15,7 @@
 #include <gui_core/elements/gui_element_flags.h>
 #include <gui_core/elements/gui_element_storage.h>
 #include <gui_controls/gui_dock_node.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include <optional>
 
@@ -28,6 +29,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            nodes::Context nodesContext;
             ID scopeID, btnA, btnB, outsideID;
             int bodyRuns = 0;
 
@@ -222,8 +224,8 @@ namespace tachyon
         {
             app.SetDrawCacheEnabled(true);
             app.runPostLayoutCallbacks = true;   // the view learns its canvas size there
-            NodeView view;
-            NodeModel node{};
+            nodes::NodeView view;
+            nodes::NodeModel node{};
             node.stableID = app.idManager.CreateStaticID();
             node.title    = "A";
             node.pos      = { 40, 40 };
@@ -241,7 +243,7 @@ namespace tachyon
                         bodyRuns++;
                         app.BeginVertical(headerID, LayoutOverride{}.Height(CssPx(headerHeight)).NoGrow().NoShrink());
                         app.EndVertical();
-                        app.RenderNodeView(view);
+                        nodes::RenderNodeView(app, nodesContext, view);
                     }
                     app.EndCached();
                     app.EndRootWindow();
@@ -800,6 +802,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp          app;
+            nodes::Context nodesContext;
             tachyon::DockingLayout  layout;
             tachyon::ID             containerID{}, left{}, right{}, leftButton{}, rightButton{}, field{};
             int                     leftChanged = 0, rightChanged = 0, rightDraws = 0;

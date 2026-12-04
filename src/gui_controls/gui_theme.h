@@ -81,7 +81,6 @@ namespace tachyon
     public:
         ControlStyles regularControls {};                   ///< .button, .toggle, .textbox, .number-field, .menu-trigger
         ControlStyles toolbarControls {};                   ///< the .toolbar-* variants of those
-        ControlStyles nodeControls {};                      ///< in a node's rows: the regular ones, numbers in .node-number-field
         const ControlStyles* controls = &regularControls;   ///< the bundle in use
 
         StyleRef emptyHorzStyleRef;     ///< horizontal flex, no wrap; groups elements without drawing anything
@@ -177,10 +176,6 @@ namespace tachyon
         StyleRef checkboxStyleRef {};                   ///< Checkbox: the control
         StyleRef checkboxBoxStyleRef {};                ///< Checkbox: the box
         StyleRef checkboxLabelStyleRef {};              ///< Checkbox: its label
-        StyleRef nodeFrameMenuStyleRef {};              ///< a node frame's "..." button, at its title bar's end
-        StyleRef nodeViewOverlayDividerStyleRef {};     ///< the line before Fit in a node view's zoom bar
-        StyleRef nodeStateTimeStyleRef {};              ///< the pill under a state machine's active state: its time in it
-        StyleRef nodeStateNestedMarkStyleRef {};        ///< the mark at the end of a state holding a machine (its size)
         StyleRef dialogSmallButtonStyleRef {};              ///< dialog: a short button (Save preset, Reverse)
         StyleRef dialogIconButtonStyleRef {};               ///< dialog: a small borderless icon button (previous / next)
         StyleRef dialogSquareButtonStyleRef {};             ///< dialog: a small bordered icon button (duplicate)
@@ -198,31 +193,7 @@ namespace tachyon
         /// Tree column: [indent][arrow|spacer][icon?][text], guide lines custom-drawn.
         ///@{
         ///@}
-        StyleRef nodeViewStyleRef {};       ///< NodeView: the canvas
         StyleRef viewBackgroundStyleRef {}; ///< solid backdrop (--bg-app) for the View panel's toolbar dock
-        StyleRef nodeStyleRef {};       ///< single node container (vertical column with border + bg)
-        StyleRef nodeRerouteStyleRef {};   ///< a reroute node's square (the dot is drawn on it)
-        StyleRef nodeFrameStyleRef {};       ///< a frame's box (drawn behind the wires)
-        StyleRef nodeFrameBandStyleRef {};   ///< its title bar's band, over the top of the box
-        StyleRef nodeFrameTitleStyleRef {};  ///< the title on it
-        StyleRef nodeFrameRenameStyleRef {}; ///< the field over the title bar while renaming
-        StyleRef nodeTransitionLabelStyleRef {};    ///< a state machine transition's label: its text and its chip
-        StyleRef nodeTransitionRenameStyleRef {};   ///< the field over a transition's label while relabelling
-        StyleRef nodeStateActiveStyleRef {};        ///< the ring round the state a machine is in
-        StyleRef nodeStateEdgeStyleRef {};          ///< the ring round a state whose edge is hovered (a transition starts there)
-        StyleRef nodeStateNestedStyleRef {};        ///< the mark on a state that holds a machine of its own
-        StyleRef nodeFramePortsStyleRef {};  ///< a collapsed frame's row, a wire in and one out
-        StyleRef nodeFramePortStyleRef {};   ///< the name of the input on it
-        StyleRef nodeFramePortOutStyleRef {};///< the name of the output on it
-        StyleRef nodeHeaderStyleRef {}; ///< node title bar (distinct background, sits at top of node)
-        StyleRef nodeHeaderStateStyleRef {};   ///< a state machine's state: the title bar alone, no line under it
-        StyleRef nodeStateStyleRef {};         ///< a state machine's state: a node box with nothing under its title bar
-        StyleRef nodeCategoryStyleRef {}; ///< the category square in a node header
-        StyleRef nodeTitleStyleRef {};    ///< a node header's title
-        StyleRef nodeCaptionStyleRef {};  ///< a node header's category name, right-aligned
-        StyleRef nodeViewOverlayStyleRef {};       ///< panel floating over the node view (breadcrumb, zoom bar)
-        StyleRef nodeViewOverlayButtonStyleRef {}; ///< flat button in such a panel
-        StyleRef nodeViewMinimapStyleRef {};       ///< the node view's minimap
         StyleRef breadcrumbStyleRef {};            ///< the breadcrumb path bar
         StyleRef breadcrumbSegmentStyleRef {};     ///< a clickable path segment
         StyleRef breadcrumbCurrentStyleRef {};     ///< the last segment
@@ -244,16 +215,7 @@ namespace tachyon
         StyleRef commandSearchListStyleRef {};
         StyleRef commandSearchCurrentRowStyleRef {};
         ///@}
-        StyleRef nodeRowStyleRef {};    ///< node property row (socket | body | socket)
-        StyleRef nodeBodyCenterStyleRef {}; ///< centered body for full-body content (image previews)
         /// A socket's hit target; overflow:visible so the dot and its hover halo aren't clipped.
-        StyleRef nodeSocketStyleRef {};
-        /// .node-socket box size in pixels (read from CSS); the custom-drawn dot and the
-        /// on-border insets derive from it.
-        int      socketSize = 12;
-        StyleRef nodeTextLeftStyleRef {};   ///< text-only property body, left-aligned (left dot only)
-        StyleRef nodeTextCenterStyleRef {}; ///< text-only property body, centered (both dots)
-        StyleRef nodeTextRightStyleRef {};  ///< text-only property body, right-aligned (right dot only)
         StyleRef itemListStyleRef {};       ///< a bordered scrolling list box
         StyleRef itemStyleRef {};           ///< an item in it
         StyleRef mainWindowStyleRef{};  ///< a window without padding, its content in a column
@@ -486,31 +448,13 @@ namespace tachyon
 
         // Line colors, from the palette's custom properties.
         tachyon::VisualColorStyleIndex lineGrayStyle;          ///< --text-3
-        tachyon::VisualColorStyleIndex lineYellowStyle;        ///< --warn
-        tachyon::VisualColorStyleIndex lineWhiteStyle;         ///< --text-1
         tachyon::VisualColorStyleIndex lineDarkStyle;          ///< --bg-app
         tachyon::VisualColorStyleIndex dividerHoverLineStyle; ///< a hovered divider drawn as a line (label sizer)
         tachyon::VisualColorStyleIndex nanTextColor;          ///< a number field's NaN
-        /// A state machine's transitions: an arrow, a hovered one, a selected one; and the mark
-        /// of its initial state.
-        tachyon::VisualColorStyleIndex nodeTransitionColor, nodeTransitionHoverColor, nodeTransitionSelectedColor,
-                                       nodeInitialStateColor;
         tachyon::color4b               scrim {};              ///< dims a window under its modal dialog (fading in and out)
         /// --disabled-opacity: a disabled control, with all its parts, is drawn this opaque,
         /// unless its style sets an opacity for :disabled.
         float                          disabledOpacity = 0.4f;
-        /// How strongly a node view's colors show, each over what's under it (0 to 1): a node's
-        /// header and the line under it over --node-bg, a state's fill and border over
-        /// --node-bg, and a frame's box, title bar and border over the canvas.
-        /// --node-header-tint, --node-header-line-tint, --state-tint, --state-border-tint,
-        /// --frame-fill-tint, --frame-band-tint, --frame-border-tint.
-        struct NodeTints
-        {
-            float header = 0.24f, headerLine = 0.38f;
-            float state = 0.26f, stateBorder = 0.50f;
-            float frameFill = 0.07f, frameBand = 0.20f, frameBorder = 0.45f;
-        };
-        NodeTints                      nodeTints {};
         /// An invalid control's border color (--error) and the halo around it (--invalid-halo).
         tachyon::color4b               invalidColor {};
         tachyon::VisualShadow          invalidHalo {};
@@ -524,7 +468,6 @@ namespace tachyon
         tachyon::VisualColorStyleIndex accentColor, panelColor;          ///< a selected swatch's ring and gap
         tachyon::VisualColorStyleIndex treeDropIndicatorStyle; ///< drop indicator lines + closed-branch outline
 
-        tachyon::VisualColorStyleIndex marqueeFillColorStyle; ///< selection-marquee fill (fixed translucent blue)
         tachyon::VisualColorStyleIndex imageFillColorStyle;   ///< a texture stretched over a quad (RenderQuad with an image)
         tachyon::VisualColorStyleIndex clearColorStyle;       ///< fully transparent
         tachyon::VisualColorStyleIndex tooltipArrowFill;      ///< --tooltip-bg: a tooltip's arrow
@@ -533,8 +476,6 @@ namespace tachyon
         tachyon::VisualColorStyleIndex popupArrowLine;        ///< --line-strong: its edges
         tachyon::VisualColorStyleIndex invalidLine;           ///< --error: an error tooltip's arrow edges, a field's error icon
 
-        /// Node-view grid pitch: half a property row, measured in ComputeRowMetrics.
-        int32_t nodeGridSize = 0;
 
     public:
         /// Registers the styles built in code (fieldElementGroupStyleRef, the empty*StyleRefs)

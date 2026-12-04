@@ -3275,9 +3275,9 @@
 }
 
 /* ---- node-text (text-only property body) --------------------------------- */
-/* Base for the left/centre/right variants the node view registers from this
-   one rule (they differ only in text-align). flex-grow is applied in code. */
-.node-text {
+/* Aligned by the property's sockets: .node-text at the start, .node-text-center and
+   .node-text-end. flex-grow is applied in code. */
+.node-text, .node-text-center, .node-text-end {
     border-width: 0px;
     background-color: transparent;
     border-color: transparent;
@@ -3290,6 +3290,8 @@
     color: var(--text-2);
     font-size: var(--font-size);
 }
+.node-text-center { text-align: center; }
+.node-text-end { text-align: end; }
 
 /* ---- itemStyle ------------------------------------------------------------ */
 .item {

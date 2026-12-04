@@ -367,7 +367,6 @@ namespace tachyon::views
                                                TableState* tableState,
                                                bool isLastSection)
     {
-        const Styles& styles = GetStyles(app, context);
         tachyon::Element backdrop{};
         backdrop.id           = rowID;
         backdrop.flags        = backdropFlags;
@@ -386,7 +385,7 @@ namespace tachyon::views
         // tree cell's items do at the target's depth: columns before the tree's and the
         // cell's padding come first.
         [[maybe_unused]] auto cdRes = app.elementStorage.AddCustomDraw(bRes.ref,
-            [&styles, &context, &app, rowID, tableState, isLastSection,
+            [&context, &app, rowID, tableState, isLastSection,
              lineColor = app.theme.treeDropIndicatorStyle]
             (tachyon::CustomDrawContext& ctx)
             {
@@ -403,7 +402,7 @@ namespace tachyon::views
                 const int32_t h    = outer.h;
                 const int32_t topY = outer.y - inner.y;
                 const int32_t leftX = outer.x - inner.x;
-                const int32_t kIndent = styles.treeTableIndent;
+                const int32_t kIndent = context.styles.treeTableIndent;
                 const int32_t kThick  = app.styleManager.Px(3);
                 const int32_t half    = kThick / 2;   // insets that keep the line inside the row
                 // Where the tree cell's items start: its content edge, the x its indent and
@@ -418,7 +417,7 @@ namespace tachyon::views
                     const tachyon::StyleRef cellStyle = app.elementStorage.GetElementUnsafe(info->cellRef).styleRef;
                     if (const tachyon::LayoutStyle* ls = app.styleManager.GetLayoutStyle(cellStyle.layoutStyleIndex))
                         itemsX += ls->borderWidths.left + ls->padding.left;
-                    if (info->expanderColumn) expanderW = styles.treeTableExpanderWidth;
+                    if (info->expanderColumn) expanderW = context.styles.treeTableExpanderWidth;
                 }
                 // The target's arrow column: the box around a row for InsideLast starts there.
                 const int32_t depthX = itemsX + context.treeDrop.targetDepth * kIndent;

@@ -5,7 +5,8 @@
 #include <gtest/gtest.h>
 
 #include <gui_controls/gui_application_internal.h>
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include "gpu_injected_input.h"
 
@@ -30,7 +31,8 @@ namespace
     {
     public:
         ID windowID = ID::Invalid();
-        NodeView view;
+        nodes::NodeView view;
+        nodes::Context nodesContext;
         const color4f red  { 0.88f, 0.44f, 0.42f, 1.0f };
         const color4f teal { 0.20f, 0.82f, 0.75f, 1.0f };
 
@@ -38,11 +40,11 @@ namespace
         {
             if (BeginWindow(windowID, "Nodes", theme.mainWindowStyleRef, LayoutOverride{}.Size(900, 600),
                             ElementFlags::WindowRenderToImage))
-                RenderNodeView(view);
+                nodes::RenderNodeView(*this, nodesContext, view);
             EndWindow();
         }
 
-        bool Start(NodeViewKind kind)
+        bool Start(nodes::NodeViewKind kind)
         {
             UseInjectedInputOnly(*this);
             if (!Initialize())
@@ -50,16 +52,16 @@ namespace
             windowID = idManager.CreateStaticID();
             view.kind = kind;
             view.showMinimap = false;
-            NodeModel node;
+            nodes::NodeModel node;
             node.stableID = idManager.CreateStaticID();
             node.title = "N";   // short: the header's middle is clear of it
             node.pos = { -100, -60 };
             node.categoryColor = red;
-            if (kind == NodeViewKind::Graph)
-                node.properties.push_back(NodeProperty{ .output = true });
+            if (kind == nodes::NodeViewKind::Graph)
+                node.properties.push_back(nodes::NodeProperty{ .output = true });
             view.nodes.push_back(std::move(node));
-            if (kind == NodeViewKind::Graph)
-                view.frames.push_back(NodeFrame{ .stableID = idManager.CreateStaticID(), .title = "F", .color = teal,
+            if (kind == nodes::NodeViewKind::Graph)
+                view.frames.push_back(nodes::NodeFrame{ .stableID = idManager.CreateStaticID(), .title = "F", .color = teal,
                                                  .pos = { -380, -160 }, .size = { 200, 240 } });
             SetRedrawMode(RedrawMode::Always);
             return true;
@@ -107,10 +109,10 @@ namespace
     TEST(GpuNodeLook, ANodesHeaderIsTintedWithItsColor)
     {
         NodeLookApp app;
-        if (!app.Start(NodeViewKind::Graph)) { app.Cleanup(); GTEST_SKIP() << "no GPU device available"; }
+        if (!app.Start(nodes::NodeViewKind::Graph)) { app.Cleanup(); GTEST_SKIP() << "no GPU device available"; }
         ASSERT_TRUE(app.Frames(4));
         ASSERT_TRUE(app.Read());
-        const ElementRef node = app.elementStorage.FindElementRefByID(NodeElementID(app.view, app.view.nodes[0].stableID));
+        const ElementRef node = app.elementStorage.FindElementRefByID(nodes::NodeElementID(app.view, app.view.nodes[0].stableID));
         ASSERT_TRUE(node.IsValid());
         const ElementRef header = app.elementStorage.GetChildrenSpan(node).empty() ? ElementRef{}
                                 : app.elementStorage.FindElementRefByID(app.elementStorage.GetChildrenSpan(node)[0].id);
@@ -118,8 +120,8 @@ namespace
         const IntRect h = app.OnScreen(header);
         const IntRect n = app.OnScreen(node);
         const color4f body = app.theme.GetColor("--node-bg");
-        const Rgb tint = Mix(body, app.red, app.theme.nodeTints.header);
-        const Rgb line = Mix(body, app.red, app.theme.nodeTints.headerLine);
+        const Rgb tint = Mix(body, app.red, nodes::GetStyles(app, app.nodesContext).nodeTints.header);
+        const Rgb line = Mix(body, app.red, nodes::GetStyles(app, app.nodesContext).nodeTints.headerLine);
         EXPECT_LT(Distance(app.At(h.x + h.w * 3 / 4, h.y + h.h / 2), tint), 12) << Show(app.At(h.x + h.w * 3 / 4, h.y + h.h / 2));
         EXPECT_LT(Distance(app.At(h.x + h.w * 3 / 4, h.y + h.h - 1), line), 12) << "the line under it, stronger";
         EXPECT_LT(Distance(app.At(n.x + n.w / 2, n.y + n.h - 3), Mix(body, body, 0.0f)), 12) << "the body is the node's own color";
@@ -129,15 +131,15 @@ namespace
     TEST(GpuNodeLook, AStateIsFilledAndEdgedInItsColor)
     {
         NodeLookApp app;
-        if (!app.Start(NodeViewKind::StateMachine)) { app.Cleanup(); GTEST_SKIP() << "no GPU device available"; }
+        if (!app.Start(nodes::NodeViewKind::StateMachine)) { app.Cleanup(); GTEST_SKIP() << "no GPU device available"; }
         ASSERT_TRUE(app.Frames(4));
         ASSERT_TRUE(app.Read());
-        const ElementRef state = app.elementStorage.FindElementRefByID(NodeElementID(app.view, app.view.nodes[0].stableID));
+        const ElementRef state = app.elementStorage.FindElementRefByID(nodes::NodeElementID(app.view, app.view.nodes[0].stableID));
         ASSERT_TRUE(state.IsValid());
         const IntRect s = app.OnScreen(state);
         const color4f body = app.theme.GetColor("--node-bg");
-        const Rgb fill = Mix(body, app.red, app.theme.nodeTints.state);
-        const Rgb edge = Mix(body, app.red, app.theme.nodeTints.stateBorder);
+        const Rgb fill = Mix(body, app.red, nodes::GetStyles(app, app.nodesContext).nodeTints.state);
+        const Rgb edge = Mix(body, app.red, nodes::GetStyles(app, app.nodesContext).nodeTints.stateBorder);
         EXPECT_LT(Distance(app.At(s.x + s.w * 3 / 4, s.y + s.h / 2), fill), 12) << Show(app.At(s.x + s.w * 3 / 4, s.y + s.h / 2));
         EXPECT_LT(Distance(app.At(s.x + s.w / 2, s.y), edge), 12) << "edged in its color: " << Show(app.At(s.x + s.w / 2, s.y));
         app.Cleanup();
@@ -148,12 +150,12 @@ namespace
     TEST(GpuNodeLook, AnActiveStateIsRingedWithItsTimeUnderIt)
     {
         NodeLookApp app;
-        if (!app.Start(NodeViewKind::StateMachine)) { app.Cleanup(); GTEST_SKIP() << "no GPU device available"; }
+        if (!app.Start(nodes::NodeViewKind::StateMachine)) { app.Cleanup(); GTEST_SKIP() << "no GPU device available"; }
         app.view.activeState = app.view.nodes[0].stableID;
         app.view.activeStateTime = 1.24f;
         ASSERT_TRUE(app.Frames(4));
         ASSERT_TRUE(app.Read());
-        const IntRect s = app.OnScreen(app.elementStorage.FindElementRefByID(NodeElementID(app.view, app.view.nodes[0].stableID)));
+        const IntRect s = app.OnScreen(app.elementStorage.FindElementRefByID(nodes::NodeElementID(app.view, app.view.nodes[0].stableID)));
         const color4f ok = app.theme.GetColor("--ok");
         const Rgb okRgb = Mix(ok, ok, 0.0f);
         const int ring = app.styleManager.Px(3);
@@ -179,11 +181,11 @@ namespace
     TEST(GpuNodeLook, ANestedStateHasABoxStackedBehindIt)
     {
         NodeLookApp app;
-        if (!app.Start(NodeViewKind::StateMachine)) { app.Cleanup(); GTEST_SKIP() << "no GPU device available"; }
+        if (!app.Start(nodes::NodeViewKind::StateMachine)) { app.Cleanup(); GTEST_SKIP() << "no GPU device available"; }
         app.view.nodes[0].subMachine = true;
         ASSERT_TRUE(app.Frames(4));
         ASSERT_TRUE(app.Read());
-        const IntRect s = app.OnScreen(app.elementStorage.FindElementRefByID(NodeElementID(app.view, app.view.nodes[0].stableID)));
+        const IntRect s = app.OnScreen(app.elementStorage.FindElementRefByID(nodes::NodeElementID(app.view, app.view.nodes[0].stableID)));
         // In the state's shadow, so darker than the state, but red where the canvas is grey.
         const int o = app.styleManager.Px(4);
         const Rgb behind = app.At(s.x - o / 2, s.y + s.h / 2);
@@ -198,28 +200,28 @@ namespace
     TEST(GpuNodeLook, AFrameIsFaintWithItsColorItsTitleBarStronger)
     {
         NodeLookApp app;
-        if (!app.Start(NodeViewKind::Graph)) { app.Cleanup(); GTEST_SKIP() << "no GPU device available"; }
+        if (!app.Start(nodes::NodeViewKind::Graph)) { app.Cleanup(); GTEST_SKIP() << "no GPU device available"; }
         ASSERT_TRUE(app.Frames(4));
         ASSERT_TRUE(app.Read());
         // The frame where it is from the node, at 100%: its title bar a row pitch tall (two grid
         // cells), the box going on below it.
-        const ElementRef node = app.elementStorage.FindElementRefByID(NodeElementID(app.view, app.view.nodes[0].stableID));
+        const ElementRef node = app.elementStorage.FindElementRefByID(nodes::NodeElementID(app.view, app.view.nodes[0].stableID));
         ASSERT_TRUE(node.IsValid());
         const IntRect n = app.OnScreen(node);
-        const NodeFrame& frame = app.view.frames[0];
+        const nodes::NodeFrame& frame = app.view.frames[0];
         const IntRect t{ n.x + frame.pos.x - app.view.nodes[0].pos.x, n.y + frame.pos.y - app.view.nodes[0].pos.y,
-                         frame.size.x, 2 * app.theme.nodeGridSize };
+                         frame.size.x, 2 * nodes::GetStyles(app, app.nodesContext).nodeGridSize };
         const IntRect window = app.windowManager->GetWindowRect(app.windowID);
         ASSERT_TRUE(t.x >= 3 && t.y >= 3 && t.x + t.w + 3 <= window.w && t.y + t.h + 83 <= window.h)
             << "in the window: " << t.x << "," << t.y;
         const color4f canvas = app.theme.GetColor("--bg-canvas");
-        const Rgb fill   = Mix(canvas, app.teal, app.theme.nodeTints.frameFill);
+        const Rgb fill   = Mix(canvas, app.teal, nodes::GetStyles(app, app.nodesContext).nodeTints.frameFill);
         // The title bar is over the box's fill.
-        const float boxA = app.theme.nodeTints.frameFill;
+        const float boxA = nodes::GetStyles(app, app.nodesContext).nodeTints.frameFill;
         const color4f boxColor{ canvas.r + (app.teal.r - canvas.r) * boxA, canvas.g + (app.teal.g - canvas.g) * boxA,
                                 canvas.b + (app.teal.b - canvas.b) * boxA, 1.0f };
-        const Rgb band   = Mix(boxColor, app.teal, app.theme.nodeTints.frameBand);
-        const Rgb border = Mix(canvas, app.teal, app.theme.nodeTints.frameBorder);
+        const Rgb band   = Mix(boxColor, app.teal, nodes::GetStyles(app, app.nodesContext).nodeTints.frameBand);
+        const Rgb border = Mix(canvas, app.teal, nodes::GetStyles(app, app.nodesContext).nodeTints.frameBorder);
         const Rgb inBox = app.Nearest(t.x + t.w / 2, t.y + t.h + 80, fill);
         EXPECT_LT(Distance(inBox, fill), 12) << "faint: " << Show(inBox);
         const Rgb inBand = app.Nearest(t.x + t.w * 3 / 4, t.y + t.h / 2, band);

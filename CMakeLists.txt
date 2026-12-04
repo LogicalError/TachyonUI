@@ -150,7 +150,7 @@ if(TACHYON_INSTALL)
 
   # gui_backend_default is an object library: its object file is installed, and a program
   # that links it gets that file on its link line.
-  install(TARGETS gui_core gui_controls gui_dialogs gui_curves gui_color gui_views ${TACHYON_BACKEND_TARGETS}
+  install(TARGETS gui_core gui_controls gui_dialogs gui_curves gui_color gui_views gui_nodes ${TACHYON_BACKEND_TARGETS}
     EXPORT TachyonUITargets
     ARCHIVE DESTINATION "lib/$<CONFIG>"
     OBJECTS DESTINATION "lib/$<CONFIG>/objects")
@@ -160,7 +160,7 @@ if(TACHYON_INSTALL)
   if(NOT TACHYON_SDL)
     list(APPEND _tachyon_header_excludes PATTERN "sdl" EXCLUDE)
   endif()
-  install(DIRECTORY src/gui_core src/gui_controls src/gui_dialogs src/gui_curves src/gui_color src/gui_views
+  install(DIRECTORY src/gui_core src/gui_controls src/gui_dialogs src/gui_curves src/gui_color src/gui_views src/gui_nodes
     DESTINATION include
     FILES_MATCHING PATTERN "*.h"
     ${_tachyon_header_excludes})

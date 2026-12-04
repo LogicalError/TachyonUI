@@ -301,7 +301,6 @@ namespace tachyon
         {
             HeadlessGUIApp app;
             views::Context viewsContext;
-            color::Context colorContext;
             ASSERT_TRUE(app.Initialize());
             const ID paneID = app.idManager.CreateStaticID(), gridID = app.idManager.CreateStaticID(),
                      treeID = app.idManager.CreateStaticID();
@@ -372,8 +371,6 @@ namespace tachyon
         TEST(FileDrop, APaneInACachedScopeTakesTheDragAndTheDrop)
         {
             HeadlessGUIApp app;
-            views::Context viewsContext;
-            color::Context colorContext;
             ASSERT_TRUE(app.Initialize());
             const ID scopeID = app.idManager.CreateStaticID(), paneID = app.idManager.CreateStaticID();
             std::vector<std::string> taken;

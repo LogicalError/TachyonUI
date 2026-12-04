@@ -476,7 +476,6 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/gui_application.cpp
   gui_controls/gui_content.h
   gui_controls/gui_widget_state_types.h
-  gui_controls/gui_node_view_types.h
   gui_controls/gui_docking_types.h
   gui_controls/gui_menu_manager.h
   gui_controls/gui_menu_manager.cpp
@@ -521,14 +520,11 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/gui_transition_manager.h
   gui_controls/gui_transition_manager.cpp
 
-  gui_controls/gui_node_view_helpers.h
-  gui_controls/gui_node_view_helpers.cpp
 
 
   gui_controls/controls.cpp
   gui_controls/controls_box_fields.cpp
   gui_controls/controls_menus.cpp
-  gui_controls/controls_node_view.cpp
   gui_controls/controls_tooltips_menus.cpp
   gui_controls/controls_reorderable.cpp
   gui_controls/controls_scrollbar.cpp
@@ -536,8 +532,6 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/controls_documents.cpp
   gui_controls/controls_docking.cpp
   gui_controls/gui_ui_state.cpp
-  gui_controls/gui_view_state.cpp
-  gui_controls/gui_view_state.h
   gui_controls/gui_layout_presets.h
   gui_controls/gui_layout_presets.cpp
   gui_controls/controls_toolbar_dock.h
@@ -619,6 +613,19 @@ add_library(TachyonUI::gui_views ALIAS gui_views)
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_VIEWS_FILES})
 target_link_libraries(gui_views PUBLIC gui_controls)
 
+# Nodes: the node view and state machines. An extension on gui_controls.
+set(GUI_NODES_FILES
+  gui_nodes/gui_nodes.h
+  gui_nodes/gui_nodes.cpp
+  gui_nodes/gui_node_view_types.h
+  gui_nodes/gui_node_view_helpers.h
+  gui_nodes/gui_node_view_helpers.cpp
+  gui_nodes/controls_node_view.cpp)
+add_library(gui_nodes STATIC ${GUI_NODES_FILES})
+add_library(TachyonUI::gui_nodes ALIAS gui_nodes)
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_NODES_FILES})
+target_link_libraries(gui_nodes PUBLIC gui_controls)
+
 # Where GUIApplication::SetResourceRoot finds the resources in this build; the
 # installed package defines it for its own folder.
 target_compile_definitions(gui_controls INTERFACE
@@ -638,9 +645,10 @@ tachyon_apply_compile_options(gui_dialogs)
 tachyon_apply_compile_options(gui_curves)
 tachyon_apply_compile_options(gui_color)
 tachyon_apply_compile_options(gui_views)
+tachyon_apply_compile_options(gui_nodes)
 tachyon_precompile_headers(gui_core <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector>)
 tachyon_precompile_headers(gui_controls <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector> <gui_controls/gui_application.h>)
-set_target_properties(gui_core gui_controls gui_dialogs gui_curves gui_color gui_views PROPERTIES FOLDER "Core")
+set_target_properties(gui_core gui_controls gui_dialogs gui_curves gui_color gui_views gui_nodes PROPERTIES FOLDER "Core")
 
 # For the install rules and the package.
 set(TACHYON_BACKEND_TARGETS ${TACHYON_BACKEND_TARGETS} PARENT_SCOPE)

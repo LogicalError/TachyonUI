@@ -70,7 +70,6 @@
 #include <gui_core/gui_json.h>
 
 #include <gui_controls/gui_widget_state_types.h>
-#include <gui_controls/gui_node_view_types.h>
 #include <gui_controls/gui_docking_types.h>
 #include <gui_controls/gui_layout_presets.h>
 
@@ -855,6 +854,11 @@ namespace tachyon
         /// A tooltip with any content on targetID: build it while this returns true.
         /// EndTooltip is called either way.
         bool BeginTooltip(ID targetID);
+        /// A tooltip's box: the plain one; a few lines; property help's, on the popup surface; an
+        /// error's, on the popup surface with an error border.
+        enum class TooltipBox : uint8_t { Plain, Lines, Help, Error };
+        /// As above, in the `box` look (a few lines, say).
+        bool BeginTooltip(ID targetID, TooltipBox box);
         /// As above, on the control just drawn.
         inline bool BeginTooltip() { return BeginTooltip(elementStorage.GetLastItemID()); }
         /// Closes BeginTooltip; called whether or not it returned true.
@@ -1217,22 +1221,6 @@ namespace tachyon
 
         ///@}
 
-        /// @name Node view
-        ///@{
-
-        // ---- Node view: self-contained graph editor ----
-        // All state lives in the graph and its view state, so several views can coexist,
-        // of one graph too (a NodeViewState each).
-        /// Builds `view` (canvas, nodes, wires and overlays) in the current container: a NodeView,
-        /// or `{ graph, state }` for one of several views of a graph.
-        void RenderNodeView(NodeViewRef view);
-
-        /// Text property body aligned by the row's sockets: left => left, right => right,
-        /// both => centre. Call inside NodeProperty::renderBody.
-        void NodeText(std::string_view text);
-
-        ///@}
-
         /// @name Tabs
         ///@{
 
@@ -1397,9 +1385,9 @@ namespace tachyon
 
 			if constexpr (TypeDimensions<T>::dimensions == 1)
             {
-                // Inside a node row, fill the body after the label so the node stays grid-aligned.
-                if (nodeRowFieldMinWidth > 0 && !constraints.HasFixedWidth())
-                    constraints.FlexGrow(1).MinWidth(Pixels{ nodeRowFieldMinWidth });
+                // In a row that fills (SetFieldRowFill), fill the body after the label.
+                if (m_fieldRowFill > 0 && !constraints.HasFixedWidth())
+                    constraints.FlexGrow(1).MinWidth(Pixels{ m_fieldRowFill });
                 bool modified = false;
                 RegisterControl(tachyon::Element { .id = id, .eventHandler = ReportingChanges(guiStateManager, &value, MakeNumericalBoxHandler(guiStateManager, value, config)),
                                                    .styleRef = style, .flags = ElementFlags::DoNotMeasureText },
@@ -2426,6 +2414,13 @@ namespace tachyon
         void EndFieldBox();
         /// Adds `id` to the Tab order, unless it's disabled.
         void RegisterTabStop(ID id);
+        /// The PropagatesDescendantState ancestors of `leafID`'s element, innermost first.
+        static std::vector<ID> CollectPropagatedAncestors(const ElementStorage& storage, ID leafID);
+        /// The same into `out`, reusing its room.
+        static void CollectPropagatedAncestors(const ElementStorage& storage, ID leafID, std::vector<ID>& out);
+        /// Until set back to 0: the fields built fill the row they're in, at least `minWidth`
+        /// pixels wide, and a switch sits at the row's end (a node's property row, say).
+        void SetFieldRowFill(int32_t minWidth) { m_fieldRowFill = minWidth; }
         /// API misuse (e.g. an End without its Begin): logged once, and the caller carries on.
         static void ReportMisuse(const char* message);
         /// Closes a popup window whose state went, and gives its static ID back a few frames
@@ -2543,12 +2538,7 @@ namespace tachyon
         /// The bodies of the conditional Begin / End pairs (the public ones keep the open stacks).
         bool OpenMenu(ID menuID, const GUIContent& content, StyleRef buttonStyle, StyleRef menuStyle, StyleRef itemStyle, LayoutOverride&& constraints);
         void CloseMenu();
-        /// A tooltip's box: the plain one; a few lines; property help's, on the popup surface; an
-        /// error's, on the popup surface with an error border.
-        enum class TooltipBox : uint8_t { Plain, Lines, Help, Error };
         bool OpenTooltip(ID targetID, TooltipBox box = TooltipBox::Plain);
-        /// A node socket's tooltip: its pin's name, type and value, and a wired input's source.
-        void ShowPinTooltip(const NodeGraph& view, ID socketID, PropertyEndpoint pin, bool isOutput);
         /// Closes what OpenTooltip opened: the box and the window.
         void CloseTooltip();
         /// Text cut short, as last frame laid it out.
@@ -2754,10 +2744,6 @@ namespace tachyon
         /// Invalidates the scopes under the cursor and, on key input, the focused one.
         /// Call after hit-testing, before dispatch.
         void        InvalidateCachedScopesForInput(ID overID);
-        /// The PropagatesDescendantState ancestors of `leafID`'s element, innermost first.
-        static std::vector<ID> CollectPropagatedAncestors(const ElementStorage& storage, ID leafID);
-        /// The same into `out`, reusing its room.
-        static void CollectPropagatedAncestors(const ElementStorage& storage, ID leafID, std::vector<ID>& out);
         /// Before construction: a tooltip or context menu on an element that takes its parts'
         /// states (PropagatesDescendantState) is for those parts too. Also notes the target's
         /// text cut short (FindCutShortText), with the pointer at `mousePos`.
@@ -2797,12 +2783,7 @@ namespace tachyon
         /// Calls onChanged of each docked panel holding one of `actedOn`, once each.
         void        ReportChangedPanels(std::vector<ID> actedOn);
 
-        /// Set by RenderNodeView around each renderBody; Start elsewhere.
-        TextAlign nodeRowTextAlign = TextAlign::Start;
-
-        /// When > 0, a Field() in a node row grows to fill the body with this minimum width.
-        /// Set by RenderNodeView around each renderBody; 0 elsewhere.
-        int32_t nodeRowFieldMinWidth = 0;
+        int32_t m_fieldRowFill = 0;   ///< SetFieldRowFill
 
         bool BeginDockingFrame();
         void EndDockingFrame();
@@ -2810,8 +2791,6 @@ namespace tachyon
         ID activeWindowID { ID::Invalid() };
         std::vector<bool> m_windowIdScopeStack;
 
-        /// The node view's breadcrumb, zoom controls and minimap, over its canvas.
-        void EmitNodeViewOverlays(NodeViewRef view, ID canvasID);
 
         /// Each window's title bar, from its last BeginTitleBar / EndTitleBar.
         struct TitleBarInfo { ID barID = ID::Invalid(); ID maximizeID = ID::Invalid(); std::vector<ID> captions; };

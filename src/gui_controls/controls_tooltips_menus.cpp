@@ -155,40 +155,11 @@ namespace tachyon
         CloseTooltip();
     }
 
-    void GUIApplication::ShowPinTooltip(const NodeGraph& view, ID socketID, PropertyEndpoint pin, bool isOutput)
-    {
-        const NodeProperty& prop = view.nodes[size_t(pin.nodeIdx)].properties[size_t(pin.propIdx)];
-        if ((prop.name.empty() && prop.type.empty() && !prop.value) || !OpenTooltip(socketID, TooltipBox::Lines))
-            return;
-        auto line = [this](std::string_view text, StyleRef style) {
-            if (!text.empty())
-                RegisterElement(tachyon::Element{ .id = idManager.AllocateDynamicID(), .styleRef = style,
-                                                  .flags = ElementFlags::NoInput }, text, LayoutOverride{});
-        };
-        // "Strength  float  0.75"
-        RegisterElement(tachyon::Element{ .id = idManager.AllocateDynamicID(), .styleRef = theme.tooltipPinRowStyleRef,
-                                          .flags = ElementFlags::NoInput }, LayoutOverride{});
-        VERIFY(elementStorage.BeginChildren());
-        line(prop.name, theme.tooltipTextStyleRef);
-        line(prop.type, theme.tooltipPinTypeStyleRef);
-        if (prop.value)
-            line(prop.value(), theme.tooltipPinValueStyleRef);
-        VERIFY(elementStorage.EndChildren());
-        // "from Source.Value"
-        if (!isOutput && prop.input && prop.input->valid() && size_t(prop.input->nodeIdx) < view.nodes.size())
-        {
-            const NodeModel& source = view.nodes[size_t(prop.input->nodeIdx)];
-            std::string from = "from " + source.title;
-            if (size_t(prop.input->propIdx) < source.properties.size() && !source.properties[size_t(prop.input->propIdx)].name.empty())
-                from += "." + source.properties[size_t(prop.input->propIdx)].name;
-            line(from, theme.tooltipNoteStyleRef);
-        }
-        CloseTooltip();
-    }
+    bool GUIApplication::BeginTooltip(ID targetID) { return BeginTooltip(targetID, TooltipBox::Plain); }
 
-    bool GUIApplication::BeginTooltip(ID targetID)
+    bool GUIApplication::BeginTooltip(ID targetID, TooltipBox box)
     {
-        const bool open = OpenTooltip(targetID);
+        const bool open = OpenTooltip(targetID, box);
         m_tooltipOpen.push_back(open);
         return open;
     }

@@ -1,5 +1,19 @@
 # Node view
 
+- The node view is in the nodes library, not in `GUIApplication`:
+  - link `TachyonUI::gui_nodes` and include `<gui_nodes/gui_nodes.h>`
+  - it's in namespace `tachyon::nodes`, as are its types and functions (`nodes::NodeView`,
+    `nodes::CommitNodeViewEdit`)
+  - `RenderNodeView` and `NodeText` take the app first, then a `nodes::Context` your app owns,
+    for example a member of your app class:
+
+    ```cpp
+    nodes::Context nodesContext;   // a member of your app class
+    nodes::RenderNodeView(*this, nodesContext, graph);
+    ```
+
+  - its styles and sizes (`nodeGridSize`, `socketSize`) are in `nodes::GetStyles(app, nodesContext)`
+
 ## RenderNodeView
 
 A graph editor. It has:
@@ -19,8 +33,8 @@ places (see [Several views of one graph](#several-views-of-one-graph)):
 - `NodeViewState`: how one view shows it, its pan and zoom, selection and menus.
 
 ```cpp
-void RenderNodeView(NodeViewRef view);   // a NodeView, or { graph, state }
-void NodeText(std::string_view text);
+void RenderNodeView(GUIApplication& app, Context& context, nodes::NodeViewRef view);   // a nodes::NodeView, or { graph, state }
+void NodeText(GUIApplication& app, Context& context, std::string_view text);
 ```
 
 **`NodeModel`** describes one node:
@@ -47,11 +61,11 @@ void NodeText(std::string_view text);
   - It doesn't collapse.
 
   ```cpp
-  NodeModel waypoint;
+  nodes::NodeModel waypoint;
   waypoint.stableID = idManager.CreateStaticID();
   waypoint.reroute  = true;
   waypoint.pos      = { 240, 96 };   // its square's top-left; the dot is one grid cell in
-  waypoint.properties.push_back(NodeProperty{ .input = PropertyEndpoint{}, .output = true });
+  waypoint.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{}, .output = true });
   ```
 
 **`NodeProperty`** describes one row:
@@ -91,7 +105,7 @@ Field(gain, TextEditBehavior::ContinuousUpdate, NumericFieldConfig<float>{ .deci
 - `canConnect(view, output, input)`: return false to refuse a wire.
 
   ```cpp
-  view.canConnect = [](const NodeGraph& v, PropertyEndpoint o, PropertyEndpoint i)
+  view.canConnect = [](const nodes::NodeGraph& v, nodes::PropertyEndpoint o, nodes::PropertyEndpoint i)
   {
       return v.nodes[o.nodeIdx].properties[o.propIdx].socketColor
           == v.nodes[i.nodeIdx].properties[i.propIdx].socketColor;   // same color only
@@ -104,12 +118,12 @@ Field(gain, TextEditBehavior::ContinuousUpdate, NumericFieldConfig<float>{ .deci
     transitions once the history lets go of the edit's step, in its `drop`.
 
   ```cpp
-  view.onEdit = [this](const NodeViewEdit& edit)
+  view.onEdit = [this](const nodes::NodeViewEdit& edit)
   {
       commandManager.History().Push({ .description = "Edit node graph",
-          .undo = [this, edit] { ApplyNodeViewEdit(view, edit, true); },
-          .redo = [this, edit] { ApplyNodeViewEdit(view, edit, false); },
-          .drop = [this, edit](bool undone) { ReleaseNodeViewEditIDs(idManager, edit, undone); } });
+          .undo = [this, edit] { nodes::ApplyNodeViewEdit(view, edit, true); },
+          .redo = [this, edit] { nodes::ApplyNodeViewEdit(view, edit, false); },
+          .drop = [this, edit](bool undone) { nodes::ReleaseNodeViewEditIDs(idManager, edit, undone); } });
       commandManager.History().EndMerge();
   };
   ```
@@ -127,15 +141,15 @@ Field(gain, TextEditBehavior::ContinuousUpdate, NumericFieldConfig<float>{ .deci
   for (int n = 0; n < int(view.nodes.size()); ++n)
       if (view.selectedNodeIDs.contains(view.nodes[n].stableID))
           selected.push_back(n);
-  CommitNodeViewEdit(view, RemoveNodesEdit(view, selected));
+  nodes::CommitNodeViewEdit(view, nodes::RemoveNodesEdit(view, selected));
   ```
 
   To wire a new node in the same step, add the rewire to its edit:
 
   ```cpp
-  NodeViewEdit edit = AddNodeEdit(view, std::move(node));
+  nodes::NodeViewEdit edit = nodes::AddNodeEdit(view, std::move(node));
   edit.rewires.push_back({ .input = { edit.nodes[0].index, 0 }, .from = {}, .to = output });
-  CommitNodeViewEdit(view, edit);
+  nodes::CommitNodeViewEdit(view, edit);
   ```
 
 - `selectedNodeIDs`: the selected nodes, by `stableID`. When it changes, however it
@@ -156,7 +170,7 @@ Field(gain, TextEditBehavior::ContinuousUpdate, NumericFieldConfig<float>{ .deci
     instead.
 
   ```cpp
-  view.onWireDroppedOnCanvas = [this](PropertyEndpoint from, bool fromOutput, float2 at)
+  view.onWireDroppedOnCanvas = [this](nodes::PropertyEndpoint from, bool fromOutput, float2 at)
   {
       OpenNodePicker(from, fromOutput, at);   // your app's list of nodes to add there
   };
@@ -190,7 +204,7 @@ Field(gain, TextEditBehavior::ContinuousUpdate, NumericFieldConfig<float>{ .deci
   node positions, as the view was last drawn.
 
   ```cpp
-  const float2 at = NodeViewScreenToCanvas(view, event.state.screenPos);
+  const float2 at = nodes::NodeViewScreenToCanvas(view, event.state.screenPos);
   ```
 
 - `onBreadcrumb(index)`: breadcrumb clicks.
@@ -235,7 +249,7 @@ Field(gain, TextEditBehavior::ContinuousUpdate, NumericFieldConfig<float>{ .deci
   - Hovering, clicking and the wire menu work the same on both.
 
   ```cpp
-  view.wireShape = NodeWireShape::Curved;
+  view.wireShape = nodes::NodeWireShape::Curved;
   ```
 
 **Frames.** A frame (a comment box) is a titled, colored box behind a group of nodes, to
@@ -252,7 +266,7 @@ the back.
 - `collapsed`: shown as one node instead (see below)
 
 ```cpp
-view.frames.push_back(NodeFrame{ .stableID = idManager.CreateStaticID(), .title = "Lighting",
+view.frames.push_back(nodes::NodeFrame{ .stableID = idManager.CreateStaticID(), .title = "Lighting",
                                  .color = { 0.42f, 0.61f, 1.0f, 1.0f }, .pos = { 0, -48 }, .size = { 480, 288 } });
 ```
 
@@ -283,10 +297,10 @@ What it does:
 ```cpp
 view.onFrameContextMenu = [this](int frame)
 {
-    MenuItem("Rename", [this, frame] { RenameFrame(view, frame); });
+    MenuItem("Rename", [this, frame] { nodes::RenameFrame(view, frame); });
     MenuItem("Delete frame", [this, frame] {
         const int only[] = { frame };
-        CommitNodeViewEdit(view, RemoveFramesEdit(view, only));   // its nodes stay
+        nodes::CommitNodeViewEdit(view, nodes::RemoveFramesEdit(view, only));   // its nodes stay
     });
 };
 ```
@@ -308,7 +322,7 @@ view.onFrameContextMenu = [this](int frame)
   - `CollapseFrameEdit(view, frame, collapse)` makes the same edit, noting what it holds.
 
 ```cpp
-CommitNodeViewEdit(view, CollapseFrameEdit(view, frame, true));
+nodes::CommitNodeViewEdit(view, nodes::CollapseFrameEdit(view, frame, true));
 ```
 
 In `gui_node_view_helpers.h`:
@@ -326,16 +340,16 @@ In `gui_node_view_helpers.h`:
 - `FrameTitleAtCanvasPos(view, canvasPos)` is the frame whose title is at a point.
 
 ```cpp
-NodeFrame frame = FrameAroundNodes(view, selected);   // std::vector<int> of node indices
+nodes::NodeFrame frame = nodes::FrameAroundNodes(view, selected);   // std::vector<int> of node indices
 frame.stableID = idManager.CreateStaticID();
 frame.title    = "Lighting";
-CommitNodeViewEdit(view, AddFrameEdit(view, std::move(frame)));
+nodes::CommitNodeViewEdit(view, nodes::AddFrameEdit(view, std::move(frame)));
 ```
 
 A "Group selection" command (the showcase's Ctrl+G) is one call:
 
 ```cpp
-CommitNodeViewEdit(view, GroupSelectionEdit(view, NodeFrame{
+nodes::CommitNodeViewEdit(view, nodes::GroupSelectionEdit(view, nodes::NodeFrame{
     .stableID = idManager.CreateStaticID(), .title = "Group" }));
 ```
 
@@ -367,7 +381,7 @@ all of them when none is selected.
 
 ```cpp
 MenuItem(view.selectedNodeIDs.empty() ? "Frame all" : "Frame selection",
-         [this] { FrameSelectedNodes(view); });
+         [this] { nodes::FrameSelectedNodes(view); });
 ```
 
 **Keys**, while the canvas has focus (click its background):
@@ -427,16 +441,16 @@ Classes: `node-view`, `node`, `node-reroute`, `node-header`, `node-title`, `node
 `node-view-minimap`. Palette: `--node-bg` and `--node-border` for a node's body and edge.
 
 ```cpp
-NodeModel mix;
+nodes::NodeModel mix;
 mix.stableID = idManager.CreateStaticID();
 mix.title    = "Mix";
-mix.properties.push_back(NodeProperty{ .input = PropertyEndpoint{}, .renderBody = [this] { NodeText("Strength"); },
+mix.properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{}, .renderBody = [this] { nodes::NodeText(*this, nodesContext, "Strength"); },
                                        .name = "Strength", .type = "float", .value = [this] { return std::format("{:.2f}", strength); } });
-mix.properties.push_back(NodeProperty{ .output = true, .renderBody = [this] { Label("Gain"); Field(gain); } });
+mix.properties.push_back(nodes::NodeProperty{ .output = true, .renderBody = [this] { Label("Gain"); Field(gain); } });
 view.nodes.push_back(std::move(mix));
 
 // Each frame, inside a sized container:
-RenderNodeView(view);
+nodes::RenderNodeView(*this, nodesContext, view);
 ```
 
 ## Several views of one graph
@@ -445,12 +459,12 @@ A graph can show in more than one place at once, for example in two panels side 
 Keep the graph once, as a `NodeGraph`, and a `NodeViewState` for each view of it:
 
 ```cpp
-NodeGraph     graph;          // the document's: nodes, frames, wires, onEdit, canConnect
-NodeViewState left, right;    // each panel's: pan, zoom, selection, menus
+nodes::NodeGraph     graph;          // the document's: nodes, frames, wires, onEdit, canConnect
+nodes::NodeViewState left, right;    // each panel's: pan, zoom, selection, menus
 
 // Each frame, in each panel:
-RenderNodeView({ graph, left });
-RenderNodeView({ graph, right });
+nodes::RenderNodeView(*this, nodesContext, { graph, left });
+nodes::RenderNodeView(*this, nodesContext, { graph, right });
 ```
 
 - Each view pans, zooms and selects on its own.
@@ -470,10 +484,10 @@ RenderNodeView({ graph, right });
   Keep one spare for that; the views catch up when they next draw.
 
   ```cpp
-  NodeViewState noView;   // for undo and redo
-  graph.onEdit = [this](const NodeViewEdit& edit) {
-      history.Push({ .undo = [this, edit] { ApplyNodeViewEdit({ graph, noView }, edit, /*undo*/ true); },
-                     .redo = [this, edit] { ApplyNodeViewEdit({ graph, noView }, edit, /*undo*/ false); } });
+  nodes::NodeViewState noView;   // for undo and redo
+  graph.onEdit = [this](const nodes::NodeViewEdit& edit) {
+      history.Push({ .undo = [this, edit] { nodes::ApplyNodeViewEdit({ graph, noView }, edit, /*undo*/ true); },
+                     .redo = [this, edit] { nodes::ApplyNodeViewEdit({ graph, noView }, edit, /*undo*/ false); } });
   };
   ```
 
@@ -546,13 +560,13 @@ Classes: `node-state`, `node-header-state`, `node-transition-label`, `node-trans
 `node-state-nested-mark` and `node-state-nested` (its two boxes).
 
 ```cpp
-view.kind  = NodeViewKind::StateMachine;
-view.nodes = { NodeModel{ .stableID = sleep,  .title = "Sleep",  .pos = { -320, -140 } },
-               NodeModel{ .stableID = patrol, .title = "Patrol", .pos = { 80, -140 } } };
+view.kind  = nodes::NodeViewKind::StateMachine;
+view.nodes = { nodes::NodeModel{ .stableID = sleep,  .title = "Sleep",  .pos = { -320, -140 } },
+               nodes::NodeModel{ .stableID = patrol, .title = "Patrol", .pos = { 80, -140 } } };
 view.transitions  = { { .stableID = ids.CreateStaticID(), .from = sleep,  .to = patrol, .label = "noise" },
                       { .stableID = ids.CreateStaticID(), .from = patrol, .to = sleep,  .label = "tired" } };
 view.initialState = sleep;
-RenderNodeView(view);
+nodes::RenderNodeView(*this, nodesContext, view);
 ```
 
 ---

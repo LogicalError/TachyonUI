@@ -56,7 +56,6 @@ namespace tachyon
     TEST(ColorContextTest, AThemeLoadDropsEveryHeldStyle)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         color::Context context;
         color::GetStyles(app, context);   // looked up at this load
@@ -82,7 +81,6 @@ namespace tachyon
     TEST(SwatchSlotsTest, AThemeReloadDropsTheirStyles)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID swatch = ID{ .value{ .integer = 42 } };
         app.Frame([&] { app.BeginRootWindow(); app.AppColorStyle(swatch, color4f{ 1, 0, 0, 1 }); app.EndRootWindow(); });
@@ -107,7 +105,6 @@ namespace tachyon
     TEST(LabelGroupSubsystemTest, OnPreConstructResetsTransientsButKeepsPersistent)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         auto ctx = MakeCtx(app);
 
@@ -145,7 +142,6 @@ namespace tachyon
     TEST(LabelGroupSubsystemTest, OnPostConstructClearsEdgeHoveredOnlyWhenNotHoveredOrDragging)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         auto ctx = MakeCtx(app);
 
@@ -191,7 +187,6 @@ namespace tachyon
     TEST(LabelGroupSubsystemTest, NonResizableAutoSizesLabelWidthFromAccumulator)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         auto ctx = MakeCtx(app);
 
@@ -232,7 +227,6 @@ namespace tachyon
     TEST(LabelGroupSubsystemTest, GetActiveGroupReturnsNullOutsideNestingDepth)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -252,7 +246,6 @@ namespace tachyon
     TEST(LabelGroupSubsystemTest, IsBalancedTracksStack)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -282,7 +275,6 @@ namespace tachyon
     TEST(ButtonGroupSubsystemTest, EveryItemTakesTheItemStyle)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -302,7 +294,6 @@ namespace tachyon
     TEST(ButtonGroupSubsystemTest, GetActiveReturnsNullOutsideStack)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -322,7 +313,6 @@ namespace tachyon
     {
         // The solo-style revert must no-op on an Invalid firstRef, not dereference it.
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -341,7 +331,6 @@ namespace tachyon
     TEST(ButtonGroupSubsystemTest, IsBalancedTracksBothStacks)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -521,7 +510,6 @@ namespace tachyon
     TEST(WidgetBalanceTest, BeginAreaWithoutEndAreaIsSurvived)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         app.Frame([&]{
@@ -540,7 +528,6 @@ namespace tachyon
     TEST(WidgetBalanceTest, EndAreaWithoutBeginAreaIsSurvived)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         app.Frame([&]{

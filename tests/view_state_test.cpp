@@ -4,9 +4,9 @@
 #include <gtest/gtest.h>
 
 #include <gui_controls/gui_application.h>
-#include <gui_controls/gui_view_state.h>
 #include <gui_curves/gui_curves.h>
 #include <gui_views/gui_views.h>
+#include <gui_nodes/gui_nodes.h>
 
 namespace tachyon
 {
@@ -14,12 +14,12 @@ namespace tachyon
     {
         TEST(ViewState, ANodeViewsPanAndZoomComeBack)
         {
-            NodeView view;
+            nodes::NodeView view;
             view.transform.r0 = float3{ 1.5f, 0.0f, 120.0f };
             view.transform.r1 = float3{ 0.0f, 1.5f, -40.0f };
             const std::string saved = SaveViewState(view);
 
-            NodeView again;
+            nodes::NodeView again;
             ASSERT_TRUE(RestoreViewState(again, saved));
             EXPECT_EQ(again.transform, view.transform);
         }
@@ -27,7 +27,7 @@ namespace tachyon
         // A damaged state: numbers that would leave the view unusable are refused.
         TEST(ViewState, AnUnusableViewIsRefused)
         {
-            NodeView view;
+            nodes::NodeView view;
             view.transform.r0 = float3{ 2.0f, 0.0f, 5.0f };
             EXPECT_FALSE(RestoreViewState(view, R"({"transform":[0,0,10,0,0,20]})")) << "no scale: can't be inverted";
             EXPECT_EQ(view.transform.r0.x, 2.0f);
@@ -74,7 +74,7 @@ namespace tachyon
 
         TEST(ViewState, TextItCantReadChangesNothing)
         {
-            NodeView view;
+            nodes::NodeView view;
             view.transform.r0 = float3{ 2.0f, 0.0f, 5.0f };
             const float3x2 before = view.transform;
             for (std::string_view text : { "", "not json", "{}", R"({"transform":[1,2]})", R"({"transform":"x"})" })

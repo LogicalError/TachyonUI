@@ -310,7 +310,7 @@ curves::CurveField(*this, curvesContext, idManager.AllocateDynamicID("falloff"),
   - For example, a key dragged in the left editor moves in the right one too.
   - A key deleted in one leaves the others' selections the next time they draw.
 - A field returns true after a change made in it; the others don't.
-- `SaveViewState` and `RestoreViewState` take a `CurveViewState`, to keep an editor panel's
+- `curves::SaveViewState` and `curves::RestoreViewState` take a `curves::CurveViewState`, to keep an editor panel's
   zoom with its layout.
 
 ## Presets

@@ -1,8 +1,9 @@
 #include "application.h"
 #include <gui_dialogs/gui_dialogs.h>
 #include <app_controls/gui_file_thumbnails.h>
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
 #include <gui_core/diagnostics/gui_logging.h>
+#include <gui_nodes/gui_nodes.h>
 
 //
 // The Misc panel: drawing, icon buttons, rich text, image thumbnails and the clipboard's image
@@ -111,7 +112,7 @@ namespace tachyon
             {
                 const StyleManager& sm = styleManager;
                 const IntRect inner = ctx.ElementInnerRect();
-                RenderCanvasGrid(ctx, sm.Px(16), theme.GetColor("--canvas-dot"), sm.Px(2.0f), int2{ sm.Px(8), sm.Px(8) },
+                nodes::RenderCanvasGrid(ctx, sm.Px(16), theme.GetColor("--canvas-dot"), sm.Px(2.0f), int2{ sm.Px(8), sm.Px(8) },
                                  IntRect{ 0, 0, inner.w, inner.h });
 
                 const float s  = std::min(float(inner.w) / 420.0f, float(inner.h) / 200.0f);

@@ -4,8 +4,7 @@
 #include <gui_core/diagnostics/gui_logging.h>
 #include <gui_core/input/gui_command_manager.h> // CommandMode enum (why is this defined here?)
 #include <gui_core/diagnostics/gui_profiler.h>  // Diagnostics::IsProfilingEnabled (profiler panel cache opt-out)
-#include <gui_controls/gui_node_view_helpers.h> // ApplyNodeViewEdit (node-view undo)
-#include <gui_controls/gui_view_state.h>
+#include <gui_nodes/gui_node_view_helpers.h> // ApplyNodeViewEdit (node-view undo)
 #include <gui_core/gui_json.h>
 #if TACHYON_D3D12
 #include <gui_core/graphics/d3d12/d3d12_graphics_context.h>
@@ -14,6 +13,7 @@
 #include <gui_core/graphics/vulkan/vk_window_context.h>
 #include <gui_curves/gui_curves.h>
 #include <gui_color/gui_color.h>
+#include <gui_nodes/gui_nodes.h>
 #endif
 
 #include <algorithm>
@@ -203,11 +203,11 @@ namespace tachyon
 
         // Made on first use, so some may never have been.
         const auto release = [this](ID id) { if (id != ID::Invalid()) idManager.ReleaseStaticID(id); };
-        for (const NodeGraph* view : { &showcase.nodeGraph, &showcase.enemyMachine, &showcase.combatMachine })
+        for (const nodes::NodeGraph* view : { &showcase.nodeGraph, &showcase.enemyMachine, &showcase.combatMachine })
         {
-            for (const NodeModel& node : view->nodes)                  release(node.stableID);
-            for (const NodeFrame& frame : view->frames)                release(frame.stableID);
-            for (const StateTransition& transition : view->transitions) release(transition.stableID);
+            for (const nodes::NodeModel& node : view->nodes)                  release(node.stableID);
+            for (const nodes::NodeFrame& frame : view->frames)                release(frame.stableID);
+            for (const nodes::StateTransition& transition : view->transitions) release(transition.stableID);
         }
         for (const app_controls::TimelineTrack& track : animation.tracks)
         {
@@ -249,33 +249,33 @@ namespace tachyon
         GUIApplication::Cleanup();
     }
 
-    void Application::SetUpNodeGraphView(NodeViewState& view)
+    void Application::SetUpNodeGraphView(nodes::NodeViewState& view)
     {
-        NodeViewState* const self = &view;
+        nodes::NodeViewState* const self = &view;
         view.commandMode = nodeViewMode;
         view.breadcrumb  = { "Graphs", "Terrain material" };
 
         // A new wire dropped on the empty canvas: a reroute there, of the wire's kind, wired
         // to where the wire came from. An app would offer the nodes it could take.
-        self->onWireDroppedOnCanvas = [this, self](PropertyEndpoint from, bool fromOutput, float2 at)
+        self->onWireDroppedOnCanvas = [this, self](nodes::PropertyEndpoint from, bool fromOutput, float2 at)
         {
-            const NodeViewRef shown{ showcase.nodeGraph, *self };
+            const nodes::NodeViewRef shown{ showcase.nodeGraph, *self };
             // Added and wired in one step, so one undo takes both back.
-            NodeViewEdit edit = AddNodeEdit(shown, RerouteNode(at,
+            nodes::NodeViewEdit edit = nodes::AddNodeEdit(shown, RerouteNode(at,
                 shown.graph.nodes[size_t(from.nodeIdx)].properties[size_t(from.propIdx)].socketColor));
-            const PropertyEndpoint added{ edit.nodes[0].index, 0 };
+            const nodes::PropertyEndpoint added{ edit.nodes[0].index, 0 };
             if (fromOutput)
                 edit.rewires.push_back({ .input = added, .from = {}, .to = from });
             else
                 edit.rewires.push_back({ .input = from, .from = {}, .to = added });
-            CommitNodeViewEdit(shown, edit);
+            nodes::CommitNodeViewEdit(shown, edit);
         };
 
         // The selection changing, as a properties panel would follow it.
         self->onSelectionChanged = [this, self]
         {
             std::string titles;
-            for (const NodeModel& node : showcase.nodeGraph.nodes)
+            for (const nodes::NodeModel& node : showcase.nodeGraph.nodes)
                 if (self->selectedNodeIDs.contains(node.stableID))
                     titles += (titles.empty() ? "" : ", ") + node.title;
             TACHYON_LOG_INFO(kLogShowcase, "Node selection: {}", titles.empty() ? std::string("none") : titles);
@@ -295,19 +295,19 @@ namespace tachyon
             }
             EndMenu();   // also while it's closed
             MenuItem("Add Reroute here", [this, self, at] {
-                CommitNodeViewEdit({ showcase.nodeGraph, *self }, AddNodeEdit({ showcase.nodeGraph, *self }, RerouteNode(at, { 0.20f, 0.75f, 0.72f, 1.0f })));
+                nodes::CommitNodeViewEdit({ showcase.nodeGraph, *self }, nodes::AddNodeEdit({ showcase.nodeGraph, *self }, RerouteNode(at, { 0.20f, 0.75f, 0.72f, 1.0f })));
             });
             MenuSeparator();
             const bool selection = !self->selectedNodeIDs.empty();
-            MenuItem(selection ? "Frame selection" : "Frame all", [this, self] { FrameSelectedNodes({ showcase.nodeGraph, *self }); });
-            const bool curved = showcase.nodeGraph.wireShape == NodeWireShape::Curved;
+            MenuItem(selection ? "Frame selection" : "Frame all", [this, self] { nodes::FrameSelectedNodes({ showcase.nodeGraph, *self }); });
+            const bool curved = showcase.nodeGraph.wireShape == nodes::NodeWireShape::Curved;
             MenuItem(curved ? "Show grid aligned wires" : "Show curved wires", [this, curved] {
-                showcase.nodeGraph.wireShape = curved ? NodeWireShape::Orthogonal : NodeWireShape::Curved;
+                showcase.nodeGraph.wireShape = curved ? nodes::NodeWireShape::Orthogonal : nodes::NodeWireShape::Curved;
             });
             // An empty frame where it was clicked, its title bar's left end there.
             MenuItem("Add frame here", [this, self, at] {
-                const int g = std::max(1, theme.nodeGridSize);
-                CommitNodeViewEdit({ showcase.nodeGraph, *self }, AddFrameEdit({ showcase.nodeGraph, *self }, NodeFrame{
+                const int g = std::max(1, nodes::GetStyles(*this, nodesContext).nodeGridSize);
+                nodes::CommitNodeViewEdit({ showcase.nodeGraph, *self }, nodes::AddFrameEdit({ showcase.nodeGraph, *self }, nodes::NodeFrame{
                     .stableID = idManager.CreateStaticID(), .title = "Frame",
                     .pos = { int32_t(at.x), int32_t(at.y) }, .size = { 24 * g, 14 * g } }));
             });
@@ -315,10 +315,10 @@ namespace tachyon
         // A frame's menu: rename it, tint it, or take it away (its nodes stay).
         self->onFrameContextMenu = [this, self](int frame)
         {
-            MenuItem("Rename", [this, self, frame] { RenameFrame({ showcase.nodeGraph, *self }, frame); });
+            MenuItem("Rename", [this, self, frame] { nodes::RenameFrame({ showcase.nodeGraph, *self }, frame); });
             const bool collapsed = showcase.nodeGraph.frames[size_t(frame)].collapsed;
             MenuItem(collapsed ? "Expand" : "Collapse", [this, self, frame, collapsed] {
-                CommitNodeViewEdit({ showcase.nodeGraph, *self }, CollapseFrameEdit({ showcase.nodeGraph, *self }, frame, !collapsed));
+                nodes::CommitNodeViewEdit({ showcase.nodeGraph, *self }, nodes::CollapseFrameEdit({ showcase.nodeGraph, *self }, frame, !collapsed));
             });
             if (BeginMenu("Color"))
             {
@@ -336,10 +336,10 @@ namespace tachyon
                     const bool current = showcase.nodeGraph.frames[size_t(frame)].color == tint.color;
                     if (current) BeginSelected();
                     MenuItem(tint.name, [this, self, frame, color = tint.color] {
-                        const NodeViewRef shown{ showcase.nodeGraph, *self };
-                        NodeFrame tinted = shown.graph.frames[size_t(frame)];
+                        const nodes::NodeViewRef shown{ showcase.nodeGraph, *self };
+                        nodes::NodeFrame tinted = shown.graph.frames[size_t(frame)];
                         tinted.color = color;
-                        CommitNodeViewEdit(shown, NodeViewEdit{ .frameChanges = { { frame, shown.graph.frames[size_t(frame)], tinted } } });
+                        nodes::CommitNodeViewEdit(shown, nodes::NodeViewEdit{ .frameChanges = { { frame, shown.graph.frames[size_t(frame)], tinted } } });
                     });
                     if (current) EndSelected();
                 }
@@ -348,7 +348,7 @@ namespace tachyon
             MenuSeparator();
             MenuItem({ showcase.deleteIcon, "Delete frame" }, [this, self, frame] {
                 const int only[] = { frame };
-                CommitNodeViewEdit({ showcase.nodeGraph, *self }, RemoveFramesEdit({ showcase.nodeGraph, *self }, only));
+                nodes::CommitNodeViewEdit({ showcase.nodeGraph, *self }, nodes::RemoveFramesEdit({ showcase.nodeGraph, *self }, only));
             });
         };
         self->onNodeContextMenu = [this, self](int node)
@@ -357,13 +357,13 @@ namespace tachyon
             // node, reroutes aside, or delete it, saying how much that is.
             const bool collapse = !showcase.nodeGraph.nodes[size_t(node)].collapsed;
             MenuItem(collapse ? "Collapse" : "Expand", [this, self, collapse] {
-                const NodeViewRef shown{ showcase.nodeGraph, *self };
-                NodeViewEdit edit;
+                const nodes::NodeViewRef shown{ showcase.nodeGraph, *self };
+                nodes::NodeViewEdit edit;
                 for (int n = 0; n < int(shown.graph.nodes.size()); ++n)
-                    if (const NodeModel& other = shown.graph.nodes[size_t(n)];
+                    if (const nodes::NodeModel& other = shown.graph.nodes[size_t(n)];
                         shown.state.selectedNodeIDs.contains(other.stableID) && !other.reroute && other.collapsed != collapse)
                         edit.collapses.push_back({ n, other.collapsed, collapse });
-                CommitNodeViewEdit(shown, edit);
+                nodes::CommitNodeViewEdit(shown, edit);
             });
             // A frame round the selection, the selected frames in it too.
             MenuItem("Group selection", "Ctrl G", [this, self] { GroupSelection(*self); });
@@ -413,7 +413,7 @@ namespace tachyon
         commandManager.RegisterCommand(stateMachineMode, showcase.deleteIcon, tachyon::KeyCode::Delete, tachyon::KeyModifier::None,
                                        [this]() { if (FocusedStateMachine()) DeleteSelectedStates(FocusedMachineView()); }, "Delete States");
         commandManager.RegisterCommand(stateMachineMode, showcase.frameSelectedIcon, tachyon::KeyCode::KeyF, tachyon::KeyModifier::None,
-                                       [this]() { if (FocusedStateMachine()) FrameSelectedNodes(FocusedMachineView()); },
+                                       [this]() { if (FocusedStateMachine()) nodes::FrameSelectedNodes(FocusedMachineView()); },
                                        "Frame Selected");
         hierarchyMode = commandManager.RegisterMode("Hierarchy");
         hierarchyDelete = commandManager.RegisterCommand(hierarchyMode, showcase.deleteIcon, tachyon::KeyCode::Delete, tachyon::KeyModifier::None,
@@ -425,7 +425,7 @@ namespace tachyon
             [this]()
             {
                 TACHYON_LOG_INFO(kLogShowcase, "Reset view");
-                if (NodeViewState* view = FocusedGraphView())
+                if (nodes::NodeViewState* view = FocusedGraphView())
                     view->transform = tachyon::float3x2::Identity();
             },
             "Reset view"
@@ -486,11 +486,11 @@ namespace tachyon
             []() { TACHYON_LOG_INFO(kLogShowcase, "Hold end: Pan View"); },
             "Pan View (hold)");
 
-        // NodeView - graph navigation
-        commandManager.RegisterCommand(nodeViewMode, showcase.frameSelectedIcon, tachyon::KeyCode::KeyF,  tachyon::KeyModifier::None, [this]() { if (NodeViewState* view = FocusedGraphView()) FrameSelectedNodes({ showcase.nodeGraph, *view }); }, "Frame Selected");
+        // nodes::NodeView - graph navigation
+        commandManager.RegisterCommand(nodeViewMode, showcase.frameSelectedIcon, tachyon::KeyCode::KeyF,  tachyon::KeyModifier::None, [this]() { if (nodes::NodeViewState* view = FocusedGraphView()) nodes::FrameSelectedNodes({ showcase.nodeGraph, *view }); }, "Frame Selected");
         commandManager.RegisterCommand(nodeViewMode,                         tachyon::KeyCode::KeyA,  tachyon::KeyModifier::None, []() { TACHYON_LOG_INFO(kLogShowcase, "Command: {}", "Frame All"); }, "Frame All");
         commandManager.RegisterCommand(nodeViewMode,                         tachyon::KeyCode::Space, tachyon::KeyModifier::None, []() { TACHYON_LOG_INFO(kLogShowcase, "Command: {}", "Search Nodes"); }, "Search Nodes");
-        commandManager.RegisterCommand(nodeViewMode,                         tachyon::KeyCode::KeyG,  tachyon::KeyModifier::Control, [this]() { if (NodeViewState* view = FocusedGraphView()) GroupSelection(*view); }, "Group Selection");
+        commandManager.RegisterCommand(nodeViewMode,                         tachyon::KeyCode::KeyG,  tachyon::KeyModifier::Control, [this]() { if (nodes::NodeViewState* view = FocusedGraphView()) GroupSelection(*view); }, "Group Selection");
 
         // Sculpt - brush operations.
         commandManager.RegisterCommand(sculptMode,                  tachyon::KeyCode::LeftBracket,  tachyon::KeyModifier::None, []() { TACHYON_LOG_INFO(kLogShowcase, "Command: {}", "Decrease Brush Size"); }, "Decrease Brush Size");
@@ -510,92 +510,92 @@ namespace tachyon
 
             // NodeText aligns to its socket (output => right, input => left,
             // pass-through => centred); editable rows use Label + Field.
-            NodeModel src;
+            nodes::NodeModel src;
             src.title = "Source";
             src.pos   = { styleManager.Px(-340), styleManager.Px(-140) };
-            src.properties.push_back(NodeProperty
+            src.properties.push_back(nodes::NodeProperty
             {
                 .output      = true,
-                .renderBody  = [this]() { NodeText(showcase.nodeName); },   // output => right-aligned
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, showcase.nodeName); },   // output => right-aligned
                 .socketColor = kTeal
             });
-            src.properties.push_back(NodeProperty
+            src.properties.push_back(nodes::NodeProperty
             {
                 .output      = true,
                 .renderBody  = [this]() { Label("Seed"); Field(showcase.nodeSeed); },
                 .socketColor = kAmber
             });
-            src.properties.push_back(NodeProperty
+            src.properties.push_back(nodes::NodeProperty
             {
                 .output      = true,
                 .renderBody  = [this]() { Label("Enabled"); Switch(showcase.nodeEnabled); },
                 .socketColor = kPurple
             });
 
-            NodeModel mix;
+            nodes::NodeModel mix;
             mix.title = "Mix";
             mix.pos   = { styleManager.Px(40), styleManager.Px(-60) };
-            mix.properties.push_back(NodeProperty
+            mix.properties.push_back(nodes::NodeProperty
             {
-                .input       = PropertyEndpoint{},
-                .renderBody  = [this]() { NodeText("Strength"); },     // input => left-aligned
+                .input       = nodes::PropertyEndpoint{},
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, "Strength"); },     // input => left-aligned
                 .socketColor = kTeal
             });
-            mix.properties.push_back(NodeProperty
+            mix.properties.push_back(nodes::NodeProperty
             {
-                .input       = PropertyEndpoint{},
+                .input       = nodes::PropertyEndpoint{},
                 .renderBody  = [this]() { Label("Gain"); Field(showcase.nodeGain, TextEditBehavior::ContinuousUpdate, NumericFieldConfig<float>{ .decimals = 2 }); },
                 .socketColor = kAmber
             });
-            mix.properties.push_back(NodeProperty
+            mix.properties.push_back(nodes::NodeProperty
             {
-                .input       = PropertyEndpoint{},
+                .input       = nodes::PropertyEndpoint{},
                 .output      = true,
-                .renderBody  = [this]() { NodeText("Bypass"); },       // both dots => centred
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, "Bypass"); },       // both dots => centred
                 .socketColor = kPurple
             });
-            mix.properties.push_back(NodeProperty
+            mix.properties.push_back(nodes::NodeProperty
             {
                 .output      = true,
-                .renderBody  = [this]() { NodeText("Result"); },       // output => right-aligned
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, "Result"); },       // output => right-aligned
                 .socketColor = kTeal
             });
 
-            NodeModel out;
+            nodes::NodeModel out;
             out.title = "Output";
             out.pos   = { styleManager.Px(180), styleManager.Px(100) };
-            out.properties.push_back(NodeProperty
+            out.properties.push_back(nodes::NodeProperty
             {
-                .input       = PropertyEndpoint{},
-                .renderBody  = [this]() { NodeText("Value"); },        // input => left-aligned
+                .input       = nodes::PropertyEndpoint{},
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, "Value"); },        // input => left-aligned
                 .socketColor = kTeal     // accepts Mix.Result / Source.Name
             });
-            out.properties.push_back(NodeProperty
+            out.properties.push_back(nodes::NodeProperty
             {
-                .input       = PropertyEndpoint{},
+                .input       = nodes::PropertyEndpoint{},
                 .renderBody  = [this]() { Label("Tint"); Field(showcase.nodeGain); },
                 .socketColor = kPurple   // accepts Source.Enabled
             });
-            out.properties.push_back(NodeProperty
+            out.properties.push_back(nodes::NodeProperty
             {
                 .output      = true,
-                .renderBody  = [this]() { NodeText("Level"); },        // output => right-aligned
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, "Level"); },        // output => right-aligned
                 .socketColor = kAmber    // can feed Mix.Gain (a backward wire)
             });
 
             // Texture node: a square Image() preview filling its rows exactly. The
             // node sizes to it in whole grid cells; the output dot sits on the
             // image row's bottom grid line.
-            NodeModel tex;
+            nodes::NodeModel tex;
             tex.title = "Texture";
             tex.pos   = { styleManager.Px(-340), styleManager.Px(100) };
             {
-                const int rowPitch = 2 * theme.nodeGridSize;
+                const int rowPitch = 2 * nodes::GetStyles(*this, nodesContext).nodeGridSize;
                 const int margin   = styleManager.Px(8);     // matches the image style's margin
                 const int border   = styleManager.Px(1);     // .node border each side; subtract so image+margin
                 const int rowSpan  = 4;     // +border lands the node on a clean grid multiple
-                const int imgSide  = std::max(theme.nodeGridSize, rowSpan * rowPitch - 2 * margin - 2 * border);
-                tex.properties.push_back(NodeProperty
+                const int imgSide  = std::max(nodes::GetStyles(*this, nodesContext).nodeGridSize, rowSpan * rowPitch - 2 * margin - 2 * border);
+                tex.properties.push_back(nodes::NodeProperty
                 {
                     .output      = true,   // Color output - the dot sits at the image's bottom grid line
                     .renderBody  = [this, imgSide]() { Image(demoImageIndex, tachyon::uint2{ 64, 64 }, tachyon::LayoutOverride::FixedSize(Pixels{ imgSide }, Pixels{ imgSide })); },
@@ -617,7 +617,7 @@ namespace tachyon
             // Connection rule (delegate): only sockets of the same colour may
             // connect. Endpoints are bounds-checked before this is called.
             showcase.nodeGraph.canConnect =
-                [](const NodeGraph& v, PropertyEndpoint o, PropertyEndpoint i)
+                [](const nodes::NodeGraph& v, nodes::PropertyEndpoint o, nodes::PropertyEndpoint i)
                 {
                     return v.nodes[o.nodeIdx].properties[o.propIdx].socketColor
                          == v.nodes[i.nodeIdx].properties[i.propIdx].socketColor;
@@ -625,27 +625,27 @@ namespace tachyon
 
             // The view reports each edit once it is made; it goes on the app's undo history,
             // with the text edits.
-            showcase.nodeGraph.onEdit = [this](const NodeViewEdit& edit)
+            showcase.nodeGraph.onEdit = [this](const nodes::NodeViewEdit& edit)
             {
-                const auto shared = std::make_shared<const NodeViewEdit>(edit);
+                const auto shared = std::make_shared<const nodes::NodeViewEdit>(edit);
                 commandManager.History().Push({ .description = "Edit node graph",
-                    .undo = [this, shared] { ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, *shared, /*undo*/ true); },
-                    .redo = [this, shared] { ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, *shared, /*undo*/ false); },
-                    .drop = [this, shared](bool undone) { ReleaseNodeViewEditIDs(idManager, *shared, undone); } });
+                    .undo = [this, shared] { nodes::ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, *shared, /*undo*/ true); },
+                    .redo = [this, shared] { nodes::ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, *shared, /*undo*/ false); },
+                    .drop = [this, shared](bool undone) { nodes::ReleaseNodeViewEditIDs(idManager, *shared, undone); } });
                 commandManager.History().EndMerge();
             };
 
             // Delete removes the selected nodes, their wires with them, as one edit. Their IDs
             // stay taken while the edit can be undone; its step gives them back once it can't.
             commandManager.RegisterCommand(nodeViewMode, showcase.deleteIcon, tachyon::KeyCode::Delete, tachyon::KeyModifier::None,
-                                           [this]() { if (NodeViewState* view = FocusedGraphView()) DeleteSelectedNodes(*view); }, "Delete Nodes");
+                                           [this]() { if (nodes::NodeViewState* view = FocusedGraphView()) DeleteSelectedNodes(*view); }, "Delete Nodes");
 
             // One initial connection: Source.Name (0,0) output -> Mix.Strength (1,0) input,
             // through a reroute between them.
-            showcase.nodeGraph.nodes[1].properties[0].input = PropertyEndpoint{ 0, 0 };
-            const NodeViewEdit reroute = RerouteWireEdit({ showcase.nodeGraph, showcase.noView }, WireKey(1, 0), idManager.CreateStaticID(),
+            showcase.nodeGraph.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 0, 0 };
+            const nodes::NodeViewEdit reroute = nodes::RerouteWireEdit({ showcase.nodeGraph, showcase.noView }, nodes::WireKey(1, 0), idManager.CreateStaticID(),
                                                          { styleManager.Px(-120), styleManager.Px(-180) });
-            ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, reroute);
+            nodes::ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, reroute);
         }
 
         return true;

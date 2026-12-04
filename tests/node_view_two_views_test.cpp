@@ -1,4 +1,4 @@
-// One graph shown in two places: a NodeGraph and a NodeViewState for each view of it
+// One graph shown in two places: a nodes::NodeGraph and a nodes::NodeViewState for each view of it
 // (RenderNodeView({ graph, state })). Each view pans, zooms and selects on its own; an edit
 // made in one shows in both.
 
@@ -7,7 +7,8 @@
 #include "headless_gui_app.h"
 #include "misuse_reports.h"
 
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
+#include <gui_nodes/gui_nodes.h>
 
 namespace tachyon
 {
@@ -19,8 +20,9 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            NodeGraph      graph;
-            NodeViewState  left, right;
+            nodes::Context nodesContext;
+            nodes::NodeGraph      graph;
+            nodes::NodeViewState  left, right;
             ID             nodeA{}, nodeB{};
 
             void SetUp() override
@@ -29,8 +31,8 @@ namespace tachyon
                 nodeA = app.idManager.CreateStaticID();
                 nodeB = app.idManager.CreateStaticID();
                 graph.nodes = {
-                    NodeModel{ .stableID = nodeA, .title = "A", .pos = { 40, 40 },  .properties = { NodeProperty{ .output = true } } },
-                    NodeModel{ .stableID = nodeB, .title = "B", .pos = { 320, 160 }, .properties = { NodeProperty{ .input = PropertyEndpoint{} } } },
+                    nodes::NodeModel{ .stableID = nodeA, .title = "A", .pos = { 40, 40 },  .properties = { nodes::NodeProperty{ .output = true } } },
+                    nodes::NodeModel{ .stableID = nodeB, .title = "B", .pos = { 320, 160 }, .properties = { nodes::NodeProperty{ .input = nodes::PropertyEndpoint{} } } },
                 };
             }
 
@@ -43,16 +45,16 @@ namespace tachyon
                     app.BeginRootWindow({ 1600, 800 }, ElementFlags::None, app.theme.mainWindowStyleRef);
                     app.BeginHorizontal(app.idManager.AllocateDynamicID("views"), app.theme.flexFillRowStyleRef,
                                         LayoutOverride::Auto().FlexGrow(1));
-                    app.RenderNodeView({ graph, left });
-                    app.RenderNodeView({ graph, right });
+                    nodes::RenderNodeView(app, nodesContext, { graph, left });
+                    nodes::RenderNodeView(app, nodesContext, { graph, right });
                     app.EndHorizontal();
                     app.EndRootWindow();
                 });
             }
             void Settle() { Frame(); Frame(); }
 
-            IntRect NodeRect(const NodeViewState& view, ID node) const { return app.GetElementRect(NodeElementID(view, node)); }
-            int2 Header(const NodeViewState& view, ID node) const
+            IntRect NodeRect(const nodes::NodeViewState& view, ID node) const { return app.GetElementRect(nodes::NodeElementID(view, node)); }
+            int2 Header(const nodes::NodeViewState& view, ID node) const
             {
                 const IntRect r = NodeRect(view, node);
                 return { r.x + r.w / 2, r.y + 6 };
@@ -81,10 +83,10 @@ namespace tachyon
         {
             Settle();
             const float3x2 rightBefore = right.transform;
-            ZoomNodeView({ graph, left }, 2.0f);
+            nodes::ZoomNodeView({ graph, left }, 2.0f);
             Settle();
-            EXPECT_FLOAT_EQ(NodeViewZoom({ graph, left }), 2.0f);
-            EXPECT_FLOAT_EQ(NodeViewZoom({ graph, right }), 1.0f);
+            EXPECT_FLOAT_EQ(nodes::NodeViewZoom({ graph, left }), 2.0f);
+            EXPECT_FLOAT_EQ(nodes::NodeViewZoom({ graph, right }), 1.0f);
             EXPECT_EQ(right.transform.r0, rightBefore.r0) << "the other view's pan and zoom as they were";
             EXPECT_EQ(right.transform.r1, rightBefore.r1);
         }
@@ -148,7 +150,7 @@ namespace tachyon
             ASSERT_EQ(rightChanges, 1);
 
             const int b = 1;
-            ApplyNodeViewEdit({ graph, left }, RemoveNodesEdit({ graph, left }, std::span<const int>(&b, 1)));
+            nodes::ApplyNodeViewEdit({ graph, left }, nodes::RemoveNodesEdit({ graph, left }, std::span<const int>(&b, 1)));
             Settle();
             ASSERT_EQ(graph.nodes.size(), 1u);
             EXPECT_TRUE(right.selectedNodeIDs.empty()) << "nothing left of it to select";

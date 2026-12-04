@@ -1,7 +1,6 @@
 #include "application.h"
 
 #include <gui_controls/controls_toolbar_dock.h>
-#include <gui_controls/gui_view_state.h>
 #include <gui_core/gui_hash.h>
 #include <gui_core/gui_json.h>
 

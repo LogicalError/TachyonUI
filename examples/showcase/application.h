@@ -8,6 +8,7 @@
 #include <gui_curves/gui_curves.h>
 #include <gui_color/gui_color.h>
 #include <gui_views/gui_views.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include "scene.h"
 #if TACHYON_VULKAN || TACHYON_D3D12 || TACHYON_SDLGPU || TACHYON_METAL
@@ -194,7 +195,7 @@ namespace tachyon
             bool         isLastSibling    = true;
         };
 
-        CommandMode     nodeViewMode = CommandMode::Default;   // the node view's shortcuts; copied into each NodeView's commandMode
+        CommandMode     nodeViewMode = CommandMode::Default;   // the node view's shortcuts; copied into each nodes::NodeView's commandMode
         CommandMode     stateMachineMode = CommandMode::Default;   // the state machines' shortcuts (Delete)
         CommandMode     hierarchyMode = CommandMode::Default;      // a Hierarchy's shortcuts while its tree has the focus
         CommandID       hierarchyDelete{};
@@ -451,16 +452,16 @@ namespace tachyon
             ID textBoxId1 { ID::Invalid() };
             ID textBoxId2 { ID::Invalid() };
 
-            // The NodeView panels' graph; each panel has a view of it of its own (NodeGraphPanel).
-            NodeGraph nodeGraph;
+            // The nodes::NodeView panels' graph; each panel has a view of it of its own (NodeGraphPanel).
+            nodes::NodeGraph nodeGraph;
             bool      nodeFramesSeeded = false;   // the "Inputs" frame, put round its nodes once they're laid out
             // The StateMachine panels' machines: an enemy's behaviour, and the machine its Combat
             // state holds. Each panel has its views of them, and which it shows (StateMachinePanel).
-            NodeGraph enemyMachine;
-            NodeGraph combatMachine;
+            nodes::NodeGraph enemyMachine;
+            nodes::NodeGraph combatMachine;
             // What an edit made outside every view (undo, redo) goes through; the views of the
             // graph catch up by its revision.
-            NodeViewState noView;
+            nodes::NodeViewState noView;
             bool     stateMachinesSeeded = false;
             uint32_t stateMachineSteps = 0;         // Step takes the transitions out of a state in turn
             // When each machine (Enemy, Combat) entered the state it's in, in seconds on the
@@ -754,6 +755,8 @@ namespace tachyon
         color::Context colorContext;
         /// The views' state: lists, trees, grids, tables, the settings panel.
         views::Context viewsContext;
+        /// The node views' state.
+        nodes::Context nodesContext;
         /// The curves' state: curve fields, the curve editor, plots.
         curves::Context curvesContext;
         /// The app-level controls' state: the timeline and the viewport.
@@ -822,31 +825,31 @@ namespace tachyon
         void AskBeforeDeleting(ID window);
         ID   CreateNodeGraphPanel(std::unordered_map<ID, Panel>& panels, std::string title);
         void RenderNodeViewPanel(NodeGraphPanel& panel);
-        /// A NodeView panel's view of the graph: its menus, what its selection shows, its shortcuts.
-        void SetUpNodeGraphView(NodeViewState& view);
+        /// A nodes::NodeView panel's view of the graph: its menus, what its selection shows, its shortcuts.
+        void SetUpNodeGraphView(nodes::NodeViewState& view);
         /// The StateMachine panel: the enemy's machine, or Combat's once opened; Step and Restart.
         ID   CreateStateMachinePanel(std::unordered_map<ID, Panel>& panels, std::string title);
         void RenderStateMachinePanel(StateMachinePanel& panel);
         void SeedStateMachines();
         /// Removes the machine's selected states (in `view`), their transitions with them, and
         /// its selected transitions, as one edit.
-        void DeleteSelectedStates(NodeViewRef view);
-        /// A reroute (NodeModel::reroute) in `color`, unwired, its dot on the grid point
+        void DeleteSelectedStates(nodes::NodeViewRef view);
+        /// A reroute (nodes::NodeModel::reroute) in `color`, unwired, its dot on the grid point
         /// nearest `at` (node.pos space).
-        NodeModel RerouteNode(float2 at, color4f color);
+        nodes::NodeModel RerouteNode(float2 at, color4f color);
         /// Removes the nodes selected in `view`, their wires with them, and its selected
         /// frames, as one edit.
-        void DeleteSelectedNodes(NodeViewState& view);
+        void DeleteSelectedNodes(nodes::NodeViewState& view);
         /// A frame round the nodes and frames selected in `view`, then selected itself.
-        void GroupSelection(NodeViewState& view);
+        void GroupSelection(nodes::NodeViewState& view);
         /// The kinds of node the canvas menu adds.
         enum class GraphNodeKind { Value, Math, Noise, Switch };
         /// Adds a node of `kind` with its top-left at `at` (node.pos space), as one edit.
-        void AddGraphNode(NodeViewState& view, GraphNodeKind kind, float2 at);
-        /// The NodeView / StateMachine panel whose canvas has the keyboard: what their
+        void AddGraphNode(nodes::NodeViewState& view, GraphNodeKind kind, float2 at);
+        /// The nodes::NodeView / StateMachine panel whose canvas has the keyboard: what their
         /// shortcuts (F, Home, Delete, Ctrl+G) act on. Null when none has.
-        NodeViewState*   FocusedGraphView();
-        NodeViewRef      FocusedMachineView();   ///< valid only while FocusedStateMachine() isn't null
+        nodes::NodeViewState*   FocusedGraphView();
+        nodes::NodeViewRef      FocusedMachineView();   ///< valid only while FocusedStateMachine() isn't null
         StateMachinePanel* FocusedStateMachine();
 
         void RenderBoxTestPanel();
@@ -1006,7 +1009,7 @@ namespace tachyon
         std::weak_ptr<HierarchyScene>   m_hierarchyScene;
         // The Viewport panels made, whose torn-off toolbars are emitted each frame.
         std::vector<std::weak_ptr<ViewportPanel>> m_viewportPanels;
-        // The NodeView and StateMachine panels made: their shortcuts act on the one with the focus.
+        // The nodes::NodeView and StateMachine panels made: their shortcuts act on the one with the focus.
         std::vector<std::weak_ptr<NodeGraphPanel>>    m_nodeGraphPanels;
         std::vector<std::weak_ptr<StateMachinePanel>> m_stateMachinePanels;
         /// A panel made by CreateShowcasePanel, by the data it shows. `alive` goes with the

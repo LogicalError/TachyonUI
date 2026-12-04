@@ -584,15 +584,15 @@ For a control that opens a popup, such as a list, a picker or a menu:
   const auto trackRef = RegisterControl(std::move(track), std::move(constraints).FlexGrow(1));
   ```
 
-- [ ] In a node row, a field fills the row like the others. `nodeRowFieldMinWidth` is set
-  while a node row is drawn.
+- [ ] In a row that fills, a field fills the row like the others. The node view sets
+  `SetFieldRowFill` while it draws a node's property row.
 
   For example, in `Field`:
 
   ```cpp
-  // Inside a node row, fill the body after the label so the node stays grid-aligned.
-  if (nodeRowFieldMinWidth > 0 && !constraints.HasFixedWidth())
-      constraints.FlexGrow(1).MinWidth(Pixels{ nodeRowFieldMinWidth });
+  // In a row that fills (SetFieldRowFill), fill the body after the label.
+  if (m_fieldRowFill > 0 && !constraints.HasFixedWidth())
+      constraints.FlexGrow(1).MinWidth(Pixels{ m_fieldRowFill });
   ```
 
 **Frame and cache**

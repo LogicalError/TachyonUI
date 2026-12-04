@@ -1,4 +1,4 @@
-// A node view as a state machine (NodeViewKind::StateMachine): states without fields, joined
+// A node view as a state machine (nodes::NodeViewKind::StateMachine): states without fields, joined
 // by transitions that may run both ways and back into the same state, drawn, picked and edited
 // through the headless harness.
 
@@ -7,7 +7,8 @@
 #include "headless_gui_app.h"
 
 #include <gui_core/gui_id.h>
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include <cmath>
 #include <vector>
@@ -22,9 +23,10 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            NodeView       view;
+            nodes::Context nodesContext;
+            nodes::NodeView       view;
             ID             sleep{}, patrol{}, chase{};
-            std::vector<NodeViewEdit> edits;
+            std::vector<nodes::NodeViewEdit> edits;
 
             void SetUp() override
             {
@@ -34,16 +36,16 @@ namespace tachyon
                 patrol = app.idManager.CreateStaticID();
                 chase  = app.idManager.CreateStaticID();
                 view = {};
-                view.kind      = NodeViewKind::StateMachine;
+                view.kind      = nodes::NodeViewKind::StateMachine;
                 view.transform = float3x2::Scale(1.0f);
                 view.showMinimap = false;
                 view.showZoomControls = false;
                 view.nodes = {
-                    NodeModel{ .stableID = sleep,  .title = "Sleep",  .pos = { -400, -120 } },
-                    NodeModel{ .stableID = patrol, .title = "Patrol", .pos = { 80, -120 } },
-                    NodeModel{ .stableID = chase,  .title = "Chase",  .pos = { 80, 200 } },
+                    nodes::NodeModel{ .stableID = sleep,  .title = "Sleep",  .pos = { -400, -120 } },
+                    nodes::NodeModel{ .stableID = patrol, .title = "Patrol", .pos = { 80, -120 } },
+                    nodes::NodeModel{ .stableID = chase,  .title = "Chase",  .pos = { 80, 200 } },
                 };
-                view.onEdit = [this](const NodeViewEdit& edit) { edits.push_back(edit); };
+                view.onEdit = [this](const nodes::NodeViewEdit& edit) { edits.push_back(edit); };
             }
             void TearDown() override { app.Cleanup(); }
 
@@ -51,7 +53,7 @@ namespace tachyon
             {
                 app.Frame([&] {
                     app.BeginRootWindow({ 1600, 1000 }, ElementFlags::None, app.theme.mainWindowStyleRef);
-                    app.RenderNodeView(view);
+                    nodes::RenderNodeView(app, nodesContext, view);
                     app.EndRootWindow();
                 });
             }
@@ -63,17 +65,17 @@ namespace tachyon
                 view.transitions.push_back({ .stableID = id, .from = from, .to = to, .label = std::move(label) });
                 return id;
             }
-            const NodeModel& State(ID id) const { return view.nodes[size_t(NodeIndex(view, id))]; }
+            const nodes::NodeModel& State(ID id) const { return view.nodes[size_t(nodes::NodeIndex(view, id))]; }
             IntRect Box(ID id) const
             {
-                const NodeModel& s = State(id);
+                const nodes::NodeModel& s = State(id);
                 return { s.pos.x, s.pos.y, s.lastSize.x, s.lastSize.y };
             }
             // A point in node.pos space on screen. node.pos is measured from the canvas's border
             // box, the screen mapping's points from its content box.
             int2 Screen(float2 canvas) const
             {
-                const float2 p = NodeViewCanvasToScreen(view, { canvas.x + float(view.lastGridOrigin.x), canvas.y + float(view.lastGridOrigin.y) });
+                const float2 p = nodes::NodeViewCanvasToScreen(view, { canvas.x + float(view.lastGridOrigin.x), canvas.y + float(view.lastGridOrigin.y) });
                 return { int32_t(std::lround(p.x)), int32_t(std::lround(p.y)) };
             }
             int2 Centre(ID id) const
@@ -90,7 +92,7 @@ namespace tachyon
             int2 Empty() const { return Screen({ 500.0f, 320.0f }); }
             int2 PathMiddle(ID transition) const
             {
-                const TransitionPath path = StateTransitionPath(view, view.transitions[size_t(TransitionIndex(view, transition))],
+                const nodes::TransitionPath path = nodes::StateTransitionPath(view, view.transitions[size_t(nodes::TransitionIndex(view, transition))],
                                                                 app.styleManager.Px(6), app.styleManager.Px(24));
                 if (path.loop)
                     return Screen({ float(path.labelAt.x), float(path.labelAt.y) });
@@ -154,20 +156,20 @@ namespace tachyon
             const ID self  = Transition(chase, chase);
             Settle();
             const int32_t gap = app.styleManager.Px(6), loop = app.styleManager.Px(24);
-            auto path = [&](ID t) { return StateTransitionPath(view, view.transitions[size_t(TransitionIndex(view, t))], gap, loop); };
+            auto path = [&](ID t) { return nodes::StateTransitionPath(view, view.transitions[size_t(nodes::TransitionIndex(view, t))], gap, loop); };
 
-            const TransitionPath a = path(there), b = path(back);
+            const nodes::TransitionPath a = path(there), b = path(back);
             ASSERT_TRUE(a.valid && b.valid);
             EXPECT_EQ(a.from.x, Box(sleep).x + Box(sleep).w) << "leaves the right edge";
             EXPECT_EQ(a.to.x, Box(patrol).x) << "ends on the left edge";
             EXPECT_NE(a.from.y, b.to.y) << "the pair doesn't overlap";
             EXPECT_EQ(std::abs(a.from.y - b.to.y), 2 * gap);
 
-            const TransitionPath down = path(on);
+            const nodes::TransitionPath down = path(on);
             EXPECT_EQ(down.from.y, Box(patrol).y + Box(patrol).h) << "a single one aims centre to centre: out of the bottom";
             EXPECT_EQ(down.to.y, Box(chase).y) << "into the top";
 
-            const TransitionPath l = path(self);
+            const nodes::TransitionPath l = path(self);
             EXPECT_TRUE(l.loop);
             EXPECT_EQ(l.from.y, Box(chase).y);
             EXPECT_LT(l.c1.y, Box(chase).y) << "over its top";
@@ -184,23 +186,23 @@ namespace tachyon
             Settle();
             const int32_t gap = app.styleManager.Px(6), loop = app.styleManager.Px(24), margin = app.styleManager.Px(4);
             const int2 size{ 60, 16 };
-            auto path = [&](ID t) { return StateTransitionPath(view, view.transitions[size_t(TransitionIndex(view, t))], gap, loop); };
+            auto path = [&](ID t) { return nodes::StateTransitionPath(view, view.transitions[size_t(nodes::TransitionIndex(view, t))], gap, loop); };
 
             // Sleep -> Patrol runs right: its label below its line; Patrol -> Sleep runs left: above.
-            const TransitionPath a = path(there), b = path(back);
-            const int2 la = TransitionLabelCentre(a, size, margin), lb = TransitionLabelCentre(b, size, margin);
+            const nodes::TransitionPath a = path(there), b = path(back);
+            const int2 la = nodes::TransitionLabelCentre(a, size, margin), lb = nodes::TransitionLabelCentre(b, size, margin);
             EXPECT_EQ(la.y - size.y / 2, a.from.y + margin) << "below, clear of the line by the margin";
             EXPECT_EQ(lb.y + size.y / 2, b.from.y - margin) << "above";
             EXPECT_EQ(la.x, (a.from.x + a.to.x) / 2) << "half way along";
 
             // Patrol -> Chase runs down: its label to its left (the arrow's right, facing down).
-            const TransitionPath d = path(down);
-            const int2 ld = TransitionLabelCentre(d, size, margin);
+            const nodes::TransitionPath d = path(down);
+            const int2 ld = nodes::TransitionLabelCentre(d, size, margin);
             EXPECT_LT(ld.x + size.x / 2, std::min(d.from.x, d.to.x)) << "clear of the line";
 
             // A loop's over its top.
-            const TransitionPath l = path(self);
-            const int2 ll = TransitionLabelCentre(l, size, margin);
+            const nodes::TransitionPath l = path(self);
+            const int2 ll = nodes::TransitionLabelCentre(l, size, margin);
             // Drawn as two quadratic halves, the curve's top is the middle of its controls.
             EXPECT_EQ(ll.y + size.y / 2, (l.c1.y + l.c2.y) / 2 - margin) << "clear of the curve's top by the margin";
             EXPECT_EQ(ll.x, (l.from.x + l.to.x) / 2);
@@ -211,7 +213,7 @@ namespace tachyon
         TEST_F(NodeViewStateMachineTest, AMenuStartsATransition)
         {
             Settle();
-            StartTransition(view, NodeIndex(view, sleep));
+            nodes::StartTransition(view, nodes::NodeIndex(view, sleep));
             app.InjectMouseMove(Centre(chase));
             Frame();
             Click(Centre(chase));
@@ -220,13 +222,13 @@ namespace tachyon
             EXPECT_EQ(view.transitions[0].to, chase);
             EXPECT_FALSE(view.transitionPicking);
 
-            StartTransition(view, NodeIndex(view, patrol));
+            nodes::StartTransition(view, nodes::NodeIndex(view, patrol));
             Click(Empty());
             EXPECT_FALSE(view.transitionPicking);
             EXPECT_EQ(view.transitions.size(), 1u) << "a click elsewhere drops it";
 
             // The canvas has the focus from that click, so Escape comes to it.
-            StartTransition(view, NodeIndex(view, patrol));
+            nodes::StartTransition(view, nodes::NodeIndex(view, patrol));
             Key(KeyCode::Escape);
             EXPECT_FALSE(view.transitionPicking) << "Escape drops it";
             EXPECT_EQ(view.transitions.size(), 1u);
@@ -235,9 +237,9 @@ namespace tachyon
         // A state shows no fields: properties stay out of a state machine.
         TEST_F(NodeViewStateMachineTest, StatesShowNoFields)
         {
-            view.nodes[0].properties.push_back(NodeProperty{ .input = PropertyEndpoint{}, .output = true });
+            view.nodes[0].properties.push_back(nodes::NodeProperty{ .input = nodes::PropertyEndpoint{}, .output = true });
             Settle();
-            EXPECT_EQ(CountWithStyle(app.theme.nodeSocketStyleRef), 0);
+            EXPECT_EQ(CountWithStyle(nodes::GetStyles(app, nodesContext).nodeSocketStyleRef), 0);
         }
 
         // A drag from the band round a state onto another state adds a transition; onto itself,
@@ -316,7 +318,7 @@ namespace tachyon
         {
             const ID t = Transition(sleep, patrol, "noise");
             Settle();
-            const IntRect before = app.GetElementRect(NodeElementID(view, sleep));
+            const IntRect before = app.GetElementRect(nodes::NodeElementID(view, sleep));
             ASSERT_EQ(view.transitionLabelBoxes.size(), 1u);
             const IntRect chip = view.transitionLabelBoxes[0].second;
             Single();
@@ -327,12 +329,12 @@ namespace tachyon
             app.ClickAt(PathMiddle(t));
             Settle();
             ASSERT_EQ(view.renamingTransition, std::optional<ID>{ t });
-            EXPECT_EQ(app.GetElementRect(NodeElementID(view, sleep)), before) << "the field taking the focus scrolls nothing";
+            EXPECT_EQ(app.GetElementRect(nodes::NodeElementID(view, sleep)), before) << "the field taking the focus scrolls nothing";
             int fields = 0;
             for (uint32_t d = 0; d < app.elementStorage.NumberOfDepthLevels(); d++)
                 for (uint32_t i = 0; i < app.elementStorage.DepthSizeOf(d); i++)
                     if (const ElementRef ref{ d, i }; app.elementStorage.IsValidRef(ref)
-                        && app.elementStorage.GetElementUnsafe(ref).styleRef == app.theme.nodeTransitionRenameStyleRef)
+                        && app.elementStorage.GetElementUnsafe(ref).styleRef == nodes::GetStyles(app, nodesContext).nodeTransitionRenameStyleRef)
                     {
                         ++fields;
                         EXPECT_EQ(app.elementStorage.GetElementRectUnsafe(ref).rect, chip) << "the field is where the label was";
@@ -346,7 +348,7 @@ namespace tachyon
             Settle();
             EXPECT_FALSE(view.renamingTransition);
             EXPECT_EQ(view.transitions[0].label, "noise heard");
-            EXPECT_EQ(app.GetElementRect(NodeElementID(view, sleep)), before) << "the states stay where their arrows are";
+            EXPECT_EQ(app.GetElementRect(nodes::NodeElementID(view, sleep)), before) << "the states stay where their arrows are";
             ASSERT_EQ(edits.size(), 1u);
             ASSERT_EQ(edits[0].transitionChanges.size(), 1u);
             EXPECT_EQ(edits[0].transitionChanges[0].from.label, "noise");
@@ -361,20 +363,20 @@ namespace tachyon
             ASSERT_EQ(view.transitions.size(), 1u);
             const ID t = view.transitions[0].stableID;
             Settle();
-            const IntRect before = app.GetElementRect(NodeElementID(view, sleep));
-            RenameTransition(view, 0);
+            const IntRect before = app.GetElementRect(nodes::NodeElementID(view, sleep));
+            nodes::RenameTransition(view, 0);
             Settle();
             ASSERT_EQ(view.renamingTransition, std::optional<ID>{ t });
             for (const char* text : { "h", "i", "t", " by the player" })
             {
                 app.InjectText(text);
                 Frame();
-                EXPECT_EQ(app.GetElementRect(NodeElementID(view, sleep)), before) << "after typing \"" << text << "\"";
+                EXPECT_EQ(app.GetElementRect(nodes::NodeElementID(view, sleep)), before) << "after typing \"" << text << "\"";
             }
             Key(KeyCode::Return);
             Settle();
             EXPECT_EQ(view.transitions[0].label, "hit by the player");
-            EXPECT_EQ(app.GetElementRect(NodeElementID(view, sleep)), before);
+            EXPECT_EQ(app.GetElementRect(nodes::NodeElementID(view, sleep)), before);
         }
 
         // The canvas never scrolls: its nodes go where its pan and zoom put them, as its arrows
@@ -382,18 +384,18 @@ namespace tachyon
         TEST_F(NodeViewStateMachineTest, TheCanvasNeverScrolls)
         {
             Settle();
-            const IntRect before = app.GetElementRect(NodeElementID(view, sleep));
+            const IntRect before = app.GetElementRect(nodes::NodeElementID(view, sleep));
             ID canvas = ID::Invalid();
             for (uint32_t d = 0; d < app.elementStorage.NumberOfDepthLevels() && canvas == ID::Invalid(); d++)
                 for (uint32_t i = 0; i < app.elementStorage.DepthSizeOf(d); i++)
                     if (const ElementRef ref{ d, i }; app.elementStorage.IsValidRef(ref)
-                        && app.elementStorage.GetElementUnsafe(ref).styleRef == app.theme.nodeViewStyleRef)
+                        && app.elementStorage.GetElementUnsafe(ref).styleRef == nodes::GetStyles(app, nodesContext).nodeViewStyleRef)
                         canvas = app.elementStorage.GetElementUnsafe(ref).id;
             ASSERT_NE(canvas, ID::Invalid());
             auto& scrolling = app.guiStateManager.GetScrollManagement();
             scrolling.SetScrollOffset(scrolling.GetOrCreateScrollOffsetHandle(canvas), int2{ -180, -15 });
             Frame();
-            EXPECT_EQ(app.GetElementRect(NodeElementID(view, sleep)), before);
+            EXPECT_EQ(app.GetElementRect(nodes::NodeElementID(view, sleep)), before);
             EXPECT_EQ(scrolling.GetScrollOffset(scrolling.GetOrCreateScrollOffsetHandle(canvas)), (int2{ 0, 0 }));
         }
 
@@ -403,10 +405,10 @@ namespace tachyon
             const ID t = Transition(sleep, chase);
             Settle();
             view.selectedTransitionIDs = { t };
-            NodeView expected = view;
-            const int both[] = { NodeIndex(view, sleep), NodeIndex(view, chase) };
-            FrameNodes(expected, both);
-            FrameSelectedNodes(view);
+            nodes::NodeView expected = view;
+            const int both[] = { nodes::NodeIndex(view, sleep), nodes::NodeIndex(view, chase) };
+            nodes::FrameNodes(expected, both);
+            nodes::FrameSelectedNodes(view);
             EXPECT_EQ(view.transform.TransformPoint({ 0.0f, 0.0f }), expected.transform.TransformPoint({ 0.0f, 0.0f }));
             EXPECT_EQ(view.transform.TransformPoint({ 100.0f, 0.0f }), expected.transform.TransformPoint({ 100.0f, 0.0f }));
         }
@@ -422,16 +424,16 @@ namespace tachyon
             const IntRect chip = view.transitionLabelBoxes[0].second;
             const int2 onB = Screen({ float(chip.x + chip.w / 2), float(chip.y + chip.h / 2) });
 
-            RenameTransition(view, TransitionIndex(view, a));
+            nodes::RenameTransition(view, nodes::TransitionIndex(view, a));
             Settle();
             app.InjectText("noise");
             Frame();
             Click(onB);
             EXPECT_FALSE(view.renamingTransition);
-            EXPECT_EQ(view.transitions[size_t(TransitionIndex(view, a))].label, "noise");
-            EXPECT_EQ(view.transitions[size_t(TransitionIndex(view, b))].label, "sees player");
+            EXPECT_EQ(view.transitions[size_t(nodes::TransitionIndex(view, a))].label, "noise");
+            EXPECT_EQ(view.transitions[size_t(nodes::TransitionIndex(view, b))].label, "sees player");
 
-            RenameTransition(view, TransitionIndex(view, a));
+            nodes::RenameTransition(view, nodes::TransitionIndex(view, a));
             Settle();
             app.InjectKey(KeyCode::End, KeyAction::KeyDown);
             Frame();
@@ -444,8 +446,8 @@ namespace tachyon
             Frame();
             app.ClickAt(onB);
             Settle();
-            EXPECT_EQ(view.transitions[size_t(TransitionIndex(view, a))].label, "noise heard") << "the first keeps what was typed";
-            EXPECT_EQ(view.transitions[size_t(TransitionIndex(view, b))].label, "sees player");
+            EXPECT_EQ(view.transitions[size_t(nodes::TransitionIndex(view, a))].label, "noise heard") << "the first keeps what was typed";
+            EXPECT_EQ(view.transitions[size_t(nodes::TransitionIndex(view, b))].label, "sees player");
             EXPECT_EQ(view.renamingTransition, std::optional<ID>{ b });
             EXPECT_EQ(view.renameText, "sees player") << "the second starts from its own";
         }
@@ -456,14 +458,14 @@ namespace tachyon
         {
             const ID a = Transition(sleep, patrol);
             Settle();
-            RenameTransition(view, TransitionIndex(view, a));
+            nodes::RenameTransition(view, nodes::TransitionIndex(view, a));
             Settle();
             app.InjectText("noise");
             Frame();
             Click(Centre(chase));
             Settle();
             EXPECT_FALSE(view.renamingTransition) << "the field closes";
-            EXPECT_EQ(view.transitions[size_t(TransitionIndex(view, a))].label, "noise");
+            EXPECT_EQ(view.transitions[size_t(nodes::TransitionIndex(view, a))].label, "noise");
             EXPECT_EQ(State(chase).title, "Chase");
             EXPECT_EQ(State(sleep).title, "Sleep");
         }
@@ -499,15 +501,15 @@ namespace tachyon
             Transition(patrol, sleep);
             const ID kept = Transition(sleep, chase);
             view.initialState = patrol;
-            const std::vector<StateTransition> before = view.transitions;
+            const std::vector<nodes::StateTransition> before = view.transitions;
 
             const int only[] = { 1 };
-            const NodeViewEdit edit = RemoveNodesEdit(view, only);
-            ApplyNodeViewEdit(view, edit);
+            const nodes::NodeViewEdit edit = nodes::RemoveNodesEdit(view, only);
+            nodes::ApplyNodeViewEdit(view, edit);
             ASSERT_EQ(view.transitions.size(), 1u);
             EXPECT_EQ(view.transitions[0].stableID, kept);
             EXPECT_EQ(view.initialState, ID::Invalid());
-            ApplyNodeViewEdit(view, edit, /*undo*/ true);
+            nodes::ApplyNodeViewEdit(view, edit, /*undo*/ true);
             EXPECT_EQ(view.transitions, before);
             EXPECT_EQ(view.initialState, patrol);
         }
@@ -518,24 +520,24 @@ namespace tachyon
             const ID a = Transition(sleep, patrol);
             const ID b = Transition(patrol, chase);
             const ID both[] = { a, b };
-            const NodeViewEdit removed = RemoveTransitionsEdit(view, both);
-            ApplyNodeViewEdit(view, removed);
+            const nodes::NodeViewEdit removed = nodes::RemoveTransitionsEdit(view, both);
+            nodes::ApplyNodeViewEdit(view, removed);
             EXPECT_TRUE(view.transitions.empty());
-            ApplyNodeViewEdit(view, removed, /*undo*/ true);
+            nodes::ApplyNodeViewEdit(view, removed, /*undo*/ true);
             ASSERT_EQ(view.transitions.size(), 2u);
             EXPECT_EQ(view.transitions[0].stableID, a);
 
-            const NodeViewEdit initial = SetInitialStateEdit(view, sleep);
-            ApplyNodeViewEdit(view, initial);
+            const nodes::NodeViewEdit initial = nodes::SetInitialStateEdit(view, sleep);
+            nodes::ApplyNodeViewEdit(view, initial);
             EXPECT_EQ(view.initialState, sleep);
-            EXPECT_TRUE(SetInitialStateEdit(view, sleep).empty());
-            ApplyNodeViewEdit(view, initial, /*undo*/ true);
+            EXPECT_TRUE(nodes::SetInitialStateEdit(view, sleep).empty());
+            nodes::ApplyNodeViewEdit(view, initial, /*undo*/ true);
             EXPECT_EQ(view.initialState, ID::Invalid());
 
-            const NodeViewEdit added = AddTransitionEdit(view, StateTransition{ .stableID = app.idManager.CreateStaticID(), .from = chase, .to = sleep }, 0);
-            ApplyNodeViewEdit(view, added);
+            const nodes::NodeViewEdit added = nodes::AddTransitionEdit(view, nodes::StateTransition{ .stableID = app.idManager.CreateStaticID(), .from = chase, .to = sleep }, 0);
+            nodes::ApplyNodeViewEdit(view, added);
             EXPECT_EQ(view.transitions[0].from, chase);
-            ApplyNodeViewEdit(view, added, /*undo*/ true);
+            nodes::ApplyNodeViewEdit(view, added, /*undo*/ true);
             EXPECT_EQ(view.transitions[0].stableID, a);
         }
 
@@ -546,15 +548,15 @@ namespace tachyon
             const ID self = Transition(chase, chase);
             Settle();
             const int32_t gap = app.styleManager.Px(6), loop = app.styleManager.Px(24);
-            const TransitionPath p = StateTransitionPath(view, view.transitions[0], gap, loop);
+            const nodes::TransitionPath p = nodes::StateTransitionPath(view, view.transitions[0], gap, loop);
             const float2 mid{ float(p.from.x + p.to.x) / 2.0f, float(p.from.y + p.to.y) / 2.0f + 3.0f };
-            EXPECT_EQ(TransitionAt(view, mid, 5.0f, gap, loop), std::optional<ID>{ t });
-            const TransitionPath l = StateTransitionPath(view, view.transitions[1], gap, loop);
-            EXPECT_EQ(TransitionAt(view, float2{ float(l.labelAt.x), float(l.labelAt.y) + 2.0f }, 6.0f, gap, loop),
+            EXPECT_EQ(nodes::TransitionAt(view, mid, 5.0f, gap, loop), std::optional<ID>{ t });
+            const nodes::TransitionPath l = nodes::StateTransitionPath(view, view.transitions[1], gap, loop);
+            EXPECT_EQ(nodes::TransitionAt(view, float2{ float(l.labelAt.x), float(l.labelAt.y) + 2.0f }, 6.0f, gap, loop),
                       std::optional<ID>{ self }) << "at its top, which it reaches as drawn";
-            EXPECT_FALSE(TransitionAt(view, float2{ float(l.labelAt.x), float(l.labelAt.y) + float(loop) * 0.5f }, 6.0f, gap, loop))
+            EXPECT_FALSE(nodes::TransitionAt(view, float2{ float(l.labelAt.x), float(l.labelAt.y) + float(loop) * 0.5f }, 6.0f, gap, loop))
                 << "under its top, inside the loop";
-            EXPECT_FALSE(TransitionAt(view, float2{ 900.0f, 900.0f }, 5.0f, gap, loop));
+            EXPECT_FALSE(nodes::TransitionAt(view, float2{ 900.0f, 900.0f }, 5.0f, gap, loop));
         }
 
         // A state holding a machine of its own has its mark in its title bar, at the end, after
@@ -568,11 +570,11 @@ namespace tachyon
                 for (uint32_t i = 0; i < app.elementStorage.DepthSizeOf(d); i++)
                 {
                     const ElementRef ref{ d, i };
-                    if (app.elementStorage.IsValidRef(ref) && app.elementStorage.GetElementUnsafe(ref).styleRef == app.theme.nodeStateNestedMarkStyleRef)
+                    if (app.elementStorage.IsValidRef(ref) && app.elementStorage.GetElementUnsafe(ref).styleRef == nodes::GetStyles(app, nodesContext).nodeStateNestedMarkStyleRef)
                         marks.push_back(app.elementStorage.GetElementRectUnsafe(ref).rect);
                 }
             ASSERT_EQ(marks.size(), 1u) << "Patrol's only";
-            const IntRect state = app.GetElementRect(NodeElementID(view, patrol));
+            const IntRect state = app.GetElementRect(nodes::NodeElementID(view, patrol));
             const IntRect name = app.GetElementRect(app.FindByText("Patrol"));
             EXPECT_GT(marks[0].w, 0);
             EXPECT_GE(marks[0].x, name.x + name.w) << "after its name";

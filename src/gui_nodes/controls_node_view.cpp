@@ -1,20 +1,57 @@
-#include <gui_controls/gui_application.h>
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_nodes.h>
 #include <cmath>
 #include <algorithm>
 #include <utility>
 #include <vector>
 
 //
-// Node-view widget. RenderNodeView(NodeView&) renders one graph editor; the
+// Node-view widget. RenderNodeView(app, context, NodeView&) renders one graph editor; the
 // NodeView owns nodes, pan/zoom, z-order and drag state. Nothing is global.
 //
 
-namespace tachyon
+namespace tachyon::nodes
 {
 
     namespace
     {
+        // A socket's tooltip: its pin's name, type and value, and a wired input's source.
+        void ShowPinTooltip(GUIApplication& app, const NodeGraph& view, ID socketID, PropertyEndpoint pin, bool isOutput)
+        {
+            const NodeProperty& prop = view.nodes[size_t(pin.nodeIdx)].properties[size_t(pin.propIdx)];
+            if (prop.name.empty() && prop.type.empty() && !prop.value)
+                return;
+            if (!app.BeginTooltip(socketID, GUIApplication::TooltipBox::Lines))
+            {
+                app.EndTooltip();
+                return;
+            }
+            auto line = [&app](std::string_view text, StyleRef style) {
+                if (!text.empty())
+                    app.RegisterElement(tachyon::Element{ .id = app.idManager.AllocateDynamicID(), .styleRef = style,
+                                                      .flags = ElementFlags::NoInput }, text, LayoutOverride{});
+            };
+            // "Strength  float  0.75"
+            app.RegisterElement(tachyon::Element{ .id = app.idManager.AllocateDynamicID(), .styleRef = app.theme.tooltipPinRowStyleRef,
+                                              .flags = ElementFlags::NoInput }, LayoutOverride{});
+            VERIFY(app.elementStorage.BeginChildren());
+            line(prop.name, app.theme.tooltipTextStyleRef);
+            line(prop.type, app.theme.tooltipPinTypeStyleRef);
+            if (prop.value)
+                line(prop.value(), app.theme.tooltipPinValueStyleRef);
+            VERIFY(app.elementStorage.EndChildren());
+            // "from Source.Value"
+            if (!isOutput && prop.input && prop.input->valid() && size_t(prop.input->nodeIdx) < view.nodes.size())
+            {
+                const NodeModel& source = view.nodes[size_t(prop.input->nodeIdx)];
+                std::string from = "from " + source.title;
+                if (size_t(prop.input->propIdx) < source.properties.size() && !source.properties[size_t(prop.input->propIdx)].name.empty())
+                    from += "." + source.properties[size_t(prop.input->propIdx)].name;
+                line(from, app.theme.tooltipNoteStyleRef);
+            }
+            app.EndTooltip();
+        }
+
+
         // Drag payload types for socket-to-socket connections (must be unique): a wire dragged
         // from an output (its value the output), and one dragged from an input (the input).
         constexpr uint32_t kSocketPayload      = 0x534f434b; // "SOCK"
@@ -124,14 +161,14 @@ namespace tachyon
         //   - a state whose edge is hovered (or being drawn from): a ring round it
         //   - each transition: an arrow, lit hovered, in the accent selected, its label on it
         //   - a transition being drawn: dashed, to the state under the pointer, or the pointer
-        void DrawStateMachine(CustomDrawContext& ctx, const GUITheme& theme, const StyleManager& styles, ConstNodeViewRef view,
+        void DrawStateMachine(CustomDrawContext& ctx, const Styles& styles, const StyleManager& sm, ConstNodeViewRef view,
                               int2 gridOrigin, std::span<const TransitionLabel> labels, const StateMarks& marks, int32_t gap, int32_t loop,
                               bool canvasHovered, int2 pointer, ID pointedState, ID bandLit, int32_t band)
         {
             auto box = [&](const NodeModel& node) {
                 return IntRect{ node.pos.x + gridOrigin.x, node.pos.y + gridOrigin.y, node.lastSize.x, node.lastSize.y };
             };
-            const int32_t ring = styles.Px(3);
+            const int32_t ring = sm.Px(3);
             auto around = [&](IntRect r, int32_t by) { return IntRect{ r.x - by, r.y - by, r.w + 2 * by, r.h + 2 * by }; };
             // An arrowhead with its tip on `tip`, pointing away from `from`.
             auto head = [&](float2 tip, float2 from, VisualColorStyleIndex color) {
@@ -139,7 +176,7 @@ namespace tachyon
                 const float length = std::sqrt(d.x * d.x + d.y * d.y);
                 if (length <= 0.0f) return;
                 d = { d.x / length, d.y / length };
-                const float l = styles.Px(10.0f), w = styles.Px(5.0f);
+                const float l = sm.Px(10.0f), w = sm.Px(5.0f);
                 const float2 base{ tip.x - d.x * l, tip.y - d.y * l };
                 ctx.RenderTriangle(tip, { base.x - d.y * w, base.y + d.x * w }, { base.x + d.y * w, base.y - d.x * w }, color);
             };
@@ -151,11 +188,11 @@ namespace tachyon
                 if (n < 0) continue;
                 const NodeModel& node = view.graph.nodes[size_t(n)];
                 if (node.hidden || node.lastSize.x <= 0 || node.lastSize.y <= 0) continue;
-                const int32_t o = styles.Px(4);
+                const int32_t o = sm.Px(4);
                 const IntRect b = box(node);
                 const IntRect back{ b.x - o, b.y - o, b.w, b.h };
                 const BoxCorners* r = nullptr;
-                if (const VisualBoxStyle* s = styles.GetVisualBoxStyle(nested.edge, ElementState::None)) r = &s->borderRadius;
+                if (const VisualBoxStyle* s = sm.GetVisualBoxStyle(nested.edge, ElementState::None)) r = &s->borderRadius;
                 ctx.RenderQuad(back, nested.fill, r ? float(r->topLeft) : 0.0f);
                 ctx.RenderBox(back, nested.edge);
             }
@@ -165,25 +202,25 @@ namespace tachyon
                 const IntRect b = box(node);
                 if (node.stableID == view.graph.activeState)
                 {
-                    const int32_t halo = styles.Px(3);
-                    const VisualBoxStyle* active = styles.GetVisualBoxStyle(theme.nodeStateActiveStyleRef.visualBoxStyleIndex, ElementState::None);
+                    const int32_t halo = sm.Px(3);
+                    const VisualBoxStyle* active = sm.GetVisualBoxStyle(styles.nodeStateActiveStyleRef.visualBoxStyleIndex, ElementState::None);
                     const float radius = active ? float(active->borderRadius.topLeft) : 0.0f;
                     ctx.RenderQuad(around(b, ring + halo), marks.activeHalo, radius + float(halo));
-                    ctx.RenderBox(around(b, ring), theme.nodeStateActiveStyleRef.visualBoxStyleIndex);
+                    ctx.RenderBox(around(b, ring), styles.nodeStateActiveStyleRef.visualBoxStyleIndex);
                 }
                 // The band a transition is drawn from, along its middle: faint while the pointer
                 // is on the state or round it, lit on the band itself.
                 if (node.stableID == pointedState)
-                    ctx.RenderBox(around(b, band / 2), theme.nodeStateEdgeStyleRef.visualBoxStyleIndex,
+                    ctx.RenderBox(around(b, band / 2), styles.nodeStateEdgeStyleRef.visualBoxStyleIndex,
                                   node.stableID == bandLit ? ElementState::Hover : ElementState::None);
                 if (node.stableID == view.graph.initialState)
                 {
-                    const int32_t reach = styles.Px(28), radius = styles.Px(4);
+                    const int32_t reach = sm.Px(28), radius = sm.Px(4);
                     const int2 into{ b.x, b.y + b.h / 2 };
                     const int2 start{ b.x - reach, into.y };
-                    ctx.RenderDisc(start, float(radius), theme.nodeInitialStateColor);
-                    ctx.RenderLine(start, { into.x - styles.Px(8), into.y }, LineStyle{ .colorStyleIndex = theme.nodeInitialStateColor, .lineWidth = styles.Px(2.0f) });
-                    head(f(into), f(start), theme.nodeInitialStateColor);
+                    ctx.RenderDisc(start, float(radius), styles.nodeInitialStateColor);
+                    ctx.RenderLine(start, { into.x - sm.Px(8), into.y }, LineStyle{ .colorStyleIndex = styles.nodeInitialStateColor, .lineWidth = sm.Px(2.0f) });
+                    head(f(into), f(start), styles.nodeInitialStateColor);
                 }
             }
 
@@ -196,9 +233,9 @@ namespace tachyon
                     *p = *p + gridOrigin;
                 const bool selected = view.state.selectedTransitionIDs.contains(t.stableID);
                 const bool lit = hovered == t.stableID;
-                const VisualColorStyleIndex color = selected ? theme.nodeTransitionSelectedColor
-                                                  : lit      ? theme.nodeTransitionHoverColor : theme.nodeTransitionColor;
-                const LineStyle style{ .colorStyleIndex = color, .lineWidth = styles.Px(lit || selected ? 3.0f : 2.0f) };
+                const VisualColorStyleIndex color = selected ? styles.nodeTransitionSelectedColor
+                                                  : lit      ? styles.nodeTransitionHoverColor : styles.nodeTransitionColor;
+                const LineStyle style{ .colorStyleIndex = color, .lineWidth = sm.Px(lit || selected ? 3.0f : 2.0f) };
                 // The line stops short of the tip, under the head.
                 if (path.loop)
                 {
@@ -216,7 +253,7 @@ namespace tachyon
             for (const TransitionLabel& label : labels)
             {
                 const IntRect chip{ label.chip.x + gridOrigin.x, label.chip.y + gridOrigin.y, label.chip.w, label.chip.h };
-                ctx.RenderBox(chip, theme.nodeTransitionLabelStyleRef.visualBoxStyleIndex, label.state);
+                ctx.RenderBox(chip, styles.nodeTransitionLabelStyleRef.visualBoxStyleIndex, label.state);
                 ctx.RenderText(label.text, IntRect{ chip.x + (chip.w - label.size.x) / 2, chip.y + (chip.h - label.size.y) / 2,
                                                     label.size.x, label.size.y });
             }
@@ -228,12 +265,12 @@ namespace tachyon
                 if (!node.hidden && node.lastSize.x > 0 && node.lastSize.y > 0)
                 {
                     const IntRect b = box(node);
-                    const int2 pad{ styles.Px(6), styles.Px(2) };
-                    const IntRect pill{ b.x + (b.w - marks.timeSize.x) / 2 - pad.x, b.y + b.h + ring + styles.Px(5),
+                    const int2 pad{ sm.Px(6), sm.Px(2) };
+                    const IntRect pill{ b.x + (b.w - marks.timeSize.x) / 2 - pad.x, b.y + b.h + ring + sm.Px(5),
                                         marks.timeSize.x + 2 * pad.x, marks.timeSize.y + 2 * pad.y };
-                    const VisualBoxStyle* pillStyle = styles.GetVisualBoxStyle(theme.nodeStateTimeStyleRef.visualBoxStyleIndex, ElementState::None);
+                    const VisualBoxStyle* pillStyle = sm.GetVisualBoxStyle(styles.nodeStateTimeStyleRef.visualBoxStyleIndex, ElementState::None);
                     ctx.RenderQuad(pill, marks.canvas, pillStyle ? float(pillStyle->borderRadius.topLeft) : 0.0f);   // no arrow through it
-                    ctx.RenderBox(pill, theme.nodeStateTimeStyleRef.visualBoxStyleIndex);
+                    ctx.RenderBox(pill, styles.nodeStateTimeStyleRef.visualBoxStyleIndex);
                     ctx.RenderText(marks.timeText, IntRect{ pill.x + pad.x, pill.y + pad.y, marks.timeSize.x, marks.timeSize.y });
                 }
             }
@@ -262,10 +299,10 @@ namespace tachyon
                     t = std::clamp(t, 0.0f, 1.0f);
                     to = { cb.x + d.x * t, cb.y + d.y * t };
                 }
-                const LineStyle dashed{ .colorStyleIndex = theme.nodeTransitionHoverColor, .lineWidth = styles.Px(2.0f), .dashSize = styles.Px(5.0f) };
+                const LineStyle dashed{ .colorStyleIndex = styles.nodeTransitionHoverColor, .lineWidth = sm.Px(2.0f), .dashSize = sm.Px(5.0f) };
                 const int2 tip{ int32_t(std::lround(to.x)), int32_t(std::lround(to.y)) };
                 ctx.RenderLine({ int32_t(std::lround(ca.x)), int32_t(std::lround(ca.y)) }, tip, dashed);
-                head(to, ca, theme.nodeTransitionHoverColor);
+                head(to, ca, styles.nodeTransitionHoverColor);
             }
         }
 
@@ -285,24 +322,28 @@ namespace tachyon
     }
 
 
-    void GUIApplication::NodeText(std::string_view text)
+    void NodeText(GUIApplication& app, Context& context, std::string_view text)
     {
+        const Styles& styles = GetStyles(app, context);
         // Alignment is baked into the style (text-align); flex-grow makes the
-        // text box span the row body so centre/right are visible. nodeRowTextAlign
+        // text box span the row body so centre/right are visible. context.rowTextAlign
         // is set by RenderNodeView from the row's sockets before renderBody runs.
-        StyleRef style = theme.nodeTextLeftStyleRef;
-        switch (nodeRowTextAlign)
+        StyleRef style = styles.nodeTextLeftStyleRef;
+        switch (context.rowTextAlign)
         {
-            case TextAlign::Center: style = theme.nodeTextCenterStyleRef; break;
-            case TextAlign::End:    style = theme.nodeTextRightStyleRef;  break;
-            default:                style = theme.nodeTextLeftStyleRef;   break;
+            case TextAlign::Center: style = styles.nodeTextCenterStyleRef; break;
+            case TextAlign::End:    style = styles.nodeTextRightStyleRef;  break;
+            default:                style = styles.nodeTextLeftStyleRef;   break;
         }
-        Text(text, style, LayoutOverride{}.FlexGrow(1));
+        app.Text(text, style, LayoutOverride{}.FlexGrow(1));
     }
 
 
-    void GUIApplication::RenderNodeView(NodeViewRef view)
+    static void EmitNodeViewOverlays(GUIApplication& app, Context& context, NodeViewRef view, ID canvasID);
+
+    void RenderNodeView(GUIApplication& app, Context& context, NodeViewRef view)
     {
+        const Styles& styles = GetStyles(app, context);
         // Coordinate spaces inside the node-view (read this before touching marquee math):
         //
         //   SCREEN     : absolute pixels on the OS window. Mouse events (event.state.screenPos)
@@ -323,16 +364,16 @@ namespace tachyon
         //
         // A drag that ended without a Drop on us (e.g. released in empty space) leaves
         // a stale pending wire; clear it.
-        if (view.state.pendingConnection.IsActive() && !guiStateManager.Drag().IsDragging())
+        if (view.state.pendingConnection.IsActive() && !app.guiStateManager.Drag().IsDragging())
             CancelConnection(view);
         view.state.pendingConnection.target = {};
 
         // A state machine: its nodes are states, without fields, and transitions join them.
         const bool    stateMachine    = view.graph.kind == NodeViewKind::StateMachine;
-        const int32_t transitionGap   = styleManager.Px(6);    // a pair both ways: each this far to its side
-        const int32_t transitionLoop  = styleManager.Px(24);   // how far a loop rises over its state
-        const float   transitionReach = float(styleManager.Px(7)) / std::max(NodeViewZoom(view), 0.01f);   // node.pos units
-        const float   stateBand       = float(styleManager.Px(12)) / std::max(NodeViewZoom(view), 0.01f);   // node.pos units
+        const int32_t transitionGap   = app.styleManager.Px(6);    // a pair both ways: each this far to its side
+        const int32_t transitionLoop  = app.styleManager.Px(24);   // how far a loop rises over its state
+        const float   transitionReach = float(app.styleManager.Px(7)) / std::max(NodeViewZoom(view), 0.01f);   // node.pos units
+        const float   stateBand       = float(app.styleManager.Px(12)) / std::max(NodeViewZoom(view), 0.01f);   // node.pos units
         if (view.state.renamingTransition && TransitionIndex(view, *view.state.renamingTransition) < 0)
             view.state.renamingTransition.reset();
         std::erase_if(view.state.selectedTransitionIDs, [view](ID id) { return TransitionIndex(view, id) < 0; });
@@ -350,25 +391,25 @@ namespace tachyon
                 view.state.lastClickedNodeID = ID::Invalid();
         }
 
-        ID canvasID = idManager.AllocateDynamicID();
+        ID canvasID = app.idManager.AllocateDynamicID();
         view.state.canvasID = canvasID;
         // The canvas places its nodes by pan and zoom (view.state.transform), never by scrolling: a
         // scroll (a field bringing its caret into view) would move the nodes away from what the
         // canvas draws itself, its wires and arrows. Whatever scrolled it is undone here.
         {
-            auto& scrolling = guiStateManager.GetScrollManagement();
+            auto& scrolling = app.guiStateManager.GetScrollManagement();
             const auto handle = scrolling.GetScrollOffsetHandle(canvasID);
             if (scrolling.IsScrollOffsetHandleValid(handle) && scrolling.GetScrollOffset(handle) != int2{ 0, 0 })
                 scrolling.SetScrollOffset(handle, int2{ 0, 0 });
         }
-        const ID wireMenuID   = idManager.AllocateDynamicID("wire-menu");     // owns the wire context menu
-        const ID canvasMenuID = idManager.AllocateDynamicID("canvas-menu");   // the canvas's (onCanvasContextMenu)
-        const ID nodeMenuID   = idManager.AllocateDynamicID("node-menu");     // a node's (onNodeContextMenu)
-        const ID frameMenuID  = idManager.AllocateDynamicID("frame-menu");    // a frame's (onFrameContextMenu)
-        const ID transitionMenuID = idManager.AllocateDynamicID("transition-menu");   // a transition's
+        const ID wireMenuID   = app.idManager.AllocateDynamicID("wire-menu");     // owns the wire context menu
+        const ID canvasMenuID = app.idManager.AllocateDynamicID("canvas-menu");   // the canvas's (onCanvasContextMenu)
+        const ID nodeMenuID   = app.idManager.AllocateDynamicID("node-menu");     // a node's (onNodeContextMenu)
+        const ID frameMenuID  = app.idManager.AllocateDynamicID("frame-menu");    // a frame's (onFrameContextMenu)
+        const ID transitionMenuID = app.idManager.AllocateDynamicID("transition-menu");   // a transition's
 
         // Opens one of the view's context menus at `screen`; the others close.
-        auto openMenu = [this, view](ID menuID, int2 screen, std::optional<uint32_t> wire,
+        auto openMenu = [&app, view](ID menuID, int2 screen, std::optional<uint32_t> wire,
                                       std::optional<float2> canvasPos, std::optional<ID> node,
                                       std::optional<ID> frame = std::nullopt, std::optional<ID> transition = std::nullopt)
         {
@@ -377,7 +418,7 @@ namespace tachyon
             view.state.nodeMenuNode   = node;
             view.state.frameMenuFrame = frame;
             view.state.transitionMenuTransition = transition;
-            OpenContextMenu(menuID, screen);
+            app.OpenContextMenu(menuID, screen);
         };
 
         // The open context menus, before anything else: what one of their items does (add
@@ -385,39 +426,39 @@ namespace tachyon
         // The menu a right click on a wire opened.
         if (view.state.wireMenuWire)
         {
-            if (BeginContextMenu(wireMenuID))
+            if (app.BeginContextMenu(wireMenuID))
             {
                 const PropertyEndpoint input = WireInput(*view.state.wireMenuWire);
-                MenuItem("Delete wire", [view, input] { CommitNodeViewEdit(view, DisconnectEdit(view, input)); });
+                app.MenuItem("Delete wire", [view, input] { CommitNodeViewEdit(view, DisconnectEdit(view, input)); });
                 // A reroute where it was clicked, its dot on the grid point nearest when
                 // snapping. Its ID is the app's to release, as for its own nodes.
-                MenuItem("Add reroute here", [this, view, wire = *view.state.wireMenuWire] {
-                    const int32_t grid = std::max(1, theme.nodeGridSize);
+                app.MenuItem("Add reroute here", [&styles, &app, view, wire = *view.state.wireMenuWire] {
+                    const int32_t grid = std::max(1, styles.nodeGridSize);
                     const int2 at{ int32_t(std::lround(view.state.wireMenuPos.x)) - grid, int32_t(std::lround(view.state.wireMenuPos.y)) - grid };
                     const int2 pos = view.graph.snapToGrid ? int2{ GridLineNearest(at.x, 0, grid), GridLineNearest(at.y, 0, grid) } : at;
-                    const ID reroute = idManager.CreateStaticID();
+                    const ID reroute = app.idManager.CreateStaticID();
                     const NodeViewEdit edit = RerouteWireEdit(view, wire, reroute, pos);
                     if (edit.empty())
-                        idManager.ReleaseStaticID(reroute);   // the wire is gone
+                        app.idManager.ReleaseStaticID(reroute);   // the wire is gone
                     else
                         CommitNodeViewEdit(view, edit);
                 });
             }
             else
                 view.state.wireMenuWire.reset();
-            EndContextMenu();
+            app.EndContextMenu();
         }
         // The app's menus for the canvas and for a node, built by it while open.
         if (view.state.canvasMenuPos)
         {
-            if (BeginContextMenu(canvasMenuID))
+            if (app.BeginContextMenu(canvasMenuID))
             {
                 if (view.state.onCanvasContextMenu)
                     view.state.onCanvasContextMenu(*view.state.canvasMenuPos);
             }
             else
                 view.state.canvasMenuPos.reset();
-            EndContextMenu();
+            app.EndContextMenu();
         }
         if (view.state.nodeMenuNode)
         {
@@ -425,22 +466,22 @@ namespace tachyon
             const auto it = std::find_if(view.graph.nodes.begin(), view.graph.nodes.end(),
                                          [&](const NodeModel& node) { return node.stableID == *view.state.nodeMenuNode; });
             const bool there = it != view.graph.nodes.end();
-            const bool open  = there && BeginContextMenu(nodeMenuID);
+            const bool open  = there && app.BeginContextMenu(nodeMenuID);
             const int  node  = there ? int(it - view.graph.nodes.begin()) : -1;
             // A reroute's menu is its own: take it out, its wire running on as it did through
             // it. The app's node menu is for its nodes.
             if (open && it->reroute)
-                MenuItem("Remove reroute", [view, node] { CommitNodeViewEdit(view, RemoveRerouteEdit(view, node)); });
+                app.MenuItem("Remove reroute", [view, node] { CommitNodeViewEdit(view, RemoveRerouteEdit(view, node)); });
             else
             {
                 // A state's own first: a transition from it, as a drag from its band draws.
                 if (open && view.graph.kind == NodeViewKind::StateMachine)
-                    MenuItem("Add transition", [view, node] { StartTransition(view, node); });
+                    app.MenuItem("Add transition", [view, node] { StartTransition(view, node); });
                 if (open && view.state.onNodeContextMenu)
                     view.state.onNodeContextMenu(node);
             }
             if (there)
-                EndContextMenu();
+                app.EndContextMenu();
             if (!open)
                 view.state.nodeMenuNode.reset();
         }
@@ -450,11 +491,11 @@ namespace tachyon
             const auto it = std::find_if(view.graph.frames.begin(), view.graph.frames.end(),
                                          [&](const NodeFrame& frame) { return frame.stableID == *view.state.frameMenuFrame; });
             const bool there = it != view.graph.frames.end();
-            const bool open  = there && BeginContextMenu(frameMenuID);
+            const bool open  = there && app.BeginContextMenu(frameMenuID);
             if (open && view.state.onFrameContextMenu)
                 view.state.onFrameContextMenu(int(it - view.graph.frames.begin()));
             if (there)
-                EndContextMenu();
+                app.EndContextMenu();
             if (!open)
                 view.state.frameMenuFrame.reset();
         }
@@ -462,11 +503,11 @@ namespace tachyon
         if (view.state.transitionMenuTransition)
         {
             const int  t    = TransitionIndex(view, *view.state.transitionMenuTransition);
-            const bool open = t >= 0 && BeginContextMenu(transitionMenuID);
+            const bool open = t >= 0 && app.BeginContextMenu(transitionMenuID);
             if (open)
             {
-                MenuItem("Rename", [view, t] { RenameTransition(view, t); });
-                MenuItem("Delete transition", [view, id = *view.state.transitionMenuTransition] {
+                app.MenuItem("Rename", [view, t] { RenameTransition(view, t); });
+                app.MenuItem("Delete transition", [view, id = *view.state.transitionMenuTransition] {
                     const ID only[] = { id };
                     CommitNodeViewEdit(view, RemoveTransitionsEdit(view, only));
                 });
@@ -474,20 +515,20 @@ namespace tachyon
                     view.state.onTransitionContextMenu(t);
             }
             if (t >= 0)
-                EndContextMenu();
+                app.EndContextMenu();
             if (!open)
                 view.state.transitionMenuTransition.reset();
         }
 
         // Its shortcuts while the focus is on the canvas.
-        ClaimCommandMode(canvasID, view.state.commandMode);
+        app.ClaimCommandMode(canvasID, view.state.commandMode);
 
         // ---- Canvas: pan/zoom + focus capture. Everything below renders as
         //      children of this element under the view's content transform.
         tachyon::Element canvas
         {
             .id = canvasID,
-            .eventHandler = [this, view, canvasID, wireMenuID, canvasMenuID, nodeMenuID, frameMenuID, transitionMenuID, openMenu,
+            .eventHandler = [&styles, &app, view, canvasID, wireMenuID, canvasMenuID, nodeMenuID, frameMenuID, transitionMenuID, openMenu,
                              stateMachine, transitionGap, transitionLoop, transitionReach, stateBand](ElementEvent&& event)->bool
             {
                 switch (event.type)
@@ -498,17 +539,17 @@ namespace tachyon
                         // that doesn't move removes the wire under the mouse, at the release.
                         if (const MouseButtons panButton = PanDragButton(event.state); panButton != MouseButtons::None)
                         {
-                            view.state.pan.Press(event, elementStorage, this->guiStateManager, view.state.transform,
+                            view.state.pan.Press(event, app.elementStorage, app.guiStateManager, view.state.transform,
                                            { .button = panButton, .focusID = canvasID, .capture = false });
                             return true;
                         }
                         // A right click opens a menu, at the release.
-                        if (view.state.menuPress.Press(event, elementStorage, this->guiStateManager, {},
+                        if (view.state.menuPress.Press(event, app.elementStorage, app.guiStateManager, {},
                                                  { .button = MouseButtons::Right, .focusID = canvasID, .capture = false }))
                             return true;
                         if (!event.state.LeftDown())
                             return false;
-                        TakeFocus(this->guiStateManager, canvasID);
+                        TakeFocus(app.guiStateManager, canvasID);
                         // A transition from a menu, waiting for a state: a press off the states drops it.
                         if (view.state.transitionPicking)
                         {
@@ -520,7 +561,7 @@ namespace tachyon
                         if (stateMachine)
                             if (const int s = StateBandAt(view, NodeViewScreenToNodePos(view, event.state.screenPos), stateBand); s >= 0)
                             {
-                                view.state.transitionDrag.Press(event, elementStorage, this->guiStateManager, {}, { .focus = false });
+                                view.state.transitionDrag.Press(event, app.elementStorage, app.guiStateManager, {}, { .focus = false });
                                 view.state.transitionFrom    = view.graph.nodes[size_t(s)].stableID;
                                 view.state.transitionPointer = event.state.screenPos;
                                 return true;
@@ -555,7 +596,7 @@ namespace tachyon
                         // Begin marquee. Only SCREEN positions are captured here; the
                         // screen->CANVAS_LAY conversion is done from the LIVE canvas rect each
                         // MouseMove (see screenToCanvasLay below).
-                        if (view.state.marquee.Press(event, elementStorage, this->guiStateManager,
+                        if (view.state.marquee.Press(event, app.elementStorage, app.guiStateManager,
                                                { view.state.selectedNodeIDs, view.state.selectedFrameIDs,
                                                  (event.state.modifiers & KeyModifier::Shift)   != KeyModifier::None,
                                                  (event.state.modifiers & KeyModifier::Control) != KeyModifier::None },
@@ -570,21 +611,21 @@ namespace tachyon
                         // A transition being drawn follows the pointer.
                         if (view.state.transitionDrag.IsPressed(event.id))
                         {
-                            view.state.transitionDrag.Move(event, styleManager.Px(kDragStartDistance));
+                            view.state.transitionDrag.Move(event, app.styleManager.Px(kDragStartDistance));
                             view.state.transitionPointer = event.state.screenPos;
                             return true;
                         }
                         // A right press moved past the drag distance opens no menu at its release.
                         if (view.state.menuPress.IsPressed(event.id))
                         {
-                            view.state.menuPress.Move(event, styleManager.Px(kDragStartDistance));
+                            view.state.menuPress.Move(event, app.styleManager.Px(kDragStartDistance));
                             return true;
                         }
                         if (view.state.pan.IsPressed(event.id) && (event.state.buttons & view.state.pan.drag.button) != MouseButtons::None)
                         {
                             // Pans from the first move; past the drag distance the release isn't a click.
-                            view.state.pan.Move(event, styleManager.Px(kDragStartDistance));
-                            this->guiStateManager.Interaction().SetFocusID(canvasID);
+                            view.state.pan.Move(event, app.styleManager.Px(kDragStartDistance));
+                            app.guiStateManager.Interaction().SetFocusID(canvasID);
                             tachyon::float3x2 translate = tachyon::float3x2::Translate(event.state.screenDelta);
                             view.state.transform = translate * view.state.transform;
                             return true;
@@ -592,7 +633,7 @@ namespace tachyon
                         if (view.state.marquee.IsPressed(event.id))
                         {
                             view.state.marqueeCurrentScreen = event.state.screenPos;
-                            if (view.state.marquee.Move(event, styleManager.Px(kDragStartDistance)))
+                            if (view.state.marquee.Move(event, app.styleManager.Px(kDragStartDistance)))
                             {
                                 // Select nodes fully inside the marquee (CANVAS_LAY), using the
                                 // live canvas rect in case the panel moved since MouseDown.
@@ -665,7 +706,7 @@ namespace tachyon
                             {
                                 const int target = NodeAtCanvasPos(view, NodeViewScreenToNodePos(view, event.state.screenPos));
                                 if (target >= 0 && !view.graph.nodes[size_t(target)].hidden)
-                                    AddTransitionIfNew(view, view.state.transitionFrom, view.graph.nodes[size_t(target)].stableID, idManager);
+                                    AddTransitionIfNew(view, view.state.transitionFrom, view.graph.nodes[size_t(target)].stableID, app.idManager);
                             }
                             view.state.transitionFrom = ID::Invalid();
                             return true;
@@ -752,16 +793,16 @@ namespace tachyon
                     case tachyon::EventType::MouseScroll:
                     {
                         // The wheel zooms or scrolls the view, as GetWheelMode says; a pinch zooms.
-                        const WheelNavigation nav = NavigateByWheel(event.state, GetWheelMode(), 1.1f);
+                        const WheelNavigation nav = NavigateByWheel(event.state, app.GetWheelMode(), 1.1f);
                         if (!nav.Any()) return false;
-                        this->guiStateManager.Interaction().SetFocusID(canvasID);
+                        app.guiStateManager.Interaction().SetFocusID(canvasID);
                         if (nav.zoom != 1.0f)
                         {
                             const int2 innerSize{ event.rect->innerRect.w, event.rect->innerRect.h };
                             ZoomNodeView(view, nav.zoom, event.state.screenPos - event.rect->innerRect.position
                                                          - int2{ innerSize.x / 2, innerSize.y / 2 });
                         }
-                        const float step = float(styleManager.Px(40));   // a notch scrolls this far
+                        const float step = float(app.styleManager.Px(40));   // a notch scrolls this far
                         if (nav.pan.x != 0.0f || nav.pan.y != 0.0f)
                             view.state.transform = tachyon::float3x2::Translate(tachyon::float2{ -nav.pan.x * step, -nav.pan.y * step }) * view.state.transform;
                         return true;
@@ -790,26 +831,26 @@ namespace tachyon
                     case tachyon::EventType::KeyDown:
                     {
                         // Escape during a marquee or a pan puts the selection or the view back.
-                        if (view.state.transitionDrag.Cancel(event, guiStateManager)
+                        if (view.state.transitionDrag.Cancel(event, app.guiStateManager)
                             || (view.state.transitionPicking && IsDragCancelKey(event.state)))
                         {
                             view.state.transitionPicking = false;
                             view.state.transitionFrom    = ID::Invalid();
                             return true;
                         }
-                        if (view.state.marquee.Cancel(event, guiStateManager))
+                        if (view.state.marquee.Cancel(event, app.guiStateManager))
                         {
                             view.state.selectedNodeIDs  = view.state.marquee.before.nodes;
                             view.state.selectedFrameIDs = view.state.marquee.before.frames;
                             return true;
                         }
-                        if (view.state.pan.Cancel(event, guiStateManager, view.state.transform))
+                        if (view.state.pan.Cancel(event, app.guiStateManager, view.state.transform))
                             return true;
                         // With the canvas focused, the keys do what the mouse does: Home frames the
                         // selected nodes, or all of them; the arrows move the selected nodes a grid step (Shift: four), or pan
                         // the view when none is selected; + and - zoom; Ctrl+A selects every node,
                         // Escape none; Enter collapses or expands the selected ones.
-                        if (guiStateManager.Interaction().GetFocusedID() != canvasID)
+                        if (app.guiStateManager.Interaction().GetFocusedID() != canvasID)
                             return false;
                         const KeyCode key   = event.state.lastKey;
                         const bool    shift = (event.state.modifiers & KeyModifier::Shift)   != KeyModifier::None;
@@ -861,7 +902,7 @@ namespace tachyon
                         {
                             if (!view.state.selectedNodeIDs.empty())
                             {
-                                const int32_t grid = std::max<int32_t>(1, theme.nodeGridSize) * (shift ? 4 : 1);
+                                const int32_t grid = std::max<int32_t>(1, styles.nodeGridSize) * (shift ? 4 : 1);
                                 NodeViewEdit edit;
                                 for (int i = 0; i < (int)view.graph.nodes.size(); ++i)
                                     if (view.state.selectedNodeIDs.count(view.graph.nodes[i].stableID))
@@ -870,7 +911,7 @@ namespace tachyon
                             }
                             else
                             {
-                                const float pan = float(styleManager.Px(shift ? 200 : 40));
+                                const float pan = float(app.styleManager.Px(shift ? 200 : 40));
                                 view.state.transform = tachyon::float3x2::Translate(tachyon::float2{ -float(dir.x) * pan, -float(dir.y) * pan }) * view.state.transform;
                             }
                             return true;
@@ -928,19 +969,19 @@ namespace tachyon
                 return false;
             },
             .textID   = TextID::Invalid,
-            .styleRef = theme.nodeViewStyleRef,
+            .styleRef = styles.nodeViewStyleRef,
             .state    = ElementState::None
         };
 
-        auto canvasRes = elementStorage.Add(std::move(canvas), LayoutOverride{}.Auto());
+        auto canvasRes = app.elementStorage.Add(std::move(canvas), LayoutOverride{}.Auto());
         VERIFY(canvasRes.status);
         const tachyon::float3x2 effective =
             tachyon::float3x2::Translate(tachyon::float2{ (float)(view.state.lastInnerSize.x / 2),
                                                   (float)(view.state.lastInnerSize.y / 2) })
             * view.state.transform;
-        elementStorage.SetContentTransform(canvasRes.ref, effective);
-        VERIFY(windowRegistry.Add(canvasRes.ref));
-        VERIFY(elementStorage.BeginChildren());
+        app.elementStorage.SetContentTransform(canvasRes.ref, effective);
+        VERIFY(app.windowRegistry.Add(canvasRes.ref));
+        VERIFY(app.elementStorage.BeginChildren());
 
         const int nodeCount = (int)view.graph.nodes.size();
 
@@ -958,10 +999,10 @@ namespace tachyon
         // and a color being picked changes one in place rather than adding a style a frame.
         constexpr uint32_t kPaletteSize = 4096;
         // Under the canvas: each node view has its own.
-        const bool pushedPalette = idManager.PushParent(canvasID);
-        const ID paletteID = idManager.AllocateRangedID(kPaletteSize, "node-view-palette");
+        const bool pushedPalette = app.idManager.PushParent(canvasID);
+        const ID paletteID = app.idManager.AllocateRangedID(kPaletteSize, "node-view-palette");
         if (pushedPalette)
-            (void)idManager.PopParent();
+            (void)app.idManager.PopParent();
         view.state.wireColorStyles.clear();
         auto appColor = [&](tachyon::color4f c) -> tachyon::VisualColorStyleIndex
         {
@@ -970,8 +1011,8 @@ namespace tachyon
                 return it->second;
             const uint32_t slot = uint32_t(view.state.wireColorStyles.size());
             const tachyon::VisualColorStyleIndex style = slot < kPaletteSize
-                ? AppColorStyle(idManager.GetSubID(paletteID, slot), c)
-                : styleManager.RegisterColorStyle(tachyon::ColorStyle::Create(c));   // past the palette: rare
+                ? app.AppColorStyle(app.idManager.GetSubID(paletteID, slot), c)
+                : app.styleManager.RegisterColorStyle(tachyon::ColorStyle::Create(c));   // past the palette: rare
             view.state.wireColorStyles.emplace(key, style);
             return style;
         };
@@ -980,7 +1021,7 @@ namespace tachyon
                 (void)appColor(cprop.socketColor);
 
         // Socket box size, from the .node-socket CSS width; dot and border insets derive from it.
-        const int kSocketSize = theme.socketSize;
+        const int kSocketSize = styles.socketSize;
 
         // This frame's socket refs for the wire pass. Index: [nodeIdx][propIdx * 2 + isOutput]
         NodeLists<ElementRef>& socketRefs = view.state.socketRefs;
@@ -1003,7 +1044,7 @@ namespace tachyon
                     drivenOutputs.push_back(WireKey(cprop.input->nodeIdx, cprop.input->propIdx));
         std::sort(drivenOutputs.begin(), drivenOutputs.end());
         // The node's color behind a pin, looked up once for every socket.
-        const tachyon::color4f pinBackground = theme.GetColor("--bg-raised");
+        const tachyon::color4f pinBackground = app.theme.GetColor("--bg-raised");
 
         // -------- Helper: emit one socket Element (circle + drag/drop handler) --------
         // `pinShown` false: the pin shows only while it's hovered or a drop target (a reroute's
@@ -1011,14 +1052,14 @@ namespace tachyon
         auto emitSocket = [&](int n, int propIdx, bool isOutput, bool readonly,
                               LayoutOverride&& layout, bool pinShown = true) -> ElementRef
         {
-            ID sockID = idManager.AllocateDynamicID("node-sock");
+            ID sockID = app.idManager.AllocateDynamicID("node-sock");
 
             PropertyEndpoint self { n, propIdx };
 
             Element sockElem
             {
                 .id = sockID,
-                .eventHandler = [this, view, self, isOutput, readonly, sockID](ElementEvent&& event)->bool
+                .eventHandler = [&app, view, self, isOutput, readonly, sockID](ElementEvent&& event)->bool
                 {
                     if (readonly) return false;
 
@@ -1031,8 +1072,8 @@ namespace tachyon
                                 if (!event.state.LeftPressed() || PanDragButton(event.state) != MouseButtons::None) return false;
                                 // Arm the drag; pendingConnection activates only once it passes the threshold.
                                 view.state.pendingConnection = {};
-                                view.state.pendingConnection.press.Press(event, elementStorage, guiStateManager, {}, { .focus = false, .capture = false });
-                                guiStateManager.Drag().Begin(
+                                view.state.pendingConnection.press.Press(event, app.elementStorage, app.guiStateManager, {}, { .focus = false, .capture = false });
+                                app.guiStateManager.Drag().Begin(
                                     sockID, kSocketPayload, EncodeEndpoint(self),
                                     event.state.screenPos, std::any(),
                                     DragVisualizer{});
@@ -1041,9 +1082,9 @@ namespace tachyon
                             case EventType::MouseMove:
                             {
                                 if ((event.state.buttons & MouseButtons::Left) == MouseButtons::None) break;
-                                guiStateManager.Drag().UpdateFromInput(event.state);
+                                app.guiStateManager.Drag().UpdateFromInput(event.state);
                                 // Post-threshold: the pending wire is real and tracks the cursor.
-                                if (guiStateManager.Drag().GetDraggedID() == sockID)
+                                if (app.guiStateManager.Drag().GetDraggedID() == sockID)
                                 {
                                     view.state.pendingConnection.press.Move(event, 0);
                                     view.state.pendingConnection.source        = self;
@@ -1091,8 +1132,8 @@ namespace tachyon
                                 auto& prop = view.graph.nodes[self.nodeIdx].properties[self.propIdx];
                                 const bool wired = prop.input.has_value() && prop.input->valid();
                                 view.state.pendingConnection = {};
-                                view.state.pendingConnection.press.Press(event, elementStorage, guiStateManager, {}, { .focus = false, .capture = false });
-                                guiStateManager.Drag().Begin(
+                                view.state.pendingConnection.press.Press(event, app.elementStorage, app.guiStateManager, {}, { .focus = false, .capture = false });
+                                app.guiStateManager.Drag().Begin(
                                     sockID, wired ? kSocketPayload : kInputSocketPayload, EncodeEndpoint(wired ? *prop.input : self),
                                     event.state.screenPos, std::any(), DragVisualizer{});
                                 return true;
@@ -1100,8 +1141,8 @@ namespace tachyon
                             case EventType::MouseMove:
                             {
                                 if ((event.state.buttons & MouseButtons::Left) == MouseButtons::None) break;
-                                guiStateManager.Drag().UpdateFromInput(event.state);
-                                if (guiStateManager.Drag().GetDraggedID() != sockID) return false;
+                                app.guiStateManager.Drag().UpdateFromInput(event.state);
+                                if (app.guiStateManager.Drag().GetDraggedID() != sockID) return false;
                                 // First post-threshold move: a wired input is detached from its
                                 // source and the loose end handed to the dragged wire, which
                                 // starts at the source output and follows the cursor. An unwired
@@ -1151,12 +1192,12 @@ namespace tachyon
                         return false;
                     }
                 },
-                .styleRef = theme.nodeSocketStyleRef,
-                .state    = guiStateManager.GetCurrentState(sockID)
+                .styleRef = styles.nodeSocketStyleRef,
+                .state    = app.guiStateManager.GetCurrentState(sockID)
             };
-            auto res = elementStorage.Add(std::move(sockElem), std::move(layout));
+            auto res = app.elementStorage.Add(std::move(sockElem), std::move(layout));
             VERIFY(res.status);
-            VERIFY(windowRegistry.Add(res.ref));
+            VERIFY(app.windowRegistry.Add(res.ref));
 
             // Highlight rules:
             //  - OUTPUT: on hover, and while a wire dragged from an input hovers it and may
@@ -1164,11 +1205,11 @@ namespace tachyon
             //  - INPUT, mid-drag: while the drag hovers it and the connection is allowed.
             //  - INPUT, at rest: on hover when it has a connection to drag out.
             const tachyon::color4f dotColor = view.graph.nodes[n].properties[propIdx].socketColor;
-            const bool hovered = (guiStateManager.GetCurrentState(sockID) & ElementState::Hover) != ElementState::None;
+            const bool hovered = (app.guiStateManager.GetCurrentState(sockID) & ElementState::Hover) != ElementState::None;
             bool highlight;
             if (isOutput)
             {
-                const bool dropTarget = guiStateManager.Drag().IsDropTargetFor(sockID, kInputSocketPayload) &&
+                const bool dropTarget = app.guiStateManager.Drag().IsDropTargetFor(sockID, kInputSocketPayload) &&
                                         ConnectionAllowed(view, self, view.state.pendingConnection.source);
                 if (dropTarget)
                     view.state.pendingConnection.target = self;
@@ -1178,7 +1219,7 @@ namespace tachyon
             {
                 const auto& p = view.graph.nodes[n].properties[propIdx];
                 const bool connected = p.input.has_value() && p.input->valid();
-                const bool dropTarget = guiStateManager.Drag().IsDropTargetFor(sockID, kSocketPayload) &&
+                const bool dropTarget = app.guiStateManager.Drag().IsDropTargetFor(sockID, kSocketPayload) &&
                                         ConnectionAllowed(view, view.state.pendingConnection.source, self);
                 if (dropTarget)
                     view.state.pendingConnection.target = self;
@@ -1194,11 +1235,11 @@ namespace tachyon
             {
                 // The radii worked out here: the callback holds only what it draws, small
                 // enough for std::function to keep without an allocation for every socket.
-                const float ring = styleManager.Px(2.0f);
-                const float pin  = (highlight ? styleManager.Px(1.0f) : 0.0f) + (float)kSocketSize - styleManager.Px(2.0f);
-                const float back = highlight ? pin + styleManager.Px(6.0f) : pin + 2.0f * ring;   // the halo, or the outline
+                const float ring = app.styleManager.Px(2.0f);
+                const float pin  = (highlight ? app.styleManager.Px(1.0f) : 0.0f) + (float)kSocketSize - app.styleManager.Px(2.0f);
+                const float back = highlight ? pin + app.styleManager.Px(6.0f) : pin + 2.0f * ring;   // the halo, or the outline
                 const float hole = connected ? 0.0f : pin - 2.0f * ring;
-                VERIFY(elementStorage.AddCustomDraw(res.ref,
+                VERIFY(app.elementStorage.AddCustomDraw(res.ref,
                     [dotColor, nodeColor = pinBackground, pin, back, hole, highlight](tachyon::CustomDrawContext& ctx)
                     {
                         const auto inner = ctx.ElementInnerRect();
@@ -1213,7 +1254,7 @@ namespace tachyon
                     }));
             }
 
-            ShowPinTooltip(view.graph, sockID, self, isOutput);
+            ShowPinTooltip(app, view.graph, sockID, self, isOutput);
             return res.ref;
         };
 
@@ -1228,7 +1269,7 @@ namespace tachyon
         int32_t nodeBottomChromeV = 0;
         // .node left chrome: where its rows start, which a stand-in's sockets are placed from.
         int32_t nodeLeftChrome = 0;
-        if (const tachyon::LayoutStyle* nodeLS = styleManager.GetLayoutStyle(theme.nodeStyleRef.layoutStyleIndex))
+        if (const tachyon::LayoutStyle* nodeLS = app.styleManager.GetLayoutStyle(styles.nodeStyleRef.layoutStyleIndex))
         {
             nodeLeftChrome    = nodeLS->borderWidths.left + nodeLS->padding.left;
             nodeTopChromeV    = nodeLS->borderWidths.top + nodeLS->padding.top;
@@ -1238,20 +1279,20 @@ namespace tachyon
         }
         // A state's border (.node-state), top and bottom alike: its header fills the rest.
         int32_t nodeBorderV = 0;
-        if (const tachyon::LayoutStyle* stateLS = styleManager.GetLayoutStyle(theme.nodeStateStyleRef.layoutStyleIndex))
+        if (const tachyon::LayoutStyle* stateLS = app.styleManager.GetLayoutStyle(styles.nodeStateStyleRef.layoutStyleIndex))
             nodeBorderV = stateLS->borderWidths.top;
         // A state's edge in its own color: the border and corners its style has.
-        BoxEdges   stateEdgeWidths = BoxEdges(uint16_t(std::max(1, styleManager.Px(1))));
+        BoxEdges   stateEdgeWidths = BoxEdges(uint16_t(std::max(1, app.styleManager.Px(1))));
         BoxCorners stateEdgeRadius {};
-        if (const VisualBoxStyle* stateBox = styleManager.GetVisualBoxStyle(theme.nodeStateStyleRef.visualBoxStyleIndex, ElementState::None))
+        if (const VisualBoxStyle* stateBox = app.styleManager.GetVisualBoxStyle(styles.nodeStateStyleRef.visualBoxStyleIndex, ElementState::None))
         {
             stateEdgeWidths = stateBox->borderWidths;
             stateEdgeRadius = stateBox->borderRadius;
         }
         // A node's own color over its body (--node-bg), `amount` of the way: opaque, as the
         // body is under it. A node without a color of its own has the accent.
-        const tachyon::color4f nodeBody = theme.GetColor("--node-bg", tachyon::color4f{ 0.12f, 0.14f, 0.16f, 1.0f });
-        const tachyon::color4f accentColor = theme.GetColor("--accent", tachyon::color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
+        const tachyon::color4f nodeBody = app.theme.GetColor("--node-bg", tachyon::color4f{ 0.12f, 0.14f, 0.16f, 1.0f });
+        const tachyon::color4f accentColor = app.theme.GetColor("--accent", tachyon::color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
         auto OverNodeBody = [&nodeBody](tachyon::color4f color, float amount) {
             auto mix = [amount](float a, float b) { return a + (b - a) * amount; };
             return tachyon::color4f{ mix(nodeBody.r, color.r), mix(nodeBody.g, color.g), mix(nodeBody.b, color.b), 1.0f };
@@ -1263,22 +1304,22 @@ namespace tachyon
         // the canvas, where Enter would otherwise collapse a frame and Escape clear the selection.
         auto renameField = [&](const char* name, StyleRef style, IntRect rect, bool& keep) -> bool
         {
-            const ID fieldID = idManager.AllocateDynamicID(name);
-            const ID focused = guiStateManager.Interaction().GetFocusedID();
+            const ID fieldID = app.idManager.AllocateDynamicID(name);
+            const ID focused = app.guiStateManager.Interaction().GetFocusedID();
             keep = view.state.renameFocused && focused != fieldID;
             bool cancel = false;
-            if (inputManager && view.state.renameFocused && focused == fieldID)
+            if (app.inputManager && view.state.renameFocused && focused == fieldID)
             {
-                const auto& events = inputManager->GetRecordedEvents();
+                const auto& events = app.inputManager->GetRecordedEvents();
                 for (size_t e = 0; e < events.size(); ++e)
                 {
                     if (events[e].type != EventType::KeyDown || events[e].consumed) continue;
                     switch (events[e].state.lastKey)
                     {
                         case KeyCode::Return: case KeyCode::Return2: case KeyCode::KeyPadEnter:
-                            keep = true; inputManager->ConsumeEvent(e); break;
+                            keep = true; app.inputManager->ConsumeEvent(e); break;
                         case KeyCode::Escape:
-                            cancel = true; inputManager->ConsumeEvent(e); break;
+                            cancel = true; app.inputManager->ConsumeEvent(e); break;
                         default: break;
                     }
                 }
@@ -1287,7 +1328,7 @@ namespace tachyon
             {
                 keep = keep && !cancel;
                 if (focused == fieldID)
-                    guiStateManager.Interaction().SetFocusID(canvasID);
+                    app.guiStateManager.Interaction().SetFocusID(canvasID);
                 return true;
             }
             if (!view.state.renameFocused)
@@ -1295,10 +1336,10 @@ namespace tachyon
                 // Without scrolling to it: it opens where it was asked for, and the canvas's
                 // scroll would move the nodes away from what the canvas draws itself (wires,
                 // arrows), which its pan and zoom place instead.
-                guiStateManager.Interaction().SetFocusIDNoScroll(fieldID);
+                app.guiStateManager.Interaction().SetFocusIDNoScroll(fieldID);
                 view.state.renameFocused = true;
             }
-            Field(fieldID, view.state.renameText, TextEditBehavior::ContinuousUpdate, style,
+            app.Field(fieldID, view.state.renameText, TextEditBehavior::ContinuousUpdate, style,
                   LayoutOverride{}.FixedSize(Pixels{ rect.w }, Pixels{ rect.h }).Absolute(rect.x, rect.y));
             return false;
         };
@@ -1312,26 +1353,26 @@ namespace tachyon
         {
             char time[32];
             std::snprintf(time, sizeof(time), "%.2f s", double(view.graph.activeStateTime));
-            stateMarks.timeText = textSystem->RegisterText(idManager.AllocateDynamicID("state-time"), time, theme.nodeStateTimeStyleRef, ElementState::None);
-            const TextMeasurement m = textSystem->MeasureText(stateMarks.timeText, TextWrapContext{});
+            stateMarks.timeText = app.textSystem->RegisterText(app.idManager.AllocateDynamicID("state-time"), time, styles.nodeStateTimeStyleRef, ElementState::None);
+            const TextMeasurement m = app.textSystem->MeasureText(stateMarks.timeText, TextWrapContext{});
             stateMarks.timeSize = { m.maxWidth, m.maxHeight };
         }
         if (stateMachine)
         {
-            tachyon::color4f halo = theme.GetColor("--ok", tachyon::color4f{ 0.31f, 0.77f, 0.54f, 1.0f });
+            tachyon::color4f halo = app.theme.GetColor("--ok", tachyon::color4f{ 0.31f, 0.77f, 0.54f, 1.0f });
             halo.a *= 0.18f;
-            stateMarks.activeHalo = styleManager.RegisterColorStyle(tachyon::ColorStyle::Create(halo));
-            stateMarks.canvas = styleManager.RegisterColorStyle(tachyon::ColorStyle::Create(
-                theme.GetColor("--bg-canvas", tachyon::color4f{ 0.05f, 0.06f, 0.07f, 1.0f })));
+            stateMarks.activeHalo = app.styleManager.RegisterColorStyle(tachyon::ColorStyle::Create(halo));
+            stateMarks.canvas = app.styleManager.RegisterColorStyle(tachyon::ColorStyle::Create(
+                app.theme.GetColor("--bg-canvas", tachyon::color4f{ 0.05f, 0.06f, 0.07f, 1.0f })));
         }
-        const int2    labelPad{ styleManager.Px(6), styleManager.Px(1) };   // the chip round a label's text
-        const int32_t labelMargin = styleManager.Px(4);                     // between a label and its arrow
+        const int2    labelPad{ app.styleManager.Px(6), app.styleManager.Px(1) };   // the chip round a label's text
+        const int32_t labelMargin = app.styleManager.Px(4);                     // between a label and its arrow
         view.state.transitionLabelBoxes.clear();
         if (stateMachine)
         {
             // The transition under the pointer last frame, its arrow or its label.
             const std::optional<ID> hoveredTransition =
-                view.state.hoveredTransition.Shown(guiStateManager.Interaction().GetHoveredID() == canvasID);
+                view.state.hoveredTransition.Shown(app.guiStateManager.Interaction().GetHoveredID() == canvasID);
             for (const StateTransition& t : view.graph.transitions)
             {
                 if (t.label.empty() || view.state.renamingTransition == t.stableID)
@@ -1339,12 +1380,12 @@ namespace tachyon
                 ElementState labelState = ElementState::None;
                 if (hoveredTransition == t.stableID)                labelState |= ElementState::Hover;
                 if (view.state.selectedTransitionIDs.contains(t.stableID)) labelState |= ElementState::Selected;
-                [[maybe_unused]] const bool pushedLabel = idManager.PushParent(IDManager::ScopedID(canvasID, t.stableID));
-                const ID labelID = idManager.AllocateDynamicID("transition-label");
+                [[maybe_unused]] const bool pushedLabel = app.idManager.PushParent(IDManager::ScopedID(canvasID, t.stableID));
+                const ID labelID = app.idManager.AllocateDynamicID("transition-label");
                 if (pushedLabel)
-                    (void)idManager.PopParent();
-                const TextID text = textSystem->RegisterText(labelID, t.label, theme.nodeTransitionLabelStyleRef, labelState);
-                const TextMeasurement m = textSystem->MeasureText(text, TextWrapContext{});
+                    (void)app.idManager.PopParent();
+                const TextID text = app.textSystem->RegisterText(labelID, t.label, styles.nodeTransitionLabelStyleRef, labelState);
+                const TextMeasurement m = app.textSystem->MeasureText(text, TextWrapContext{});
                 const TransitionPath path = StateTransitionPath(view, t, transitionGap, transitionLoop);
                 if (!path.valid)
                     continue;
@@ -1361,14 +1402,14 @@ namespace tachyon
                 const TransitionPath path = StateTransitionPath(view, transition, transitionGap, transitionLoop);
                 // Exactly where the label is: its chip round the text as typed so far (an
                 // empty one a few characters wide), growing as it's typed.
-                const TextID measured = textSystem->RegisterText(idManager.AllocateDynamicID("transition-rename-measure"),
+                const TextID measured = app.textSystem->RegisterText(app.idManager.AllocateDynamicID("transition-rename-measure"),
                                                                  view.state.renameText.empty() ? std::string("    ") : view.state.renameText,
-                                                                 theme.nodeTransitionLabelStyleRef, ElementState::None);
-                const TextMeasurement m = textSystem->MeasureText(measured, TextWrapContext{});
+                                                                 styles.nodeTransitionLabelStyleRef, ElementState::None);
+                const TextMeasurement m = app.textSystem->MeasureText(measured, TextWrapContext{});
                 const int2 size{ m.maxWidth + 2 * labelPad.x, m.maxHeight + 2 * labelPad.y };
                 const int2 centre = TransitionLabelCentre(path, size, labelMargin);
                 bool keep = false;
-                if (renameField("transition-rename", theme.nodeTransitionRenameStyleRef,
+                if (renameField("transition-rename", styles.nodeTransitionRenameStyleRef,
                                 IntRect{ centre.x - size.x / 2, centre.y - size.y / 2, size.x, size.y }, keep))
                 {
                     if (keep && view.state.renameText != transition.label)
@@ -1388,22 +1429,22 @@ namespace tachyon
         // drag moves the frame and what's inside it, a double-click renames it) and the right
         // and bottom edges and the corner between (a drag resizes it). The rest of the box
         // takes no input, so a marquee or a pan starts inside it as anywhere on the canvas.
-        view.state.gridSize = theme.nodeGridSize;
-        const int32_t frameGrid = std::max(1, theme.nodeGridSize);
+        view.state.gridSize = styles.nodeGridSize;
+        const int32_t frameGrid = std::max(1, styles.nodeGridSize);
         const int32_t frameBar  = 2 * frameGrid;   // the title bar: one row pitch, as a node's header
         struct DrawnFrame { ElementRef title; int2 size; ElementState state; tachyon::VisualColorStyleIndex fill, band; VisualBoxStyleIndex edge; };
         // A frame's edge while nothing lights it: its color, or the theme's for one without.
         BoxCorners frameRadius {};
-        if (const VisualBoxStyle* frameBox = styleManager.GetVisualBoxStyle(theme.nodeFrameStyleRef.visualBoxStyleIndex, ElementState::None))
+        if (const VisualBoxStyle* frameBox = app.styleManager.GetVisualBoxStyle(styles.nodeFrameStyleRef.visualBoxStyleIndex, ElementState::None))
             frameRadius = frameBox->borderRadius;
-        const BoxEdges frameEdgeWidths = BoxEdges(uint16_t(std::max(1, styleManager.Px(1))));
+        const BoxEdges frameEdgeWidths = BoxEdges(uint16_t(std::max(1, app.styleManager.Px(1))));
         // An edge's color is a palette slot, so its outline is one box style per slot.
         auto frameEdge = [&](tachyon::color4f c) {
             const tachyon::color4f clamped{ std::clamp(c.r, 0.0f, 1.0f), std::clamp(c.g, 0.0f, 1.0f),
                                             std::clamp(c.b, 0.0f, 1.0f), std::clamp(c.a, 0.0f, 1.0f) };
-            return styleManager.RegisterOutline(frameEdgeWidths, frameRadius, appColor(clamped));
+            return app.styleManager.RegisterOutline(frameEdgeWidths, frameRadius, appColor(clamped));
         };
-        const VisualBoxStyleIndex neutralFrameEdge = frameEdge(theme.GetColor("--frame-border", tachyon::color4f{ 0.56f, 0.59f, 0.65f, 0.28f }));
+        const VisualBoxStyleIndex neutralFrameEdge = frameEdge(app.theme.GetColor("--frame-border", tachyon::color4f{ 0.56f, 0.59f, 0.65f, 0.28f }));
         std::vector<DrawnFrame> drawnFrames;
         // Nodes inside a collapsed frame: which frame (-1: none), and, for those with wires
         // crossing its edge, the box and their sockets on it (property, output, row).
@@ -1430,8 +1471,8 @@ namespace tachyon
                 view.state.renamingFrame.reset();
 
             const int32_t minWidth = 6 * frameGrid, minHeight = 2 * frameBar;
-            const int32_t grip = styleManager.Px(6);
-            const bool    snap = theme.nodeGridSize > 0 && view.graph.snapToGrid;
+            const int32_t grip = app.styleManager.Px(6);
+            const bool    snap = styles.nodeGridSize > 0 && view.graph.snapToGrid;
             const int     frameCount = (int)view.graph.frames.size();
             for (NodeFrame& frame : view.graph.frames)
             {
@@ -1574,27 +1615,27 @@ namespace tachyon
                 }
 
                 const ID frameID = frame.stableID;
-                [[maybe_unused]] const bool pushed = idManager.PushParent(IDManager::ScopedID(canvasID, frameID));
-                const ID titleID = idManager.AllocateDynamicID("frame-title");
-                const ID gripIDs[3] = { idManager.AllocateDynamicID("frame-right"), idManager.AllocateDynamicID("frame-bottom"),
-                                        idManager.AllocateDynamicID("frame-corner") };
+                [[maybe_unused]] const bool pushed = app.idManager.PushParent(IDManager::ScopedID(canvasID, frameID));
+                const ID titleID = app.idManager.AllocateDynamicID("frame-title");
+                const ID gripIDs[3] = { app.idManager.AllocateDynamicID("frame-right"), app.idManager.AllocateDynamicID("frame-bottom"),
+                                        app.idManager.AllocateDynamicID("frame-corner") };
 
                 // The box shows the title's and the grips' hover, and its selection.
-                ElementState state = guiStateManager.GetCurrentState(titleID) & (ElementState::Hover | ElementState::Active);
+                ElementState state = app.guiStateManager.GetCurrentState(titleID) & (ElementState::Hover | ElementState::Active);
                 for (const ID g : gripIDs)
-                    state |= guiStateManager.GetCurrentState(g) & ElementState::Hover;
+                    state |= app.guiStateManager.GetCurrentState(g) & ElementState::Hover;
                 if (view.state.selectedFrameIDs.contains(frameID))
                     state |= ElementState::Selected;
 
                 // A press on the title or a grip: what it moves, as it is now.
-                auto press = [this, view, frameID, frameIndex](const ElementEvent& event, FrameEdges edges)
+                auto press = [&app, view, frameID, frameIndex](const ElementEvent& event, FrameEdges edges)
                 {
                     const int index = frameIndex(frameID);
                     if (index < 0) return;
                     FrameDrag& drag = view.state.frameDrag;
                     drag = FrameDrag{ .frameID = frameID, .edges = edges };
                     // The canvas has the focus already; the moves, release and Escape come here.
-                    drag.press.Press(event, elementStorage, guiStateManager, {}, { .atOnce = edges != FrameEdges::None, .focus = false });
+                    drag.press.Press(event, app.elementStorage, app.guiStateManager, {}, { .atOnce = edges != FrameEdges::None, .focus = false });
                     drag.frames.push_back({ index, view.graph.frames[size_t(index)] });
                     if (edges == FrameEdges::None)
                     {
@@ -1645,21 +1686,21 @@ namespace tachyon
                 // row per port, the input's name at the left, the output's at the right.
                 if (frame.collapsed)
                 {
-                    const ID boxID = idManager.AllocateDynamicID("frame-box");
-                    auto boxRes = elementStorage.Add(Element{ .id = boxID, .styleRef = theme.nodeStyleRef, .flags = ElementFlags::NoInput, .state = state },
+                    const ID boxID = app.idManager.AllocateDynamicID("frame-box");
+                    auto boxRes = app.elementStorage.Add(Element{ .id = boxID, .styleRef = styles.nodeStyleRef, .flags = ElementFlags::NoInput, .state = state },
                                                      LayoutOverride{}.FixedSize(Pixels{ box.w }, Pixels{ box.h }).Absolute(box.x, box.y));
                     VERIFY(boxRes.status);
-                    VERIFY(windowRegistry.Add(boxRes.ref));
-                    VERIFY(elementStorage.BeginChildren());
+                    VERIFY(app.windowRegistry.Add(boxRes.ref));
+                    VERIFY(app.elementStorage.BeginChildren());
                     tachyon::VisualColorStyleIndex tint{};
                     if (frame.color.a > 0.0f)
                         tint = appColor(tachyon::color4f{ frame.color.r, frame.color.g, frame.color.b, frame.color.a * 0.32f });
-                    auto headerRes = elementStorage.Add(Element{ .id = idManager.AllocateDynamicID("frame-box-header"),
-                                                                 .styleRef = theme.nodeHeaderStyleRef, .flags = ElementFlags::NoInput,
+                    auto headerRes = app.elementStorage.Add(Element{ .id = app.idManager.AllocateDynamicID("frame-box-header"),
+                                                                 .styleRef = styles.nodeHeaderStyleRef, .flags = ElementFlags::NoInput,
                                                                  .state = state, .colorStyleIndex = tint },
                                                         LayoutOverride{}.Height(Pixels{ std::max(1, frameBar - nodeTopChromeV) }));
                     VERIFY(headerRes.status);
-                    VERIFY(windowRegistry.Add(headerRes.ref));
+                    VERIFY(app.windowRegistry.Add(headerRes.ref));
                     // A port's name: its node's title, and its pin's name when it has one. Built
                     // in the view's string, which Text has copied by the next one.
                     auto portName = [view](const std::vector<PropertyEndpoint>& ports, int r) -> std::string_view {
@@ -1677,24 +1718,24 @@ namespace tachyon
                     };
                     for (int r = 0; r < rows; ++r)
                     {
-                        const ID rowID = idManager.AllocateDynamicID("frame-port-row");
-                        auto rowRes = elementStorage.Add(Element{ .id = rowID, .styleRef = theme.nodeFramePortsStyleRef, .flags = ElementFlags::NoInput },
+                        const ID rowID = app.idManager.AllocateDynamicID("frame-port-row");
+                        auto rowRes = app.elementStorage.Add(Element{ .id = rowID, .styleRef = styles.nodeFramePortsStyleRef, .flags = ElementFlags::NoInput },
                                                          LayoutOverride{}.Height(Pixels{ frameBar }));
                         VERIFY(rowRes.status);
-                        VERIFY(windowRegistry.Add(rowRes.ref));
-                        VERIFY(elementStorage.BeginChildren());
-                        Text(idManager.AllocateDynamicID("frame-port-in"), portName(portsIn[size_t(f)], r), theme.nodeFramePortStyleRef, LayoutOverride{}.FlexGrow(1));
-                        Text(idManager.AllocateDynamicID("frame-port-out"), portName(portsOut[size_t(f)], r), theme.nodeFramePortOutStyleRef, LayoutOverride{}.FlexGrow(1));
-                        VERIFY(elementStorage.EndChildren());
+                        VERIFY(app.windowRegistry.Add(rowRes.ref));
+                        VERIFY(app.elementStorage.BeginChildren());
+                        app.Text(app.idManager.AllocateDynamicID("frame-port-in"), portName(portsIn[size_t(f)], r), styles.nodeFramePortStyleRef, LayoutOverride{}.FlexGrow(1));
+                        app.Text(app.idManager.AllocateDynamicID("frame-port-out"), portName(portsOut[size_t(f)], r), styles.nodeFramePortOutStyleRef, LayoutOverride{}.FlexGrow(1));
+                        VERIFY(app.elementStorage.EndChildren());
                     }
-                    VERIFY(elementStorage.EndChildren());
+                    VERIFY(app.elementStorage.EndChildren());
                 }
 
                 Element title
                 {
                     .id = titleID,
-                    .eventHandler = [this, view, canvasID, frameID, titleID, frameIndex, press, restore, finish,
-                                     frameGrid, snap, chevron = styleManager.Px(28)](ElementEvent&& event) -> bool
+                    .eventHandler = [&app, view, canvasID, frameID, titleID, frameIndex, press, restore, finish,
+                                     frameGrid, snap, chevron = app.styleManager.Px(28)](ElementEvent&& event) -> bool
                     {
                         FrameDrag& drag = view.state.frameDrag;
                         switch (event.type)
@@ -1703,7 +1744,7 @@ namespace tachyon
                             {
                                 // A right press is the canvas's: a pan, or this frame's menu.
                                 if (!event.state.LeftPressed() || PanDragButton(event.state) != MouseButtons::None) return false;
-                                TakeFocus(guiStateManager, canvasID);
+                                TakeFocus(app.guiStateManager, canvasID);
                                 const int index = frameIndex(frameID);
                                 if (index < 0) return false;
                                 // The chevron at the title's left collapses or expands it.
@@ -1740,10 +1781,10 @@ namespace tachyon
                             case EventType::MouseMove:
                             {
                                 if (!drag.press.IsPressed(titleID) || drag.frames.empty()) return false;
-                                if (!drag.press.Move(event, styleManager.Px(kDragStartDistance))) return true;
+                                if (!drag.press.Move(event, app.styleManager.Px(kDragStartDistance))) return true;
                                 // Everything moves by the frame's own step, so what's inside keeps
                                 // its place in it, on the grid when the frame is.
-                                const int2 raw   = drag.press.drag.LocalDelta(event, elementStorage);
+                                const int2 raw   = drag.press.drag.LocalDelta(event, app.elementStorage);
                                 const int2 start = drag.frames[0].second.pos;
                                 const int2 to    = snap ? int2{ SnapToGrid(start.x + raw.x, frameGrid), SnapToGrid(start.y + raw.y, frameGrid) }
                                                         : int2{ start.x + raw.x, start.y + raw.y };
@@ -1766,7 +1807,7 @@ namespace tachyon
                                 return true;
                             }
                             case EventType::KeyDown:
-                                if (!drag.press.Cancel(event, guiStateManager)) return false;
+                                if (!drag.press.Cancel(event, app.guiStateManager)) return false;
                                 restore();
                                 view.state.frameDrag = {};
                                 return true;
@@ -1774,46 +1815,46 @@ namespace tachyon
                         }
                         return false;
                     },
-                    .styleRef = theme.nodeFrameTitleStyleRef,
+                    .styleRef = styles.nodeFrameTitleStyleRef,
                     .state    = state,
                 };
                 // The chevron before the title: down while expanded, right while collapsed.
                 if (view.state.renamingFrame != frameID)
-                    title.textID = textSystem->RegisterText(titleID, frame.collapsed ? theme.treeArrowRight : theme.treeArrowDown,
-                                                            frame.title, theme.nodeFrameTitleStyleRef, state);
-                auto titleRes = elementStorage.Add(std::move(title),
+                    title.textID = app.textSystem->RegisterText(titleID, frame.collapsed ? app.theme.treeArrowRight : app.theme.treeArrowDown,
+                                                            frame.title, styles.nodeFrameTitleStyleRef, state);
+                auto titleRes = app.elementStorage.Add(std::move(title),
                     LayoutOverride{}.FixedSize(Pixels{ box.w }, Pixels{ frameBar }).Absolute(frame.pos.x, frame.pos.y));
                 VERIFY(titleRes.status);
-                VERIFY(windowRegistry.Add(titleRes.ref));
+                VERIFY(app.windowRegistry.Add(titleRes.ref));
 
                 // With a menu for frames, a "..." button at the title bar's end opens it under the
                 // button, the frame selected as a right click does.
                 if (view.state.onFrameContextMenu && view.state.renamingFrame != frameID)
                 {
-                    const int32_t size = std::min(styleManager.Px(18), frameBar);
+                    const int32_t size = std::min(app.styleManager.Px(18), frameBar);
                     const int32_t pad  = (frameBar - size) / 2;
                     if (box.w > 2 * size)
                     {
-                        const ID menuButtonID = idManager.AllocateDynamicID("frame-menu-button");
-                        Button(menuButtonID, "...", [this, view, frameID, menuButtonID, frameMenuID, openMenu] {
+                        const ID menuButtonID = app.idManager.AllocateDynamicID("frame-menu-button");
+                        app.Button(menuButtonID, "...", [&app, view, frameID, menuButtonID, frameMenuID, openMenu] {
                             if (!view.state.selectedFrameIDs.contains(frameID))
                             {
                                 view.state.selectedNodeIDs.clear();
                                 view.state.selectedFrameIDs = { frameID };
                             }
-                            const IntRect at = elementStorage.ElementRectOnScreen(elementStorage.FindElementRefByID(menuButtonID));
+                            const IntRect at = app.elementStorage.ElementRectOnScreen(app.elementStorage.FindElementRefByID(menuButtonID));
                             openMenu(frameMenuID, int2{ at.x, at.y + at.h }, std::nullopt, std::nullopt, std::nullopt, frameID);
-                        }, theme.nodeFrameMenuStyleRef,
+                        }, styles.nodeFrameMenuStyleRef,
                         LayoutOverride{}.FixedSize(Pixels{ size }, Pixels{ size })
                                         .Absolute(frame.pos.x + box.w - pad - size, frame.pos.y + pad));
-                        SetTooltip("Frame menu");
+                        app.SetTooltip("Frame menu");
                     }
                 }
 
                 if (view.state.renamingFrame == frameID)
                 {
                     bool keep = false;
-                    if (renameField("frame-rename", theme.nodeFrameRenameStyleRef, IntRect{ frame.pos.x, frame.pos.y, box.w, frameBar }, keep))
+                    if (renameField("frame-rename", styles.nodeFrameRenameStyleRef, IntRect{ frame.pos.x, frame.pos.y, box.w, frameBar }, keep))
                     {
                         if (keep && view.state.renameText != frame.title)
                         {
@@ -1842,7 +1883,7 @@ namespace tachyon
                     Element gripElement
                     {
                         .id = gripID,
-                        .eventHandler = [this, view, canvasID, gripID, edges, press, restore, finish,
+                        .eventHandler = [&app, view, canvasID, gripID, edges, press, restore, finish,
                                          frameGrid, snap, minWidth, minHeight](ElementEvent&& event) -> bool
                         {
                             FrameDrag& drag = view.state.frameDrag;
@@ -1850,13 +1891,13 @@ namespace tachyon
                             {
                                 case EventType::MouseDown:
                                     if (!event.state.LeftPressed() || PanDragButton(event.state) != MouseButtons::None) return false;
-                                    TakeFocus(guiStateManager, canvasID);
+                                    TakeFocus(app.guiStateManager, canvasID);
                                     press(event, edges);
                                     return true;
                                 case EventType::MouseMove:
                                 {
                                     if (!drag.press.IsPressed(gripID) || drag.frames.empty() || !drag.press.Move(event, 0)) return false;
-                                    const int2 d = drag.press.drag.LocalDelta(event, elementStorage);
+                                    const int2 d = drag.press.drag.LocalDelta(event, app.elementStorage);
                                     const NodeFrame& start = drag.frames[0].second;
                                     int2 size = start.size;
                                     if ((uint8_t(edges) & uint8_t(FrameEdges::Right))  != 0) size.x += d.x;
@@ -1874,7 +1915,7 @@ namespace tachyon
                                         finish();
                                     return true;
                                 case EventType::KeyDown:
-                                    if (!drag.press.Cancel(event, guiStateManager)) return false;
+                                    if (!drag.press.Cancel(event, app.guiStateManager)) return false;
                                     restore();
                                     view.state.frameDrag = {};
                                     return true;
@@ -1882,18 +1923,18 @@ namespace tachyon
                             }
                             return false;
                         },
-                        .styleRef = theme.emptyHorzStyleRef,
-                        .state    = guiStateManager.GetCurrentState(gripID),
+                        .styleRef = app.theme.emptyHorzStyleRef,
+                        .state    = app.guiStateManager.GetCurrentState(gripID),
                     };
-                    auto gripRes = elementStorage.Add(std::move(gripElement), LayoutOverride{}.FixedSize(Pixels{ r.w }, Pixels{ r.h }).Absolute(r.x, r.y));
+                    auto gripRes = app.elementStorage.Add(std::move(gripElement), LayoutOverride{}.FixedSize(Pixels{ r.w }, Pixels{ r.h }).Absolute(r.x, r.y));
                     VERIFY(gripRes.status);
-                    VERIFY(windowRegistry.Add(gripRes.ref));
+                    VERIFY(app.windowRegistry.Add(gripRes.ref));
                     // The resize cursor while hovered or dragged.
-                    if ((guiStateManager.GetCurrentState(gripID) & ElementState::Hover) != ElementState::None || view.state.frameDrag.press.IsPressed(gripID))
-                        guiStateManager.Cursor().Request(gripCursors[g]);
+                    if ((app.guiStateManager.GetCurrentState(gripID) & ElementState::Hover) != ElementState::None || view.state.frameDrag.press.IsPressed(gripID))
+                        app.guiStateManager.Cursor().Request(gripCursors[g]);
                 }
                 if (pushed)
-                    (void)idManager.PopParent();
+                    (void)app.idManager.PopParent();
 
                 // Its tint, when it has one: faint over the box, stronger over the title bar.
                 // Collapsed, its box is an element of its own, over the wires as a node is.
@@ -1904,9 +1945,9 @@ namespace tachyon
                 if (frame.color.a > 0.0f)
                 {
                     const tachyon::color4f c = frame.color;
-                    fill = appColor(tachyon::color4f{ c.r, c.g, c.b, c.a * theme.nodeTints.frameFill });
-                    band = appColor(tachyon::color4f{ c.r, c.g, c.b, c.a * theme.nodeTints.frameBand });
-                    edge = frameEdge(tachyon::color4f{ c.r, c.g, c.b, c.a * theme.nodeTints.frameBorder });
+                    fill = appColor(tachyon::color4f{ c.r, c.g, c.b, c.a * styles.nodeTints.frameFill });
+                    band = appColor(tachyon::color4f{ c.r, c.g, c.b, c.a * styles.nodeTints.frameBand });
+                    edge = frameEdge(tachyon::color4f{ c.r, c.g, c.b, c.a * styles.nodeTints.frameBorder });
                 }
                 drawnFrames.push_back({ titleRes.ref, frame.size, state, fill, band, edge });
             }
@@ -1929,10 +1970,10 @@ namespace tachyon
         // DnD, so the requested resize cursor sticks.
         {
             // One ranged ID over the handle cache, scoped to the canvas; handle = sub-ID at its slot.
-            [[maybe_unused]] bool pushedHandles = idManager.PushParent(canvasID);
-            const int kGrab = styleManager.Px(5);   // grab-band half thickness (node.pos space)
+            [[maybe_unused]] bool pushedHandles = app.idManager.PushParent(canvasID);
+            const int kGrab = app.styleManager.Px(5);   // grab-band half thickness (node.pos space)
             const ID handleRange = view.state.wireHandleCache.empty() ? ID::Invalid()
-                : idManager.AllocateRangedID((uint32_t)view.state.wireHandleCache.size(), "wire-handle");
+                : app.idManager.AllocateRangedID((uint32_t)view.state.wireHandleCache.size(), "wire-handle");
             for (size_t hi = 0; hi < view.state.wireHandleCache.size(); ++hi)
             {
                 const CachedWireHandle& wh = view.state.wireHandleCache[hi];
@@ -1943,8 +1984,8 @@ namespace tachyon
                 else             { rx = xLo; ry = wh.a.y - kGrab; rw = xHi - xLo; rh = 2 * kGrab; }
                 if (rw <= 0 || rh <= 0) continue;
 
-                const ID handleID = idManager.GetSubID(handleRange, (uint32_t)hi);
-                if ((guiStateManager.GetCurrentState(handleID) & ElementState::Hover) != ElementState::None)
+                const ID handleID = app.idManager.GetSubID(handleRange, (uint32_t)hi);
+                if ((app.guiStateManager.GetCurrentState(handleID) & ElementState::Hover) != ElementState::None)
                     handleHoveredWire = wh.wireKey;
 
                 const bool dragging = view.state.wireDrag.press.IsHeld() &&
@@ -1955,7 +1996,7 @@ namespace tachyon
                 Element handle
                 {
                     .id = handleID,
-                    .eventHandler = [this, view, canvasID, wireKey = wh.wireKey,
+                    .eventHandler = [&app, view, canvasID, wireKey = wh.wireKey,
                                      role = wh.role, vertical = wh.vertical, startValue]
                                     (ElementEvent&& event) -> bool
                     {
@@ -1975,7 +2016,7 @@ namespace tachyon
                                 const auto lanes = view.graph.wireOverrides.find(wireKey);
                                 drag = WireSegmentDrag{ .wireKey = wireKey, .role = role, .vertical = vertical, .startValue = startValue };
                                 // The canvas has the focus; Escape comes here with the capture.
-                                drag.press.Press(event, elementStorage, guiStateManager,
+                                drag.press.Press(event, app.elementStorage, app.guiStateManager,
                                                  lanes != view.graph.wireOverrides.end() ? lanes->second : WireRouteOverrides{},
                                                  { .atOnce = true, .focusID = canvasID });
                                 return true;
@@ -1984,7 +2025,7 @@ namespace tachyon
                             {
                                 if (!mine || !drag.press.Move(event, 0)) return false;
                                 // The handle is inside the canvas: its layout space is node.pos space.
-                                const int2 d = drag.press.drag.LocalDelta(event, elementStorage);
+                                const int2 d = drag.press.drag.LocalDelta(event, app.elementStorage);
                                 const int32_t newVal = drag.startValue + (vertical ? d.x : d.y);
                                 WireRouteOverrides& o = view.graph.wireOverrides[wireKey];
                                 switch (role)
@@ -2012,7 +2053,7 @@ namespace tachyon
                                 return true;
                             }
                             case EventType::KeyDown:
-                                if (mine && drag.press.Cancel(event, guiStateManager))
+                                if (mine && drag.press.Cancel(event, app.guiStateManager))
                                 {
                                     restoreLanes();
                                     drag = {};
@@ -2023,21 +2064,21 @@ namespace tachyon
                         }
                         return false;
                     },
-                    .styleRef = theme.emptyHorzStyleRef,
-                    .state    = guiStateManager.GetCurrentState(handleID)
+                    .styleRef = app.theme.emptyHorzStyleRef,
+                    .state    = app.guiStateManager.GetCurrentState(handleID)
                 };
-                auto hres = elementStorage.Add(std::move(handle),
+                auto hres = app.elementStorage.Add(std::move(handle),
                     LayoutOverride{}.FixedSize(Pixels{ rw }, Pixels{ rh }).Absolute(rx, ry));
                 VERIFY(hres.status);
-                VERIFY(windowRegistry.Add(hres.ref));
+                VERIFY(app.windowRegistry.Add(hres.ref));
 
                 // Resize cursor while hovered or dragged (style cursor is Default, so it isn't overridden).
-                const ElementState hstate = guiStateManager.GetCurrentState(handleID);
+                const ElementState hstate = app.guiStateManager.GetCurrentState(handleID);
                 if (dragging || (hstate & ElementState::Hover) != ElementState::None)
-                    guiStateManager.Cursor().Request(
+                    app.guiStateManager.Cursor().Request(
                         wh.vertical ? MouseCursor::EwResize : MouseCursor::NsResize);
             }
-            [[maybe_unused]] bool poppedHandles = idManager.PopParent();
+            [[maybe_unused]] bool poppedHandles = app.idManager.PopParent();
         }
 
         // ---- Virtual layout ----
@@ -2060,16 +2101,16 @@ namespace tachyon
                 inViewMax = { std::max(inViewMax.x, c.x), std::max(inViewMax.y, c.y) };
             }
         }
-        const ID standInRange = nodeCount > 0 ? idManager.AllocateRangedID(uint32_t(nodeCount) * 2, "node-stand-in") : ID::Invalid();
+        const ID standInRange = nodeCount > 0 ? app.idManager.AllocateRangedID(uint32_t(nodeCount) * 2, "node-stand-in") : ID::Invalid();
         int  enteredNode = -1;      // the node a stand-in's tab target took the focus into
         bool enteredFromAfter = false;
         if (standInRange != ID::Invalid())
         {
-            const ID focused = guiStateManager.Interaction().GetFocusedID();
+            const ID focused = app.guiStateManager.Interaction().GetFocusedID();
             for (int n = 0; n < nodeCount && enteredNode < 0; ++n)
-                if (focused == idManager.GetSubID(standInRange, uint32_t(2 * n)))
+                if (focused == app.idManager.GetSubID(standInRange, uint32_t(2 * n)))
                     enteredNode = n;
-                else if (focused == idManager.GetSubID(standInRange, uint32_t(2 * n + 1)))
+                else if (focused == app.idManager.GetSubID(standInRange, uint32_t(2 * n + 1)))
                     enteredNode = n, enteredFromAfter = true;
         }
 
@@ -2087,36 +2128,36 @@ namespace tachyon
                 if (hiddenPorts[size_t(n)].empty())
                     continue;
                 const IntRect box = hiddenBox[size_t(n)];
-                auto res = elementStorage.Add(Element{ .id = IDManager::ScopedID(canvasID, node.stableID), .styleRef = theme.emptyHorzStyleRef, .flags = ElementFlags::NoInput },
+                auto res = app.elementStorage.Add(Element{ .id = IDManager::ScopedID(canvasID, node.stableID), .styleRef = app.theme.emptyHorzStyleRef, .flags = ElementFlags::NoInput },
                                               LayoutOverride{}.FixedSize(Pixels{ box.w }, Pixels{ box.h }).Absolute(box.x, box.y));
                 VERIFY(res.status);
-                VERIFY(windowRegistry.Add(res.ref));
+                VERIFY(app.windowRegistry.Add(res.ref));
                 nodeRefs[n] = res.ref;
-                VERIFY(elementStorage.BeginChildren());
-                [[maybe_unused]] const bool pushedHidden = idManager.PushParent(IDManager::ScopedID(canvasID, node.stableID));
-                const int32_t pitch = 2 * std::max(1, theme.nodeGridSize);
+                VERIFY(app.elementStorage.BeginChildren());
+                [[maybe_unused]] const bool pushedHidden = app.idManager.PushParent(IDManager::ScopedID(canvasID, node.stableID));
+                const int32_t pitch = 2 * std::max(1, styles.nodeGridSize);
                 for (const NodeHiddenPort& port : hiddenPorts[size_t(n)])
                     socketRefs[n][port.prop * 2 + (port.output ? 1 : 0)] = emitSocket(n, port.prop, port.output, /*readonly=*/true,
                         LayoutOverride{}.FixedSize(Pixels{ kSocketSize }, Pixels{ kSocketSize })
                                        .Absolute(port.output ? box.w - kSocketSize / 2 : -kSocketSize / 2,
                                                  pitch + port.row * pitch + pitch / 2 - kSocketSize / 2));
                 if (pushedHidden)
-                    (void)idManager.PopParent();
-                VERIFY(elementStorage.EndChildren());
+                    (void)app.idManager.PopParent();
+                VERIFY(app.elementStorage.EndChildren());
                 continue;
             }
 
             // Snap the node's top-left onto the grid.
-            const int32_t grid = theme.nodeGridSize;
+            const int32_t grid = styles.nodeGridSize;
             if (grid > 0 && view.graph.snapToGrid)
                 node.pos = { SnapToGrid(node.pos.x, grid), SnapToGrid(node.pos.y, grid) };
             // Width: last frame's content width rounded UP to whole grid cells (minimum on the first frame).
-            const int32_t minNodeWidth = (grid > 0) ? grid * 6 : styleManager.Px(120);
+            const int32_t minNodeWidth = (grid > 0) ? grid * 6 : app.styleManager.Px(120);
             int32_t nodeWidth = minNodeWidth;
             if (grid > 0 && node.lastSize.x > 0)
                 nodeWidth = std::max(minNodeWidth, ((node.lastSize.x + grid - 1) / grid) * grid);
             // A reroute is a square one row pitch (two grid cells) wide, its dot in the middle.
-            const int32_t reroutePitch = grid > 0 ? 2 * grid : styleManager.Px(24);
+            const int32_t reroutePitch = grid > 0 ? 2 * grid : app.styleManager.Px(24);
 
             // Outer .node element: click-drag moves the node, double-click toggles collapse.
             // Its ID is its stable ID's in this canvas: a dynamic ID would change with z-order
@@ -2130,13 +2171,13 @@ namespace tachyon
                 && n != enteredNode && outerID != view.state.focusedNodeID
                 && (float(node.pos.x + node.lastSize.x) < inViewMin.x || float(node.pos.x) > inViewMax.x
                     || float(node.pos.y + node.lastSize.y) < inViewMin.y || float(node.pos.y) > inViewMax.y);
-            ElementState outerState = guiStateManager.GetCurrentState(elementID);
+            ElementState outerState = app.guiStateManager.GetCurrentState(elementID);
             if (view.state.selectedNodeIDs.count(outerID)) outerState |= ElementState::Selected;
             Element outer
             {
                 .id = elementID,
                 // Fits std::function's small buffer: the element's ID is worked out, not kept.
-                .eventHandler = [this, view, n, outerID, canvasID](ElementEvent&& event)->bool
+                .eventHandler = [&app, view, n, grid = styles.nodeGridSize, outerID, canvasID](ElementEvent&& event)->bool
                 {
                     switch (event.type)
                     {
@@ -2146,7 +2187,7 @@ namespace tachyon
                             // A title or label being renamed is left: the focus goes back to the
                             // canvas, so its field keeps what was typed and closes.
                             if (view.state.renamingFrame || view.state.renamingTransition)
-                                TakeFocus(guiStateManager, canvasID);
+                                TakeFocus(app.guiStateManager, canvasID);
 
                             // A state: a click finishes a transition started from a menu; a
                             // double-click opens the machine it holds (states don't collapse).
@@ -2155,7 +2196,7 @@ namespace tachyon
                             {
                                 if (view.state.transitionPicking)
                                 {
-                                    AddTransitionIfNew(view, view.state.transitionFrom, outerID, idManager);
+                                    AddTransitionIfNew(view, view.state.transitionFrom, outerID, app.idManager);
                                     view.state.transitionPicking = false;
                                     view.state.transitionFrom    = ID::Invalid();
                                     return true;
@@ -2208,14 +2249,13 @@ namespace tachyon
                                     other.startPos = other.pos;
                             }
                             // The moves, the release and Escape come here wherever the pointer goes.
-                            view.state.nodeDrag.Press(event, elementStorage, guiStateManager, {}, { .focus = false });
+                            view.state.nodeDrag.Press(event, app.elementStorage, app.guiStateManager, {}, { .focus = false });
                             return true;
                         }
                         case EventType::MouseUp:
                         {
                             // The whole drag is one edit, to the grid-snapped positions; a click moves nothing.
                             if (view.state.nodeDrag.Release(event) != PointerDrag::Ended::Drag) return true;
-                            const int32_t grid = theme.nodeGridSize;
                             NodeViewEdit edit;
                             for (int i = 0; i < (int)view.graph.nodes.size(); ++i)
                             {
@@ -2254,29 +2294,29 @@ namespace tachyon
                             if (view.graph.kind == NodeViewKind::StateMachine)
                                 view.state.stateEdgeHover.Track(AnyHeld(view.state.nodeDrag, view.state.marquee, view.state.transitionDrag), [] { return ID::Invalid(); });
                             if (!view.state.nodeDrag.IsPressed(IDManager::ScopedID(canvasID, outerID))) return false;
-                            if (!view.state.nodeDrag.Move(event, styleManager.Px(kDragStartDistance))) return true;
+                            if (!view.state.nodeDrag.Move(event, app.styleManager.Px(kDragStartDistance))) return true;
 
                             // The node is inside the canvas: its layout space is node.pos space.
-                            const int2 idelta = view.state.nodeDrag.drag.LocalDelta(event, elementStorage);
+                            const int2 idelta = view.state.nodeDrag.drag.LocalDelta(event, app.elementStorage);
                             // Move every node in the selection by the same delta;
                             // always include the dragged node (see MouseDown). Onto the grid here
                             // already, as the next layout would put them: what's drawn from their
                             // places meanwhile (a state machine's arrows) lands where they do.
-                            const int32_t grid = view.graph.snapToGrid ? theme.nodeGridSize : 0;
+                            const int32_t snap = view.graph.snapToGrid ? grid : 0;
                             for (auto& other : view.graph.nodes)
                             {
                                 if (!view.state.selectedNodeIDs.count(other.stableID) && other.stableID != outerID)
                                     continue;
                                 other.pos = { other.startPos.x + idelta.x, other.startPos.y + idelta.y };
-                                if (grid > 0)
-                                    other.pos = { SnapToGrid(other.pos.x, grid), SnapToGrid(other.pos.y, grid) };
+                                if (snap > 0)
+                                    other.pos = { SnapToGrid(other.pos.x, snap), SnapToGrid(other.pos.y, snap) };
                             }
                             return true;
                         }
                         case EventType::KeyDown:
                         {
                             // Escape during a move puts the nodes back.
-                            if (!view.state.nodeDrag.Cancel(event, guiStateManager)) return false;
+                            if (!view.state.nodeDrag.Cancel(event, app.guiStateManager)) return false;
                             for (auto& other : view.graph.nodes)
                                 if (view.state.selectedNodeIDs.count(other.stableID) || other.stableID == outerID)
                                     other.pos = other.startPos;
@@ -2286,21 +2326,21 @@ namespace tachyon
                     }
                     return false;
                 },
-                .styleRef = node.reroute ? theme.nodeRerouteStyleRef : stateMachine ? theme.nodeStateStyleRef : theme.nodeStyleRef,
+                .styleRef = node.reroute ? styles.nodeRerouteStyleRef : stateMachine ? styles.nodeStateStyleRef : styles.nodeStyleRef,
                 .flags    = ElementFlags::PropagatesDescendantState,
                 .state    = outerState
             };
             // MinWidth (not Fixed): shrink-wraps content, floored at the grid-snapped width.
-            auto outerRes = elementStorage.Add(std::move(outer), node.reroute
+            auto outerRes = app.elementStorage.Add(std::move(outer), node.reroute
                 ? LayoutOverride{}.FixedSize(Pixels{ reroutePitch }, Pixels{ reroutePitch }).Absolute(node.pos.x, node.pos.y)
                 : standIn ? LayoutOverride{}.FixedSize(Pixels{ node.lastSize.x }, Pixels{ node.lastSize.y }).Absolute(node.pos.x, node.pos.y)
                 : LayoutOverride{}.MinWidth(Pixels{ nodeWidth }).Absolute(node.pos.x, node.pos.y));
             VERIFY(outerRes.status);
-            VERIFY(windowRegistry.Add(outerRes.ref));
+            VERIFY(app.windowRegistry.Add(outerRes.ref));
             nodeRefs[n] = outerRes.ref;
 
             // Cache the node's laid-out size for marquee hit-testing.
-            VERIFY(elementStorage.AddPostLayout(outerRes.ref,
+            VERIFY(app.elementStorage.AddPostLayout(outerRes.ref,
                 [view, n, stableID = node.stableID](tachyon::PostLayoutContext& ctx)
                 {
                     // The app may change view.graph.nodes after this build and before layout.
@@ -2316,11 +2356,11 @@ namespace tachyon
                     }
                     target->lastSize = ctx.ElementRect().size;
                 }));
-            VERIFY(elementStorage.BeginChildren());
+            VERIFY(app.elementStorage.BeginChildren());
 
             // Scope this node's dynamic IDs under its stable ID (BeginChildren doesn't push
             // an ID parent), so they don't change when z-order reshuffles the nodes.
-            [[maybe_unused]] bool pushed = idManager.PushParent(elementID);
+            [[maybe_unused]] bool pushed = app.idManager.PushParent(elementID);
 
             // A stand-in: its sockets where its rows would put them (the first and last pitch
             // of each), and its two tab targets.
@@ -2342,15 +2382,15 @@ namespace tachyon
                                            .Absolute(nodeWidth - socketInsetR + nodeLeftChrome, rowTop + pitch * span - pitch / 2 - kSocketSize / 2));
                     rowTop += pitch * span;
                 }
-                tabChainManager.RegisterTabTarget(idManager.GetSubID(standInRange, uint32_t(2 * n)));
-                tabChainManager.RegisterTabTarget(idManager.GetSubID(standInRange, uint32_t(2 * n + 1)));
-                [[maybe_unused]] bool poppedStandIn = idManager.PopParent();
-                VERIFY(elementStorage.EndChildren());
+                app.tabChainManager.RegisterTabTarget(app.idManager.GetSubID(standInRange, uint32_t(2 * n)));
+                app.tabChainManager.RegisterTabTarget(app.idManager.GetSubID(standInRange, uint32_t(2 * n + 1)));
+                [[maybe_unused]] bool poppedStandIn = app.idManager.PopParent();
+                VERIFY(app.elementStorage.EndChildren());
                 continue;
             }
             // Tabbed into: note its controls, to move the focus onto the first (or last).
             if (n == enteredNode)
-                tabChainManager.BeginSpan();
+                app.tabChainManager.BeginSpan();
 
             // A reroute: its first row's sockets on the square's left and right edges, their
             // pins showing while the reroute is hovered or selected (drag a wire in or out
@@ -2373,9 +2413,9 @@ namespace tachyon
                     && source.propIdx < (int)view.graph.nodes[size_t(source.nodeIdx)].properties.size()
                     ? view.graph.nodes[size_t(source.nodeIdx)].properties[size_t(source.propIdx)].socketColor
                     : row ? row->socketColor : tachyon::color4f{ 0.9f, 0.9f, 0.9f, 1.0f };
-                VERIFY(elementStorage.AddCustomDraw(outerRes.ref,
-                    [wireColor, selected, hovered, ringColor = theme.GetColor("--accent"), backColor = theme.GetColor("--bg-raised"),
-                     dot = float(kSocketSize) - styleManager.Px(2.0f), ring = styleManager.Px(2.0f)](tachyon::CustomDrawContext& ctx)
+                VERIFY(app.elementStorage.AddCustomDraw(outerRes.ref,
+                    [wireColor, selected, hovered, ringColor = app.theme.GetColor("--accent"), backColor = app.theme.GetColor("--bg-raised"),
+                     dot = float(kSocketSize) - app.styleManager.Px(2.0f), ring = app.styleManager.Px(2.0f)](tachyon::CustomDrawContext& ctx)
                     {
                         const auto inner = ctx.ElementInnerRect();
                         const tachyon::float2 center{ inner.w * 0.5f, inner.h * 0.5f };
@@ -2383,8 +2423,8 @@ namespace tachyon
                         ctx.RenderDot(center, size + 2.0f * ring, selected ? ringColor : backColor);
                         ctx.RenderDot(center, size, wireColor);
                     }));
-                [[maybe_unused]] bool poppedReroute = idManager.PopParent();
-                VERIFY(elementStorage.EndChildren());
+                [[maybe_unused]] bool poppedReroute = app.idManager.PopParent();
+                VERIFY(app.elementStorage.EndChildren());
                 continue;
             }
 
@@ -2394,22 +2434,22 @@ namespace tachyon
             // filled, and its edge stronger again unless the state's border shows a hover or a
             // selection.
             const tachyon::color4f ownColor = node.categoryColor.a > 0.0f ? node.categoryColor : accentColor;
-            ID headerID = idManager.AllocateDynamicID("node-header");
+            ID headerID = app.idManager.AllocateDynamicID("node-header");
             Element header
             {
                 .id       = headerID,
-                .styleRef = stateMachine ? theme.nodeHeaderStateStyleRef : theme.nodeHeaderStyleRef,
+                .styleRef = stateMachine ? styles.nodeHeaderStateStyleRef : styles.nodeHeaderStyleRef,
                 .flags    = ElementFlags::NoInput,
                 .state    = outerState
             };
-            header.colorStyleIndex = appColor(OverNodeBody(ownColor, stateMachine ? theme.nodeTints.state : theme.nodeTints.header));
+            header.colorStyleIndex = appColor(OverNodeBody(ownColor, stateMachine ? styles.nodeTints.state : styles.nodeTints.header));
             if (stateMachine)
             {
-                const tachyon::color4f edge = OverNodeBody(ownColor, theme.nodeTints.stateBorder);
-                const VisualBoxStyleIndex outline = styleManager.RegisterOutline(stateEdgeWidths, stateEdgeRadius,
+                const tachyon::color4f edge = OverNodeBody(ownColor, styles.nodeTints.stateBorder);
+                const VisualBoxStyleIndex outline = app.styleManager.RegisterOutline(stateEdgeWidths, stateEdgeRadius,
                     appColor(tachyon::color4f{ edge.r, edge.g, edge.b, 1.0f }));
                 if ((outerState & (ElementState::Hover | ElementState::Active | ElementState::Focused | ElementState::Selected)) == ElementState::None)
-                    VERIFY(elementStorage.AddCustomDraw(outerRes.ref, [outline](tachyon::CustomDrawContext& ctx) {
+                    VERIFY(app.elementStorage.AddCustomDraw(outerRes.ref, [outline](tachyon::CustomDrawContext& ctx) {
                         ctx.RenderBox(ctx.ElementRect(), outline);
                     }));
                 // A nested machine's second box, behind it, in its colors.
@@ -2424,49 +2464,49 @@ namespace tachyon
                 headerLayout = LayoutOverride{}.Height(Pixels{ rowPitch - 2 * nodeBorderV });
             else if (rowPitch > nodeTopChromeV)
                 headerLayout = LayoutOverride{}.Height(Pixels{ rowPitch - nodeTopChromeV });
-            auto headerRes = elementStorage.Add(std::move(header), std::move(headerLayout));
+            auto headerRes = app.elementStorage.Add(std::move(header), std::move(headerLayout));
             VERIFY(headerRes.status);
-            VERIFY(windowRegistry.Add(headerRes.ref));
+            VERIFY(app.windowRegistry.Add(headerRes.ref));
             if (!stateMachine)
             {
                 // The line under the header, over the border the style draws there.
-                const VisualColorStyleIndex line = appColor(OverNodeBody(ownColor, theme.nodeTints.headerLine));
-                VERIFY(elementStorage.AddCustomDraw(headerRes.ref, [line, width = std::max(1, styleManager.Px(1))](tachyon::CustomDrawContext& ctx) {
+                const VisualColorStyleIndex line = appColor(OverNodeBody(ownColor, styles.nodeTints.headerLine));
+                VERIFY(app.elementStorage.AddCustomDraw(headerRes.ref, [line, width = std::max(1, app.styleManager.Px(1))](tachyon::CustomDrawContext& ctx) {
                     const IntRect r = ctx.ElementRect();
                     ctx.RenderQuad(IntRect{ r.x, r.y + r.h - width, r.w, width }, line);
                 }));
             }
-            VERIFY(elementStorage.BeginChildren());
+            VERIFY(app.elementStorage.BeginChildren());
             {
                 auto addHeaderPart = [&](const char* name, StyleRef style, std::string_view text,
                                          tachyon::VisualColorStyleIndex color)
                 {
-                    const ID partID = idManager.AllocateDynamicID(name);
+                    const ID partID = app.idManager.AllocateDynamicID(name);
                     Element part{ .id = partID, .styleRef = style, .flags = ElementFlags::NoInput, .state = outerState };
                     if (!text.empty())
-                        part.textID = textSystem->RegisterText(partID, text, style, part.state);
+                        part.textID = app.textSystem->RegisterText(partID, text, style, part.state);
                     part.colorStyleIndex = color;
-                    auto res = elementStorage.Add(std::move(part), LayoutOverride{}.Auto());
+                    auto res = app.elementStorage.Add(std::move(part), LayoutOverride{}.Auto());
                     VERIFY(res.status);
-                    VERIFY(windowRegistry.Add(res.ref));
+                    VERIFY(app.windowRegistry.Add(res.ref));
                 };
                 // Alpha 0 keeps the CSS default (the accent).
                 const tachyon::VisualColorStyleIndex categoryColor = node.categoryColor.a > 0.0f
                     ? appColor(node.categoryColor) : tachyon::VisualColorStyleIndex{};
-                addHeaderPart("node-category", theme.nodeCategoryStyleRef, {}, categoryColor);
-                addHeaderPart("node-title", theme.nodeTitleStyleRef, node.title, {});
+                addHeaderPart("node-category", styles.nodeCategoryStyleRef, {}, categoryColor);
+                addHeaderPart("node-title", styles.nodeTitleStyleRef, node.title, {});
                 if (!node.category.empty())
-                    addHeaderPart("node-caption", theme.nodeCaptionStyleRef, node.category, {});
+                    addHeaderPart("node-caption", styles.nodeCaptionStyleRef, node.category, {});
                 // A state holding a machine of its own: its mark at the end, two stacked boxes.
                 if (stateMachine && node.subMachine)
                 {
-                    const ID markID = idManager.AllocateDynamicID("node-nested-mark");
-                    auto mark = elementStorage.Add(Element{ .id = markID, .styleRef = theme.nodeStateNestedMarkStyleRef,
+                    const ID markID = app.idManager.AllocateDynamicID("node-nested-mark");
+                    auto mark = app.elementStorage.Add(Element{ .id = markID, .styleRef = styles.nodeStateNestedMarkStyleRef,
                                                             .flags = ElementFlags::NoInput, .state = outerState }, LayoutOverride{}.Auto());
                     VERIFY(mark.status);
-                    VERIFY(windowRegistry.Add(mark.ref));
-                    VERIFY(elementStorage.AddCustomDraw(mark.ref,
-                        [box = theme.nodeStateNestedStyleRef.visualBoxStyleIndex, o = styleManager.Px(3)](tachyon::CustomDrawContext& ctx) {
+                    VERIFY(app.windowRegistry.Add(mark.ref));
+                    VERIFY(app.elementStorage.AddCustomDraw(mark.ref,
+                        [box = styles.nodeStateNestedStyleRef.visualBoxStyleIndex, o = app.styleManager.Px(3)](tachyon::CustomDrawContext& ctx) {
                             const IntRect r = ctx.ElementInnerRect();
                             const int32_t s = std::max(1, std::min(r.w, r.h) - o);
                             ctx.RenderBox(IntRect{ r.x + o, r.y, s, s }, box);
@@ -2474,26 +2514,26 @@ namespace tachyon
                         }));
                 }
             }
-            VERIFY(elementStorage.EndChildren());
+            VERIFY(app.elementStorage.EndChildren());
 
             if (!node.collapsed)
             {
                 // One LabelGroup ID per node, begun inside every row, so all labels in
                 // the node share one width.
-                const ID nodeLabelGroupID = idManager.AllocateDynamicID("node-labelgroup");
+                const ID nodeLabelGroupID = app.idManager.AllocateDynamicID("node-labelgroup");
 
                 const int propCount = stateMachine ? 0 : (int)node.properties.size();   // a state has no fields
                 for (int p = 0; p < propCount; ++p)
                 {
                     NodeProperty& prop = node.properties[p];
 
-                    ID rowID = idManager.AllocateDynamicID("node-row");
+                    ID rowID = app.idManager.AllocateDynamicID("node-row");
                     // Whole row pitches so rows and socket centres stay on grid lines; rowSpan > 1
                     // fits tall bodies. The last row gives back the bottom chrome.
                     const int32_t span = (prop.rowSpan > 0 ? prop.rowSpan : 1);
                     const int32_t rowH = rowPitch * span
                                        - (p == propCount - 1 ? nodeBottomChromeV : 0);
-                    BeginHorizontal(rowID, theme.nodeRowStyleRef, LayoutOverride{}.Height(Pixels{ rowH }));
+                    app.BeginHorizontal(rowID, styles.nodeRowStyleRef, LayoutOverride{}.Height(Pixels{ rowH }));
 
                     // Input socket at the FIRST pitch centre, output at the LAST
                     // (same as the row centre for single-pitch rows).
@@ -2503,13 +2543,13 @@ namespace tachyon
                     if (span == 1)
                     {
                         Element spacer{};
-                        spacer.id       = idManager.AllocateDynamicID("sock-spacer-l");
-                        spacer.styleRef = theme.emptyHorzStyleRef;
+                        spacer.id       = app.idManager.AllocateDynamicID("sock-spacer-l");
+                        spacer.styleRef = app.theme.emptyHorzStyleRef;
                         spacer.flags    = ElementFlags::NoInput;
-                        auto sp = elementStorage.Add(std::move(spacer),
+                        auto sp = app.elementStorage.Add(std::move(spacer),
                             LayoutOverride{}.FixedSize(Pixels{ kSocketSize / 6 }, Pixels{ kSocketSize }).NoGrow().NoShrink());
                         VERIFY(sp.status);
-                        VERIFY(windowRegistry.Add(sp.ref));
+                        VERIFY(app.windowRegistry.Add(sp.ref));
                     }
                     // Input dot: OUT OF FLOW - absolutely placed straddling the node's
                     // left border at this property's FIRST pitch, mirroring the output
@@ -2524,37 +2564,37 @@ namespace tachyon
 
                     // Body fills the row. The LabelGroup must begin at the depth renderBody
                     // emits into. Multi-pitch content (images) is centred.
-                    if (span > 1) BeginHorizontal(theme.nodeBodyCenterStyleRef, LayoutOverride{}.FlexGrow(1));
-                    else          BeginHorizontal(LayoutOverride{}.FlexGrow(1));
-                    BeginLabelGroup(nodeLabelGroupID, /*defaultWidth=*/60,
+                    if (span > 1) app.BeginHorizontal(styles.nodeBodyCenterStyleRef, LayoutOverride{}.FlexGrow(1));
+                    else          app.BeginHorizontal(LayoutOverride{}.FlexGrow(1));
+                    app.BeginLabelGroup(nodeLabelGroupID, /*defaultWidth=*/60,
                                     /*minWidth=*/30, /*maxWidth=*/120,
                                     /*resizable=*/false);
                     // A text-only body (NodeText) aligns to its sockets: an output alone puts it
                     // at the end, by its dot; otherwise it reads from the start.
-                    nodeRowTextAlign = (prop.output && !prop.input.has_value()) ? TextAlign::End : TextAlign::Start;
+                    context.rowTextAlign = (prop.output && !prop.input.has_value()) ? TextAlign::End : TextAlign::Start;
                     // Value-fields fill the body (minus the label) with room to spare, numbers
                     // in the node's own style.
-                    nodeRowFieldMinWidth = theme.nodeGridSize * 4;
-                    const ControlStyles* outerControls = theme.controls;
-                    theme.controls = &theme.nodeControls;
+                    app.SetFieldRowFill(styles.nodeGridSize * 4);
+                    const ControlStyles* outerControls = app.theme.controls;
+                    app.theme.controls = &styles.nodeControls;
                     if (prop.renderBody) prop.renderBody();
-                    theme.controls       = outerControls;
-                    nodeRowTextAlign     = TextAlign::Start;
-                    nodeRowFieldMinWidth = 0;
-                    EndLabelGroup();
-                    EndHorizontal();
+                    app.theme.controls       = outerControls;
+                    context.rowTextAlign     = TextAlign::Start;
+                    app.SetFieldRowFill(0);
+                    app.EndLabelGroup();
+                    app.EndHorizontal();
 
                     // Same right inset on every single-pitch row so stacked fields line up.
                     if (span == 1)
                     {
                         Element rpad{};
-                        rpad.id       = idManager.AllocateDynamicID("row-pad-r");
-                        rpad.styleRef = theme.emptyHorzStyleRef;
+                        rpad.id       = app.idManager.AllocateDynamicID("row-pad-r");
+                        rpad.styleRef = app.theme.emptyHorzStyleRef;
                         rpad.flags    = ElementFlags::NoInput;
-                        auto rp = elementStorage.Add(std::move(rpad),
+                        auto rp = app.elementStorage.Add(std::move(rpad),
                             LayoutOverride{}.FixedSize(Pixels{ kSocketSize / 6 }, Pixels{ kSocketSize }).NoGrow().NoShrink());
                         VERIFY(rp.status);
-                        VERIFY(windowRegistry.Add(rp.ref));
+                        VERIFY(app.windowRegistry.Add(rp.ref));
                     }
                     // Output dot: OUT OF FLOW - absolutely placed straddling the node's
                     // right border at this property's pitch (like the collapsed sockets).
@@ -2566,7 +2606,7 @@ namespace tachyon
                                            .Absolute(nodeWidth - socketInsetR, outY));
                     }
 
-                    EndHorizontal();
+                    app.EndHorizontal();
                 }
             }
             else
@@ -2598,22 +2638,22 @@ namespace tachyon
 
             if (n == enteredNode)
             {
-                tabChainManager.EndSpan();
-                const ID onto = enteredFromAfter ? tabChainManager.SpanLast() : tabChainManager.SpanFirst();
-                guiStateManager.Interaction().SetFocusID(onto != ID::Invalid() ? onto : elementID);
+                app.tabChainManager.EndSpan();
+                const ID onto = enteredFromAfter ? app.tabChainManager.SpanLast() : app.tabChainManager.SpanFirst();
+                app.guiStateManager.Interaction().SetFocusID(onto != ID::Invalid() ? onto : elementID);
             }
 
-            [[maybe_unused]] bool popped = idManager.PopParent();
-            VERIFY(elementStorage.EndChildren()); // close outer .node
+            [[maybe_unused]] bool popped = app.idManager.PopParent();
+            VERIFY(app.elementStorage.EndChildren()); // close outer .node
         }
 
         // Keyboard focus moving onto a field of a node that is out of view pans the view to
         // it, this frame; a click doesn't, as what's clicked is already in view.
         {
-            const auto& interaction = guiStateManager.Interaction();
+            const auto& interaction = app.guiStateManager.Interaction();
             const ID focusedID = interaction.GetFocusedID();
             // The node holding the focus is laid out whole next frame, a stand-in never.
-            const std::vector<ID> around = focusedID != ID::Invalid() ? CollectPropagatedAncestors(elementStorage, focusedID) : std::vector<ID>{};
+            const std::vector<ID> around = focusedID != ID::Invalid() ? GUIApplication::CollectPropagatedAncestors(app.elementStorage, focusedID) : std::vector<ID>{};
             view.state.focusedNodeID = ID::Invalid();
             for (int n = 0; n < nodeCount; ++n)
                 if (std::find(around.begin(), around.end(), IDManager::ScopedID(canvasID, view.graph.nodes[n].stableID)) != around.end())
@@ -2624,8 +2664,8 @@ namespace tachyon
                 for (int n = 0; n < nodeCount; ++n)
                     if (std::find(around.begin(), around.end(), IDManager::ScopedID(canvasID, view.graph.nodes[n].stableID)) != around.end())
                     {
-                        ScrollNodeIntoView(view, n, theme.nodeGridSize);
-                        elementStorage.SetContentTransform(canvasRes.ref,
+                        ScrollNodeIntoView(view, n, styles.nodeGridSize);
+                        app.elementStorage.SetContentTransform(canvasRes.ref,
                             tachyon::float3x2::Translate(tachyon::float2{ (float)(view.state.lastInnerSize.x / 2),
                                                                           (float)(view.state.lastInnerSize.y / 2) })
                             * view.state.transform);
@@ -2634,8 +2674,8 @@ namespace tachyon
             }
         }
 
-        VERIFY(elementStorage.AddPostLayout(canvasRes.ref,
-            [this, view, canvasID, centeredFor = view.state.lastInnerSize](tachyon::PostLayoutContext& ctx)
+        VERIFY(app.elementStorage.AddPostLayout(canvasRes.ref,
+            [&app, view, canvasID, centeredFor = view.state.lastInnerSize](tachyon::PostLayoutContext& ctx)
             {
                 view.state.lastInnerSize  = ctx.ElementInnerRect().size;
                 view.state.lastCanvasRect = ctx.ElementInnerRect();
@@ -2643,7 +2683,7 @@ namespace tachyon
                 // The nodes were centered for last frame's size. A cached panel around the
                 // view only rebuilds when its own size changes, so ask for the redraw.
                 if (view.state.lastInnerSize.x != centeredFor.x || view.state.lastInnerSize.y != centeredFor.y)
-                    RebuildCachedScopesAbove(canvasID);
+                    app.RebuildCachedScopesAbove(canvasID);
             }));
 
         // A state machine: the state the pointer is on or round (its band shows faintly), and
@@ -2652,14 +2692,14 @@ namespace tachyon
         ID pointedState = ID::Invalid(), bandLit = ID::Invalid();
         if (stateMachine)
         {
-            const ID hoveredID = guiStateManager.Interaction().GetHoveredID();
+            const ID hoveredID = app.guiStateManager.Interaction().GetHoveredID();
             const bool onCanvas = hoveredID == canvasID;
             bandLit = view.state.transitionDrag.IsHeld() || view.state.transitionPicking ? view.state.transitionFrom : view.state.stateEdgeHover.Shown(onCanvas);
             pointedState = bandLit;
             if (pointedState == ID::Invalid() && NodeIndex(view, hoveredID) >= 0)
                 pointedState = hoveredID;
             if (bandLit != ID::Invalid())
-                guiStateManager.Cursor().Request(MouseCursor::Pointer);
+                app.guiStateManager.Cursor().Request(MouseCursor::Pointer);
         }
         const int litState = NodeIndex(view, bandLit);
         const ElementRef litRef = litState >= 0 && litState < (int)nodeRefs.size() ? nodeRefs[size_t(litState)] : ElementRef::Invalid();
@@ -2669,18 +2709,18 @@ namespace tachyon
         // AddCustomDrawAfter anchors to the last element of the canvas subtree - a child
         // of the frontmost node - and is skipped with that node when it leaves view.
         // Endpoints are CANVAS_LAY, so they pan/zoom with the sockets and clip to the viewport.
-        VERIFY(elementStorage.AddCustomDraw(canvasRes.ref,
+        VERIFY(app.elementStorage.AddCustomDraw(canvasRes.ref,
             // The socket and node refs are the view's, as built this frame.
-            [this, view, &socketRefs, &nodeRefs, drawnFrames = std::move(drawnFrames),
+            [&styles, &app, view, &socketRefs, &nodeRefs, drawnFrames = std::move(drawnFrames),
              transitionLabels = std::move(transitionLabels), stateMarks = std::move(stateMarks), transitionGap, transitionLoop, pointedState, bandLit, stateBand,
-             canvasHovered = guiStateManager.Interaction().GetHoveredID() == canvasID,
-             handleHoveredWire, mouseScreen = windowManager->GetScreenMousePos()](tachyon::CustomDrawContext& ctx)
+             canvasHovered = app.guiStateManager.Interaction().GetHoveredID() == canvasID,
+             handleHoveredWire, mouseScreen = app.windowManager->GetScreenMousePos()](tachyon::CustomDrawContext& ctx)
             {
                 // Nodes are positioned relative to the canvas BORDER box, but this draw's
                 // origin is the CONTENT box; offset the grid by the difference.
                 const tachyon::int2 gridOrigin = ctx.ElementRect().position - ctx.ElementInnerRect().position;
 
-                // theme.nodeGridSize is the single pitch for node snap, wire snap and this
+                // styles.nodeGridSize is the single pitch for node snap, wire snap and this
                 // grid. No subdivisions; density halves per zoom-out octave.
                 // Clamp to the content box: take the (window-local, pan/zoom-correct) ClipRect,
                 // deflate by the canvas chrome, and map into the current space.
@@ -2704,8 +2744,8 @@ namespace tachyon
                     std::max(cc0.x, cc1.x) - std::min(cc0.x, cc1.x),
                     std::max(cc0.y, cc1.y) - std::min(cc0.y, cc1.y) };
 
-                RenderCanvasGrid(ctx, theme.nodeGridSize, theme.GetColor("--canvas-dot"),
-                                 styleManager.Px(2.0f), gridOrigin, content);
+                RenderCanvasGrid(ctx, styles.nodeGridSize, app.theme.GetColor("--canvas-dot"),
+                                 app.styleManager.Px(2.0f), gridOrigin, content);
 
                 // The frames, back to front, under the wires: the box, then the title bar over
                 // its top, where the title element lies.
@@ -2713,8 +2753,8 @@ namespace tachyon
                 {
                     const tachyon::IntRect title = ctx.GetElementRect(frame.title);
                     const tachyon::IntRect box{ title.x, title.y, frame.size.x, frame.size.y };
-                    ctx.RenderBox(box, theme.nodeFrameStyleRef.visualBoxStyleIndex, frame.state, frame.fill);
-                    ctx.RenderBox(title, theme.nodeFrameBandStyleRef.visualBoxStyleIndex, frame.state, frame.band);
+                    ctx.RenderBox(box, styles.nodeFrameStyleRef.visualBoxStyleIndex, frame.state, frame.fill);
+                    ctx.RenderBox(title, styles.nodeFrameBandStyleRef.visualBoxStyleIndex, frame.state, frame.band);
                     // At rest, edged in its color; hovered or selected, its style's border shows that.
                     if ((frame.state & (ElementState::Hover | ElementState::Active | ElementState::Selected)) == ElementState::None)
                         ctx.RenderBox(box, frame.edge);
@@ -2723,7 +2763,7 @@ namespace tachyon
                 // A state machine: transitions between the states in place of wires.
                 if (view.graph.kind == NodeViewKind::StateMachine)
                 {
-                    DrawStateMachine(ctx, theme, styleManager, view, gridOrigin, transitionLabels, stateMarks, transitionGap, transitionLoop,
+                    DrawStateMachine(ctx, styles, app.styleManager, view, gridOrigin, transitionLabels, stateMarks, transitionGap, transitionLoop,
                                      canvasHovered, ctx.ScreenToCurrent(view.state.transitionPointer), pointedState, bandLit,
                                      int32_t(std::lround(stateBand * NodeViewZoom(view))));
                     view.state.wireHandleCache.clear();
@@ -2754,13 +2794,13 @@ namespace tachyon
 
                 // Curved wires: their control points at least two rows out from the sockets.
                 const bool curved = view.graph.wireShape == NodeWireShape::Curved;
-                const int32_t curveReach = theme.nodeGridSize > 0 ? 4 * theme.nodeGridSize : styleManager.Px(48);
+                const int32_t curveReach = styles.nodeGridSize > 0 ? 4 * styles.nodeGridSize : app.styleManager.Px(48);
                 auto drawWire = [&](const std::vector<tachyon::int2>& points, bool isCurve, const tachyon::LineStyle& style)
                 {
                     if (isCurve && points.size() == 4)
                         ctx.RenderLine(points[0], points[1], points[2], points[3], style);
                     else
-                        ctx.RenderPolyline(points, /*closed=*/false, style, 0.5f * float(theme.nodeGridSize));
+                        ctx.RenderPolyline(points, /*closed=*/false, style, 0.5f * float(styles.nodeGridSize));
                 };
 
                 // Draggable interior segments collected this frame (node.pos
@@ -2831,11 +2871,11 @@ namespace tachyon
                             : BuildWireRoute(socketPoint(src.nodeIdx, srcRefs[srcOutIdx]),
                                              socketPoint(n, tgtRefs[tgtInIdx]),
                                              nodeRect(src.nodeIdx), nodeRect(n),
-                                             theme.nodeGridSize, gridOrigin, ov);
+                                             styles.nodeGridSize, gridOrigin, ov);
                         // Wire takes its source socket's colour (style cached above).
                         const tachyon::color4f srcColor =
                             view.graph.nodes[src.nodeIdx].properties[src.propIdx].socketColor;
-                        tachyon::VisualColorStyleIndex wireColorIdx = theme.lineYellowStyle;
+                        tachyon::VisualColorStyleIndex wireColorIdx = styles.lineYellowStyle;
                         if (auto cit = view.state.wireColorStyles.find(PackColor(srcColor)); cit != view.state.wireColorStyles.end())
                             wireColorIdx = cit->second;
                         drawn.push_back(DrawnWire{ .wireKey = wireKey, .points = route.points, .curved = route.curved });
@@ -2863,14 +2903,14 @@ namespace tachyon
                     if (handleHoveredWire)
                         return handleHoveredWire;
                     if (canvasHovered)
-                        return WireAt(drawn, ctx.ScreenToCurrent(mouseScreen), float(styleManager.Px(5)) / NodeViewZoom(view));
+                        return WireAt(drawn, ctx.ScreenToCurrent(mouseScreen), float(app.styleManager.Px(5)) / NodeViewZoom(view));
                     return std::nullopt;
                 });
                 for (size_t w = 0; w < drawn.size(); ++w)
                 {
                     const bool hovered = view.state.hoveredWire.part == drawn[w].wireKey;
                     const tachyon::LineStyle wireStyle{ .colorStyleIndex = drawnColors[w],
-                                                           .lineWidth = styleManager.Px(hovered ? 4.f : 2.f) };
+                                                           .lineWidth = app.styleManager.Px(hovered ? 4.f : 2.f) };
                     drawWire(drawn[w].points, drawn[w].curved, wireStyle);
                 }
 
@@ -2888,7 +2928,7 @@ namespace tachyon
                         const int srcSockIdx = src.propIdx * 2 + srcSide;
                         if (srcSockIdx >= 0 && srcSockIdx < (int)srcRefs.size() && srcRefs[srcSockIdx].IsValid())
                         {
-                            const int32_t grid = theme.nodeGridSize;
+                            const int32_t grid = styles.nodeGridSize;
                             // currentScreen is a screen-space input; ScreenToCurrent brings it
                             // into CANVAS_LAY, snapped to the grid like a socket (a curve
                             // follows the cursor).
@@ -2927,11 +2967,11 @@ namespace tachyon
                             const PropertyEndpoint colorFrom = pendingOut.valid() && pendingOut.nodeIdx < nodeCount ? pendingOut : src;
                             const tachyon::color4f srcColor =
                                 view.graph.nodes[colorFrom.nodeIdx].properties[colorFrom.propIdx].socketColor;
-                            tachyon::VisualColorStyleIndex wireColorIdx = theme.lineYellowStyle;
+                            tachyon::VisualColorStyleIndex wireColorIdx = styles.lineYellowStyle;
                             if (auto cit = view.state.wireColorStyles.find(PackColor(srcColor)); cit != view.state.wireColorStyles.end())
                                 wireColorIdx = cit->second;
-                            const tachyon::LineStyle wireStyle{ .colorStyleIndex = wireColorIdx, .lineWidth = styleManager.Px(2.f),
-                                                                   .dashSize = styleManager.Px(4.f) };
+                            const tachyon::LineStyle wireStyle{ .colorStyleIndex = wireColorIdx, .lineWidth = app.styleManager.Px(2.f),
+                                                                   .dashSize = app.styleManager.Px(4.f) };
                             drawWire(route.points, route.curved, wireStyle);
                         }
                     }
@@ -2944,9 +2984,9 @@ namespace tachyon
         // pointer, where a drag would draw a transition from, and a dashed stub on to the
         // pointer, which shows even where the cursor covers the dot. The ring is the band's middle, as DrawStateMachine draws it.
         if (stateMachine && litRef.IsValid() && !view.state.transitionDrag.IsHeld() && !view.state.transitionPicking)
-            VERIFY(elementStorage.AddCustomDrawAfter(canvasRes.ref,
-                [this, litRef, half = int32_t(std::lround(stateBand * NodeViewZoom(view))) / 2,
-                 mouseScreen = windowManager->GetScreenMousePos()](tachyon::CustomDrawContext& ctx)
+            VERIFY(app.elementStorage.AddCustomDrawAfter(canvasRes.ref,
+                [&styles, &app, litRef, half = int32_t(std::lround(stateBand * NodeViewZoom(view))) / 2,
+                 mouseScreen = app.windowManager->GetScreenMousePos()](tachyon::CustomDrawContext& ctx)
                 {
                     const IntRect box = ctx.GetElementRect(litRef);
                     const IntRect ring{ box.x - half, box.y - half, box.w + 2 * half, box.h + 2 * half };
@@ -2964,14 +3004,14 @@ namespace tachyon
                         else if (least == top)   dot.y = ring.y;
                         else                     dot.y = ring.y + ring.h;
                     }
-                    ctx.RenderLine(dot, mouse, LineStyle{ .colorStyleIndex = theme.nodeTransitionSelectedColor,
-                                                          .lineWidth = styleManager.Px(2.0f), .dashSize = styleManager.Px(3.0f) });
-                    ctx.RenderDisc(dot, styleManager.Px(4.0f), theme.nodeTransitionSelectedColor);
+                    ctx.RenderLine(dot, mouse, LineStyle{ .colorStyleIndex = styles.nodeTransitionSelectedColor,
+                                                          .lineWidth = app.styleManager.Px(2.0f), .dashSize = app.styleManager.Px(3.0f) });
+                    ctx.RenderDisc(dot, app.styleManager.Px(4.0f), styles.nodeTransitionSelectedColor);
                 }));
 
         // Marquee rectangle - drawn after the nodes so it sits on top of them.
-        VERIFY(elementStorage.AddCustomDrawAfter(canvasRes.ref,
-            [this, view](tachyon::CustomDrawContext& ctx)
+        VERIFY(app.elementStorage.AddCustomDrawAfter(canvasRes.ref,
+            [&styles, &app, view](tachyon::CustomDrawContext& ctx)
             {
                 if (view.state.marquee.Phase() != GesturePhase::Dragging) return;
 
@@ -2986,17 +3026,17 @@ namespace tachyon
                 const int y1 = std::max(startLay.y, currentLay.y);
                 const IntRect marqueeRectLay{ x0, y0, x1 - x0, y1 - y0 };
 
-                ctx.RenderQuad(marqueeRectLay, theme.marqueeFillColorStyle, 0.0f);
-                const tachyon::LineStyle border{ .colorStyleIndex = theme.lineWhiteStyle, .lineWidth = styleManager.Px(1.f) };
+                ctx.RenderQuad(marqueeRectLay, styles.marqueeFillColorStyle, 0.0f);
+                const tachyon::LineStyle border{ .colorStyleIndex = styles.lineWhiteStyle, .lineWidth = app.styleManager.Px(1.f) };
                 ctx.RenderLine({ x0, y0 }, { x1, y0 }, border);
                 ctx.RenderLine({ x1, y0 }, { x1, y1 }, border);
                 ctx.RenderLine({ x1, y1 }, { x0, y1 }, border);
                 ctx.RenderLine({ x0, y1 }, { x0, y0 }, border);
             }));
 
-        VERIFY(elementStorage.EndChildren());
+        VERIFY(app.elementStorage.EndChildren());
 
-        EmitNodeViewOverlays(view, canvasID);
+        EmitNodeViewOverlays(app, context, view, canvasID);
 
         // The selection, however it changed since the view last looked (a click, the marquee,
         // a key, a removed node, the app): once, with the frame's other changes made.
@@ -3010,81 +3050,82 @@ namespace tachyon
         }
     }
 
-    void GUIApplication::EmitNodeViewOverlays(NodeViewRef view, ID canvasID)
+    static void EmitNodeViewOverlays(GUIApplication& app, Context& context, NodeViewRef view, ID canvasID)
     {
+        const Styles& styles = GetStyles(app, context);
         // Siblings after the canvas, anchored to its corners: out of the canvas's
         // pan/zoom, and out of the parent's flow.
-        const int32_t inset = styleManager.Px(8);
+        const int32_t inset = app.styleManager.Px(8);
         auto corner = [&](AnchorPlacement placement, int32_t dx, int32_t dy) {
             return LayoutOverride{}.Anchored(canvasID, placement, dx, dy);
         };
 
         if (!view.state.breadcrumb.empty())
-            Breadcrumb(idManager.AllocateDynamicID("node-view-breadcrumb"), view.state.breadcrumb, view.state.onBreadcrumb,
-                       theme.nodeViewOverlayStyleRef,
+            app.Breadcrumb(app.idManager.AllocateDynamicID("node-view-breadcrumb"), view.state.breadcrumb, view.state.onBreadcrumb,
+                       styles.nodeViewOverlayStyleRef,
                        corner(AnchorPlacement::InsideLeft | AnchorPlacement::InsideTop, inset, inset));
 
         if (view.state.showZoomControls)
         {
-            const ID barID = idManager.AllocateDynamicID("node-view-zoom");
-            if (BeginHorizontal(barID, theme.nodeViewOverlayStyleRef,
+            const ID barID = app.idManager.AllocateDynamicID("node-view-zoom");
+            if (app.BeginHorizontal(barID, styles.nodeViewOverlayStyleRef,
                                 corner(AnchorPlacement::InsideLeft | AnchorPlacement::InsideBottom, inset, -inset)))
             {
-                [[maybe_unused]] const bool pushed = idManager.PushParent(barID);
+                [[maybe_unused]] const bool pushed = app.idManager.PushParent(barID);
                 constexpr float kZoomStep = 1.25f;
-                const StyleRef button = theme.nodeViewOverlayButtonStyleRef;
-                Button(idManager.AllocateDynamicID(), "\u2212", [view] { ZoomNodeView(view, 1.0f / kZoomStep); }, button);
+                const StyleRef button = styles.nodeViewOverlayButtonStyleRef;
+                app.Button(app.idManager.AllocateDynamicID(), "\u2212", [view] { ZoomNodeView(view, 1.0f / kZoomStep); }, button);
                 // The zoom; clicking it goes back to 100%.
                 const std::string percent = std::to_string(int(std::lround(NodeViewZoom(view) * 100.0f))) + "%";
-                Button(idManager.AllocateDynamicID(), percent, [view] { ZoomNodeView(view, 1.0f / NodeViewZoom(view)); }, button);
-                Button(idManager.AllocateDynamicID(), "+", [view] { ZoomNodeView(view, kZoomStep); }, button);
-                RegisterElement(Element{ .id = idManager.AllocateDynamicID("divider"), .styleRef = theme.nodeViewOverlayDividerStyleRef,
+                app.Button(app.idManager.AllocateDynamicID(), percent, [view] { ZoomNodeView(view, 1.0f / NodeViewZoom(view)); }, button);
+                app.Button(app.idManager.AllocateDynamicID(), "+", [view] { ZoomNodeView(view, kZoomStep); }, button);
+                app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("divider"), .styleRef = styles.nodeViewOverlayDividerStyleRef,
                                          .flags = ElementFlags::NoInput }, LayoutOverride{});
-                Button(idManager.AllocateDynamicID(), "Fit", [view] { FrameSelectedNodes(view); }, button);
+                app.Button(app.idManager.AllocateDynamicID(), "Fit", [view] { FrameSelectedNodes(view); }, button);
                 if (pushed)
-                    (void)idManager.PopParent();
-                EndHorizontal();
+                    (void)app.idManager.PopParent();
+                app.EndHorizontal();
             }
         }
 
         if (view.state.showMinimap)
         {
             // Clicking or dragging in the minimap centres the view there; Escape puts it back.
-            const ID minimapID = idManager.AllocateDynamicID("node-view-minimap");
+            const ID minimapID = app.idManager.AllocateDynamicID("node-view-minimap");
             Element minimap
             {
                 .id = minimapID,
-                .eventHandler = [this, view](ElementEvent&& event) -> bool
+                .eventHandler = [&app, view](ElementEvent&& event) -> bool
                 {
                     if (event.type == EventType::KeyDown)
                     {
-                        return view.state.minimapDrag.Cancel(event, guiStateManager, view.state.transform);
+                        return view.state.minimapDrag.Cancel(event, app.guiStateManager, view.state.transform);
                     }
                     if (view.state.minimapDrag.Release(event) != PointerDrag::Ended::No)
                         return true;
                     if (view.state.minimapScale <= 0.0f)
                         return false;
                     // A press starts it (Escape comes here with the capture); a move goes on with it.
-                    if (!view.state.minimapDrag.Press(event, elementStorage, guiStateManager, view.state.transform, { .atOnce = true, .focus = false })
+                    if (!view.state.minimapDrag.Press(event, app.elementStorage, app.guiStateManager, view.state.transform, { .atOnce = true, .focus = false })
                         && !view.state.minimapDrag.Move(event, 0))
                         return false;
-                    const int2 local = event.LocalCursor(elementStorage) - event.rect->innerRect.position;
+                    const int2 local = event.LocalCursor(app.elementStorage) - event.rect->innerRect.position;
                     SetNodeViewCenter(view, float2{ view.state.minimapOrigin.x + float(local.x) / view.state.minimapScale,
                                                     view.state.minimapOrigin.y + float(local.y) / view.state.minimapScale },
                                       NodeViewZoom(view));
                     return true;
                 },
-                .styleRef = theme.nodeViewMinimapStyleRef,
+                .styleRef = styles.nodeViewMinimapStyleRef,
             };
-            auto res = elementStorage.Add(std::move(minimap),
+            auto res = app.elementStorage.Add(std::move(minimap),
                 corner(AnchorPlacement::InsideRight | AnchorPlacement::InsideBottom, -inset, -inset)
                     .Size(140, 88));
             VERIFY(res.status);
-            VERIFY(windowRegistry.Add(res.ref));
-            VERIFY(elementStorage.AddCustomDraw(res.ref,
-                [this, view, nodeColor = styleManager.RegisterColorStyle(ColorStyle::Create(theme.GetColor("--line-strong"))),
-                 frameColor = styleManager.RegisterColorStyle(ColorStyle::Create(theme.GetColor("--frame-band"))),
-                 pad = float(styleManager.Px(6))](CustomDrawContext& ctx)
+            VERIFY(app.windowRegistry.Add(res.ref));
+            VERIFY(app.elementStorage.AddCustomDraw(res.ref,
+                [&app, view, nodeColor = app.styleManager.RegisterColorStyle(ColorStyle::Create(app.theme.GetColor("--line-strong"))),
+                 frameColor = app.styleManager.RegisterColorStyle(ColorStyle::Create(app.theme.GetColor("--frame-band"))),
+                 pad = float(app.styleManager.Px(6))](CustomDrawContext& ctx)
                 {
                     // Bounds of the nodes and the visible area, in canvas coordinates.
                     const float2 halfView{ float(view.state.lastInnerSize.x) * 0.5f, float(view.state.lastInnerSize.y) * 0.5f };
@@ -3133,7 +3174,7 @@ namespace tachyon
                         const int2 b = toMap(float(node.pos.x + node.lastSize.x), float(node.pos.y + node.lastSize.y));
                         const bool selected = view.state.selectedNodeIDs.count(node.stableID) != 0;
                         ctx.RenderQuad(IntRect{ a.x, a.y, std::max(1, b.x - a.x), std::max(1, b.y - a.y) },
-                                       selected ? theme.treeDropIndicatorStyle : nodeColor, 2.0f);
+                                       selected ? app.theme.treeDropIndicatorStyle : nodeColor, 2.0f);
                     }
 
                     // The visible area.
@@ -3141,7 +3182,7 @@ namespace tachyon
                     const int2 b = toMap(std::max(v0.x, v1.x), std::max(v0.y, v1.y));
                     const int2 frame[] = { a, { b.x, a.y }, b, { a.x, b.y } };
                     ctx.RenderPolyline(frame, /*closed=*/true,
-                                       LineStyle{ .colorStyleIndex = theme.treeDropIndicatorStyle, .lineWidth = styleManager.Px(1.0f) });
+                                       LineStyle{ .colorStyleIndex = app.theme.treeDropIndicatorStyle, .lineWidth = app.styleManager.Px(1.0f) });
                 }));
         }
     }

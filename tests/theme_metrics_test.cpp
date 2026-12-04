@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 #include <gui_views/gui_views.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include "headless_gui_app.h"
 
@@ -35,11 +36,11 @@ namespace
     TEST(ThemeMetrics, ButtonIconsAreFourteenPixels)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
+        nodes::Context nodesContext;
         ASSERT_TRUE(app.Initialize());
         for (const StyleRef style : { app.theme.controls->button, app.theme.controls->toggle,
                                       app.theme.toolbarControls.button, app.theme.toolbarControls.toggle,
-                                      app.theme.nodeViewOverlayButtonStyleRef })
+                                      nodes::GetStyles(app, nodesContext).nodeViewOverlayButtonStyleRef })
             for (const ElementState state : { ElementState::None, ElementState::Hover, ElementState::Selected })
                 EXPECT_EQ(IconSize(app, style, state), app.styleManager.Px(14)) << int(state);
     }
@@ -69,7 +70,6 @@ namespace
         for (const char* theme : { "themes/dark.css", "themes/light.css" })
         {
             HeadlessGUIApp app(theme);
-            views::Context viewsContext;
             ASSERT_TRUE(app.Initialize());
             for (const char* surface : surfaces)
             {
@@ -85,7 +85,6 @@ namespace
     TEST(ThemeMetrics, ActiveTabIconIsAccent)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const VisualTextStyle* active = app.styleManager.GetVisualTextStyle(app.theme.tabContentStyleRef.visualTextStyleIndex, ElementState::Selected);
         const VisualTextStyle* idle   = app.styleManager.GetVisualTextStyle(app.theme.tabContentStyleRef.visualTextStyleIndex, ElementState::None);
@@ -99,7 +98,6 @@ namespace
     TEST(ThemeMetrics, TheCaretTakesTheThemesColor)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         EXPECT_NE(app.ownedTextSystem.caretColor, VisualColorStyleIndex::Invalid);
     }

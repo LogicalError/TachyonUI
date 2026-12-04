@@ -158,8 +158,8 @@ Guide: @ref md_docs_2controls_2menus "Menus".
 @brief Nodes, pins and links for the node graph editor.
 
 Calls (members of tachyon::GUIApplication):
-@ref tachyon::GUIApplication::RenderNodeView "RenderNodeView",
-@ref tachyon::GUIApplication::NodeText "NodeText".
+@ref tachyon::nodes::RenderNodeView "RenderNodeView",
+@ref tachyon::nodes::NodeText "NodeText".
 Guide: @ref md_docs_2controls_2node-view "Node view".
 
 @defgroup controls_other Other controls

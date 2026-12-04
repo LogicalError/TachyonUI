@@ -8,8 +8,9 @@
 #include "scoped_temp_dir.h"
 #include "misuse_reports.h"
 
-#include <gui_controls/gui_node_view_helpers.h>
+#include <gui_nodes/gui_node_view_helpers.h>
 #include <gui_views/gui_views.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include <cstdio>
 #include <fstream>
@@ -147,7 +148,6 @@ namespace
     TEST(MisuseTest, AnOpenMenuLeftWithoutEndMenu)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID menuID = app.idManager.CreateStaticID();
         const ID itemID = app.idManager.CreateStaticID();
@@ -180,7 +180,6 @@ namespace
     TEST(MisuseTest, AWindowLeftWithoutEndWindow)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID windowID = app.idManager.CreateStaticID();
         MisuseReports reports;
@@ -199,7 +198,6 @@ namespace
     TEST(MisuseTest, AControlOutsideAFrame)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         app.Button(app.idManager.CreateStaticID(), "Nowhere", [] {});
@@ -211,7 +209,6 @@ namespace
     TEST(MisuseTest, AControlInAFrameButOutsideAWindow)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         app.Frame([&] { app.Button(app.idManager.CreateStaticID(), "Nowhere", [] {}); });
@@ -233,7 +230,6 @@ namespace
     TEST(MisuseTest, AReleasedIDUsedAgain)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID id = app.idManager.CreateStaticID();
         auto draw = [&] { app.BeginRootWindow(); app.Button(id, "Stale", [] {}); app.EndRootWindow(); };
@@ -251,7 +247,6 @@ namespace
     TEST(MisuseTest, AnUnknownCssClassGivesAnInvalidStyle)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         const StyleRef style = app.theme.GetStyle("no-such-class");
@@ -269,7 +264,6 @@ namespace
     TEST(MisuseTest, AMissingThemeKeepsTheCurrentOne)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         app.RequestReloadTheme("themes/no-such-theme.css", 1.0f);
@@ -287,7 +281,6 @@ namespace
             out << ".button { color: ; padding: 4px 4px 4px 4px 4px; } }}} @@@ { .x { background-color: rgb(1,2";
         }
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         app.RequestReloadTheme(path, 1.0f);
@@ -298,7 +291,6 @@ namespace
     TEST(MisuseTest, AThemeReloadRequestedMidFrame)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         app.Frame([&] {
             app.BeginRootWindow();
@@ -313,7 +305,6 @@ namespace
     TEST(MisuseTest, AMissingIconFile)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const IconID icon = app.textSystem->RegisterIconFromSVGFile("icons/no-such-icon.svg");
         app.Frame([&] {
@@ -379,7 +370,6 @@ namespace
     TEST(MisuseTest, ANullCallback)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         auto draw = [&] { app.BeginRootWindow(); app.Button(buttonID, "Nothing", nullptr); app.EndRootWindow(); };
@@ -394,7 +384,6 @@ namespace
     TEST(MisuseTest, ACallbackThatClearsItsOwnList)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         std::vector<std::string> items = { "a", "b", "c" };
         std::vector<ID> ids = { app.idManager.CreateStaticID(), app.idManager.CreateStaticID(), app.idManager.CreateStaticID() };
@@ -421,7 +410,6 @@ namespace
     TEST(MisuseTest, InputForAnElementThatIsGone)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         bool show = true;
@@ -449,7 +437,6 @@ namespace
     TEST(MisuseTest, AWindowClosedFromItsOwnCode)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID windowID = app.idManager.CreateStaticID();
         bool open = true, closeNow = false;
@@ -483,7 +470,6 @@ namespace
     TEST(MisuseTest, ACallbackThatThrows)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         auto draw = [&] {
@@ -520,7 +506,7 @@ namespace
 
     std::vector<views::VirtualTableColumn> g_bigTableColumns;
     views::TableState g_bigTableState;
-    NodeView g_badNodeView;
+    nodes::NodeView g_badNodeView;
 
     INSTANTIATE_TEST_SUITE_P(MisuseScale, OddValueTest, ::testing::Values(
         MisuseCase{ "DeepNesting", [](HeadlessGUIApp& a, views::Context&) {
@@ -545,22 +531,22 @@ namespace
             static views::TableState state;
             static views::VirtualTableColumn column[1];
             views::VirtualTable(a, viewsContext, a.idManager.CreateStaticID(), state, column, -5, -10, {}, LayoutOverride{}.Size(400, 300)); } },
-        MisuseCase{ "NodeWiresToNodesThatDontExist", [](HeadlessGUIApp& a, views::Context&) {
+        MisuseCase{ "NodeWiresToNodesThatDontExist", [](HeadlessGUIApp& a, views::Context&) { nodes::Context nodesContext;
             if (g_badNodeView.nodes.empty())
             {
                 g_badNodeView.nodes.resize(2);
                 g_badNodeView.nodes[0].stableID = a.idManager.CreateStaticID();
                 g_badNodeView.nodes[0].properties.resize(2);
-                g_badNodeView.nodes[0].properties[0].input = PropertyEndpoint{ 99, 0 };   // no node 99
-                g_badNodeView.nodes[0].properties[1].input = PropertyEndpoint{ 1, 7 };    // node 1 has no property 7
+                g_badNodeView.nodes[0].properties[0].input = nodes::PropertyEndpoint{ 99, 0 };   // no node 99
+                g_badNodeView.nodes[0].properties[1].input = nodes::PropertyEndpoint{ 1, 7 };    // node 1 has no property 7
                 g_badNodeView.nodes[1].stableID = a.idManager.CreateStaticID();
                 g_badNodeView.nodes[1].pos = { 2000000000, -2000000000 };
                 g_badNodeView.nodes[1].properties.resize(1);
-                g_badNodeView.nodes[1].properties[0].input = PropertyEndpoint{ 1, 0 };    // wired to itself
+                g_badNodeView.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 1, 0 };    // wired to itself
                 g_badNodeView.ordering = { 5, -1, 0 };                                     // bad z-order
             }
-            a.RenderNodeView(g_badNodeView); } },
-        MisuseCase{ "AnEmptyNodeView", [](HeadlessGUIApp& a, views::Context&) { static NodeView view; a.RenderNodeView(view); } },
+            nodes::RenderNodeView(a, nodesContext, g_badNodeView); } },
+        MisuseCase{ "AnEmptyNodeView", [](HeadlessGUIApp& a, views::Context&) { static nodes::NodeView view; nodes::Context nodesContext; nodes::RenderNodeView(a, nodesContext, view); } },
         MisuseCase{ "ATooltipForNoElement", [](HeadlessGUIApp& a, views::Context&) { a.SetTooltip(ID::Invalid(), "for nothing"); } }
     ), CaseName);
 
@@ -568,7 +554,6 @@ namespace
     TEST(MisuseTest, TheSameWindowTwiceInAFrame)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID windowID = app.idManager.CreateStaticID();
         for (int i = 0; i < 3; i++)
@@ -590,7 +575,6 @@ namespace
     TEST(MisuseTest, AFrameRunFromInsideACallback)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         std::function<void()> draw;
@@ -612,7 +596,6 @@ namespace
     TEST(MisuseTest, AFieldRemovedWhileTyping)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID fieldID = app.idManager.CreateStaticID();
         std::string text = "abc";
@@ -643,7 +626,6 @@ namespace
     TEST(MisuseTest, ADragWhoseGroupDisappears)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID groupID = app.idManager.CreateStaticID();
         const ID itemIDs[3] = { app.idManager.CreateStaticID(), app.idManager.CreateStaticID(), app.idManager.CreateStaticID() };
@@ -685,9 +667,9 @@ namespace
     TEST(MisuseTest, NodesRemovedDuringANodeDrag)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
+        nodes::Context nodesContext;
         ASSERT_TRUE(app.Initialize());
-        NodeView view;
+        nodes::NodeView view;
         view.nodes.resize(2);
         for (int i = 0; i < 2; i++)
         {
@@ -698,16 +680,16 @@ namespace
             view.nodes[size_t(i)].properties[0].output = true;
         }
         int edits = 0;
-        view.onEdit = [&](const NodeViewEdit&) { edits++; };
+        view.onEdit = [&](const nodes::NodeViewEdit&) { edits++; };
         auto draw = [&] {
             app.BeginRootWindow({ 1920, 1080 }, ElementFlags::None, app.theme.mainWindowStyleRef);
-            app.RenderNodeView(view);
+            nodes::RenderNodeView(app, nodesContext, view);
             app.EndRootWindow();
         };
         app.Frame(draw);
         app.Frame(draw);
-        const IntRect n = app.GetElementRect(NodeElementID(view, view.nodes[1].stableID));
-        const int2 from{ n.x + n.w / 2, n.y + app.theme.nodeGridSize };
+        const IntRect n = app.GetElementRect(nodes::NodeElementID(view, view.nodes[1].stableID));
+        const int2 from{ n.x + n.w / 2, n.y + nodes::GetStyles(app, nodesContext).nodeGridSize };
         app.InjectMouseMove(from);
         app.InjectMouseDown(from);
         app.Frame(draw);
@@ -727,7 +709,6 @@ namespace
     TEST(MisuseTest, ARepeatedMistakeIsReportedOnce)
     {
         HeadlessGUIApp app;
-        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         for (int i = 0; i < 5; i++)

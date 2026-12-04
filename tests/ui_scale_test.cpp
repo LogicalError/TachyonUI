@@ -2,6 +2,7 @@
 // (the primary monitor's before any window exists) times the app's zoom.
 
 #include <gtest/gtest.h>
+#include <gui_nodes/gui_nodes.h>
 
 #include "headless_gui_app.h"
 #include "scoped_temp_dir.h"
@@ -40,11 +41,13 @@ namespace tachyon
     TEST(UIScaleTest, ThemeMetricsAreScaled)
     {
         HeadlessGUIApp normal;
+        nodes::Context normalContext;
         ASSERT_TRUE(normal.Initialize());
         HeadlessGUIApp zoomed;
+        nodes::Context zoomedContext;
         zoomed.SetUIScale(2.0f);
         ASSERT_TRUE(zoomed.Initialize());
-        EXPECT_EQ(zoomed.theme.socketSize, 2 * normal.theme.socketSize);
+        EXPECT_EQ(nodes::GetStyles(zoomed, zoomedContext).socketSize, 2 * nodes::GetStyles(normal, normalContext).socketSize);
         EXPECT_EQ(normal.theme.scrollbarThickness, 12);
         EXPECT_EQ(zoomed.theme.scrollbarThickness, 24);
     }

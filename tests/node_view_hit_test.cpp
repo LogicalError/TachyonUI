@@ -14,6 +14,7 @@
 #include <gui_core/state/gui_state_manager.h>
 #include <gui_core/style/gui_style.h>
 #include <gui_core/gui_base_types.h>
+#include <gui_nodes/gui_nodes.h>
 
 namespace tachyon
 {
@@ -25,6 +26,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            nodes::Context nodesContext;
 
             // Created once so hit-test finds the same elements after each rebuild.
             ID canvasID;
@@ -54,7 +56,7 @@ namespace tachyon
             {
                 Element node{};
                 node.id       = nodeID;
-                node.styleRef = app.theme.nodeStyleRef;
+                node.styleRef = nodes::GetStyles(app, nodesContext).nodeStyleRef;
                 node.state    = app.guiStateManager.GetCurrentState(nodeID);
                 auto nodeRes = app.elementStorage.Add(std::move(node),
                     LayoutOverride{}.FixedWidth(kNodeW).Absolute(pos.x, pos.y));
@@ -84,7 +86,7 @@ namespace tachyon
                 // a centring contentTransform applied AFTER Add().
                 Element canvas{};
                 canvas.id       = canvasID;
-                canvas.styleRef = app.theme.nodeViewStyleRef;
+                canvas.styleRef = nodes::GetStyles(app, nodesContext).nodeViewStyleRef;
                 canvas.state    = app.guiStateManager.GetCurrentState(canvasID);
                 auto canvasRes = app.elementStorage.Add(std::move(canvas),
                     LayoutOverride{}.Size(kCanvasW, kCanvasH).Position(0, 0));
@@ -238,7 +240,7 @@ namespace tachyon
                 app.BeginRootWindow({ 1920, 1080 });
                 Element canvas{};
                 canvas.id       = canvasID;
-                canvas.styleRef = app.theme.nodeViewStyleRef;
+                canvas.styleRef = nodes::GetStyles(app, nodesContext).nodeViewStyleRef;
                 canvas.state    = app.guiStateManager.GetCurrentState(canvasID);
                 auto cv = app.elementStorage.Add(std::move(canvas),
                     LayoutOverride{}.Size(800, 600).Position(0, 0));
@@ -252,7 +254,7 @@ namespace tachyon
                 // a single Label("Name") + Field row.
                 Element node{};
                 node.id       = negNodeID;
-                node.styleRef = app.theme.nodeStyleRef;
+                node.styleRef = nodes::GetStyles(app, nodesContext).nodeStyleRef;
                 node.state    = app.guiStateManager.GetCurrentState(negNodeID);
                 auto n = app.elementStorage.Add(std::move(node),
                     LayoutOverride{}.FixedWidth(180).Absolute(-340, -60));

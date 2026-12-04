@@ -334,7 +334,7 @@ app_controls::TimelineEditor(*this, controlsContext, { animation, bottom });
   has selected. `onEdit` and `onPlaybackChanged` go on the `TimelineData`.
 - Each editor has its own rows. To find a track's, for example in a test, use
   `TimelineRowID(state, track.stableID)`.
-- `SaveViewState` and `RestoreViewState` take a `TimelineViewState`, to keep a panel's zoom
+- `app_controls::SaveViewState` and `app_controls::RestoreViewState` take a `TimelineViewState`, to keep a panel's zoom
   with its layout.
 
 ### Playing it

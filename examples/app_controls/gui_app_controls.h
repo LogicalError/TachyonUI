@@ -180,8 +180,8 @@ namespace tachyon::app_controls
     /// As above, with the call site as the ID.
     inline bool Viewport(GUIApplication& app, Context& context,        ViewportView& view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Viewport(app, context, app.idManager.AllocateDynamicID(site), view, std::move(constraints)); }
 
-    /// A view's own state as text, for a panel to keep with its layout, and back (see
-    /// gui_controls/gui_view_state.h).
+    /// A view's own state as text, for a panel to keep with its layout, and back (Panel::saveState and
+    /// Panel::restoreState).
     /// The part of a timeline in view and its zoom slider.
     std::string SaveViewState(const TimelineViewState& view);
     bool        RestoreViewState(TimelineViewState& view, std::string_view state);
