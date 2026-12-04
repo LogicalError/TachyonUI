@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 #include <gui_nodes/gui_nodes.h>
+#include <gui_docking/gui_docking.h>
 
 #include "headless_gui_app.h"
 #include "scoped_temp_dir.h"
@@ -69,12 +70,14 @@ namespace tachyon
     TEST(UIScaleTest, LabelGroupWidthIsInCssPixels)
     {
         HeadlessGUIApp app;
+        docking::Context dockingContext;
         ASSERT_TRUE(app.Initialize());
+        docking::Install(app, dockingContext);
         const ID labelID = app.idManager.CreateStaticID();
         auto frame = [&] {
             app.Frame([&] {
                 app.BeginRootWindow({ 800, 600 });
-                if (app.BeginArea(app.theme.dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
+                if (app.BeginArea(docking::GetStyles(app, dockingContext).dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
                 {
                     app.BeginLabelGroup(120, 40, 300);
                     app.DragLabel(labelID, "X");

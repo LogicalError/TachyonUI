@@ -9,7 +9,7 @@ Each panel is a class:
 - Controls are members of `tachyon::GUIApplication`, so `Draw` takes the app.
 
 In `my_app.h`, after `#include <gui_controls/gui_application.h>`,
-`#include <gui_controls/gui_dock_node.h>` and `#include <string>`:
+`#include <gui_docking/gui_dock_node.h>` and `#include <string>`:
 
 ```cpp
 namespace my_app

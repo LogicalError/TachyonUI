@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 #include "headless_gui_app.h"
 #include <gui_core/elements/gui_element_storage.h>
+#include <gui_docking/gui_docking.h>
 
 namespace tachyon
 {
@@ -11,6 +12,7 @@ namespace tachyon
     {
     protected:
         HeadlessGUIApp app;
+        docking::Context dockingContext;
         void SetUp()    override { ASSERT_TRUE(app.Initialize()); }
         void TearDown() override { app.Cleanup(); }
     };
@@ -22,7 +24,7 @@ namespace tachyon
         
         app.Frame([&] {
             app.BeginRootWindow({ 800, 600 });
-            if (app.BeginArea(app.theme.dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
+            if (app.BeginArea(docking::GetStyles(app, dockingContext).dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
             {
                 app.BeginLabelGroup(120, 40, 300);
                 app.DragLabel("Test Label");

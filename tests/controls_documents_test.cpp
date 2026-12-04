@@ -7,8 +7,9 @@
 #include "headless_gui_app.h"
 
 #include <gui_controls/gui_application_internal.h>
-#include <gui_controls/gui_dock_node.h>
+#include <gui_docking/gui_dock_node.h>
 #include <gui_core/elements/gui_element_storage.h>
+#include <gui_docking/gui_docking.h>
 
 #include <string>
 
@@ -22,11 +23,12 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            DocumentSet    set;
+            docking::Context dockingContext;
+            docking::DocumentSet    set;
             ID             documentsID{};
             int2           windowSize{ 1200, 700 };
             // A second bar under the first, as another main window's would be.
-            DocumentSet    other;
+            docking::DocumentSet    other;
             ID             otherID{};
             bool           twoBars = false;
 
@@ -36,6 +38,7 @@ namespace tachyon
             void SetUp() override
             {
                 ASSERT_TRUE(app.Initialize());
+                docking::Install(app, dockingContext);
                 app.runPostLayoutCallbacks = true;   // the tab bar measures what fits
                 documentsID = app.idManager.CreateStaticID();
                 otherID     = app.idManager.CreateStaticID();
@@ -44,15 +47,15 @@ namespace tachyon
             void TearDown() override { app.Cleanup(); }
 
             // A document with one panel, whose draws and visibility are logged.
-            Document& Add(std::string name, std::string extension, std::string kind) { return AddTo(set, std::move(name), std::move(extension), std::move(kind)); }
-            Document& AddTo(DocumentSet& to, std::string name, std::string extension, std::string kind)
+            docking::Document& Add(std::string name, std::string extension, std::string kind) { return AddTo(set, std::move(name), std::move(extension), std::move(kind)); }
+            docking::Document& AddTo(docking::DocumentSet& to, std::string name, std::string extension, std::string kind)
             {
-                Document& document = app.CreateDocument(to, name, std::move(extension), std::move(kind), IconID::Invalid);
+                docking::Document& document = docking::CreateDocument(app, dockingContext, to, name, std::move(extension), std::move(kind), IconID::Invalid);
                 PanelLog* log = logs.emplace_back(std::make_unique<PanelLog>()).get();
-                const ID panel = app.CreatePanel(document.layout.panels, name + " panel", IconID::Invalid,
+                const ID panel = docking::CreatePanel(app, dockingContext, document.layout.panels, name + " panel", IconID::Invalid,
                                                  [log] { log->draws++; }, {},
                                                  [log] { log->enables++; }, [log] { log->disables++; });
-                document.layout.root = MakeLeaf({ panel });
+                document.layout.root = docking::MakeLeaf({ panel });
                 return document;
             }
 
@@ -62,16 +65,16 @@ namespace tachyon
                     app.BeginRootWindow(windowSize, ElementFlags::None, app.theme.mainWindowStyleRef);
                     if (!twoBars)
                     {
-                        app.Documents(documentsID, set);
+                        docking::Documents(app, dockingContext, documentsID, set);
                         app.EndRootWindow();
-                        app.EmitFloatingDockWindows();
+                        docking::EmitFloatingDockWindows(app, dockingContext);
                         return;
                     }
-                    app.Documents(documentsID, set, LayoutOverride{}.Height(windowSize.y / 2));
-                    app.Documents(otherID, other, LayoutOverride{}.Height(windowSize.y / 2));
+                    docking::Documents(app, dockingContext, documentsID, set, LayoutOverride{}.Height(windowSize.y / 2));
+                    docking::Documents(app, dockingContext, otherID, other, LayoutOverride{}.Height(windowSize.y / 2));
                     app.EndRootWindow();
-                    app.EmitFloatingDockWindows(set);
-                    app.EmitFloatingDockWindows(other);
+                    docking::EmitFloatingDockWindows(app, dockingContext, set);
+                    docking::EmitFloatingDockWindows(app, dockingContext, other);
                 });
             }
 
@@ -97,7 +100,7 @@ namespace tachyon
             StyleRef Class(std::string_view cssClass) const { return *app.theme.FindStyle(cssClass); }
 
             // The tab of `document`, by its name.
-            int2 TabCenter(const Document& document) const { return app.CenterOf(app.FindByText(document.name)); }
+            int2 TabCenter(const docking::Document& document) const { return app.CenterOf(app.FindByText(document.name)); }
 
             // Presses a tab, drags it to `to` (stopping there for `during`) and drops it.
             void DragTab(int2 from, int2 to, const std::function<void()>& during = {})
@@ -116,8 +119,8 @@ namespace tachyon
                 Frame();
                 Frame();
             }
-            IntRect BarOf(const DocumentSet& documents) const { return app.GetElementRect(documents.internal.barID); }
-            static std::vector<std::string> Names(const DocumentSet& documents)
+            IntRect BarOf(const docking::DocumentSet& documents) const { return app.GetElementRect(documents.internal.barID); }
+            static std::vector<std::string> Names(const docking::DocumentSet& documents)
             {
                 std::vector<std::string> names;
                 for (const auto& document : documents.documents)
@@ -159,16 +162,16 @@ namespace tachyon
                 app.Frame([&] {
                     app.BeginRootWindow(windowSize, ElementFlags::WindowCustomTitleBar, app.theme.mainWindowStyleRef);
                     app.BeginTitleBar(titleBarID);
-                    app.DocumentBar(documentsID, set, app.theme.titleBarDocumentsStyleRef);
+                    docking::DocumentBar(app, dockingContext, documentsID, set, docking::GetStyles(app, dockingContext).titleBarDocumentsStyleRef);
                     app.EndTitleBar();
-                    app.DocumentLine(set);
+                    docking::DocumentLine(app, dockingContext, set);
                     EXPECT_TRUE(app.menuManager.menuBarTriggers.empty()) << "\"N open\" isn't one of the title bar's menus";
                     app.BeginMenuBar(menuBarID);
                     if (app.BeginMenu(fileID, "File", app.theme.menuBarTriggerStyleRef, app.theme.menuStyleRef, app.theme.menuItemRowStyleRef))
                         app.MenuItem("New", nullptr);
                     app.EndMenu();
                     app.EndMenuBar();
-                    app.DocumentPanels(set);
+                    docking::DocumentPanels(app, dockingContext, set);
                     app.EndRootWindow();
                 });
             };
@@ -222,7 +225,7 @@ namespace tachyon
         TEST_F(DocumentsTest, ClickingATabShowsItsDocument)
         {
             Add("Forest", ".level", "level");
-            Document& desert = Add("Desert", ".level", "level");
+            docking::Document& desert = Add("Desert", ".level", "level");
             Settle();
             app.ClickAt(TabCenter(desert));
             Frame();
@@ -240,7 +243,7 @@ namespace tachyon
 
             EXPECT_EQ(FindAllByStyle(Class("document-tab-level")).size(), 1u);
             EXPECT_EQ(FindAllByStyle(Class("document-tab-material")).size(), 1u);
-            EXPECT_EQ(FindAllByStyle(app.theme.documentTabStyleRef).size(), 1u) << "an unknown type gets the plain tab";
+            EXPECT_EQ(FindAllByStyle(docking::GetStyles(app, dockingContext).documentTabStyleRef).size(), 1u) << "an unknown type gets the plain tab";
             EXPECT_EQ(FindAllByStyle(Class("document-name-material")).size(), 1u) << "the icon in the type's color";
             EXPECT_NE(FindByStyle(Class("document-line-level")), ID::Invalid()) << "the line is the active document's";
             EXPECT_EQ(FindByStyle(Class("document-line-material")), ID::Invalid());
@@ -251,12 +254,12 @@ namespace tachyon
             EXPECT_EQ(FindByStyle(Class("document-line-level")), ID::Invalid());
             set.active = 2;
             Frame();
-            EXPECT_NE(FindByStyle(app.theme.documentLineStyleRef), ID::Invalid());
+            EXPECT_NE(FindByStyle(docking::GetStyles(app, dockingContext).documentLineStyleRef), ID::Invalid());
         }
 
         TEST_F(DocumentsTest, TheNameIsFollowedByItsExtension)
         {
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             Settle();
             const ID name = app.FindByText("Forest");
             const ID extension = app.FindByText(".level");
@@ -271,8 +274,8 @@ namespace tachyon
 
         TEST_F(DocumentsTest, ATypeWithoutClassesLooksLikeTheOthers)
         {
-            Document& forest = Add("Forest", ".level", "level");
-            Document& notes = Add("Notes", ".txt", "text");
+            docking::Document& forest = Add("Forest", ".level", "level");
+            docking::Document& notes = Add("Notes", ".txt", "text");
             Settle();
             const IntRect n = app.GetElementRect(app.FindByText("Notes"));
             const IntRect e = app.GetElementRect(app.FindByText(".txt"));
@@ -286,7 +289,7 @@ namespace tachyon
         {
             Add("Forest", ".level", "level");
             Settle();
-            const IntRect bar = app.GetElementRect(FindByStyle(app.theme.documentBarStyleRef));
+            const IntRect bar = app.GetElementRect(FindByStyle(docking::GetStyles(app, dockingContext).documentBarStyleRef));
             const IntRect line = app.GetElementRect(FindByStyle(Class("document-line-level")));
             EXPECT_EQ(bar.h, app.styleManager.Px(36));
             EXPECT_EQ(line.h, app.styleManager.Px(2));
@@ -303,10 +306,10 @@ namespace tachyon
             Add("Desert", ".level", "level");
             int asked = 0;
             bool allow = false;
-            set.onClose = [&](Document& document) { ++asked; EXPECT_EQ(document.name, "Forest"); return allow; };
+            set.onClose = [&](docking::Document& document) { ++asked; EXPECT_EQ(document.name, "Forest"); return allow; };
             Settle();
 
-            const std::vector<ID> closes = FindAllByStyle(app.theme.documentCloseStyleRef);
+            const std::vector<ID> closes = FindAllByStyle(docking::GetStyles(app, dockingContext).documentCloseStyleRef);
             ASSERT_EQ(closes.size(), 1u) << "only the active tab shows its close button";
             app.ClickAt(app.CenterOf(closes[0]));
             Frame();
@@ -317,7 +320,7 @@ namespace tachyon
             EXPECT_EQ(set.active, 0) << "a click on the close button doesn't select";
 
             allow = true;
-            app.ClickAt(app.CenterOf(FindByStyle(app.theme.documentCloseStyleRef)));
+            app.ClickAt(app.CenterOf(FindByStyle(docking::GetStyles(app, dockingContext).documentCloseStyleRef)));
             Frame();
             Frame();
             EXPECT_EQ(asked, 2);
@@ -331,7 +334,7 @@ namespace tachyon
         TEST_F(DocumentsTest, CtrlWClosesTheFocusedDocument)
         {
             Add("Forest", ".level", "level");
-            Document& desert = Add("Desert", ".level", "level");
+            docking::Document& desert = Add("Desert", ".level", "level");
             Settle();
             app.ClickAt(TabCenter(desert));
             Frame();
@@ -351,19 +354,19 @@ namespace tachyon
             Add("D", ".level", "level");
             set.active = 2;
             Settle();
-            app.CloseDocument(set, 0);
+            docking::CloseDocument(app, dockingContext, set, 0);
             EXPECT_EQ(set.active, 1);
             EXPECT_EQ(set.Active()->name, "C");
-            app.CloseDocument(set, 2);
+            docking::CloseDocument(app, dockingContext, set, 2);
             EXPECT_EQ(set.Active()->name, "C") << "one after it closed";
-            app.CloseDocument(set, 1);
+            docking::CloseDocument(app, dockingContext, set, 1);
             EXPECT_EQ(set.Active()->name, "B") << "the active one closed, the last: the one before";
-            app.CloseDocument(set, 5);   // no such document
+            docking::CloseDocument(app, dockingContext, set, 5);   // no such document
             EXPECT_EQ(set.documents.size(), 1u);
-            app.CloseDocument(set, 0);
+            docking::CloseDocument(app, dockingContext, set, 0);
             EXPECT_EQ(set.Active(), nullptr);
             Frame();   // a set without documents still builds its bar
-            EXPECT_NE(FindByStyle(app.theme.documentLineStyleRef), ID::Invalid());
+            EXPECT_NE(FindByStyle(docking::GetStyles(app, dockingContext).documentLineStyleRef), ID::Invalid());
         }
 
         TEST_F(DocumentsTest, ClosingReleasesTheDocumentsIDs)
@@ -372,44 +375,44 @@ namespace tachyon
             Add("Desert", ".level", "level");
             Settle();
             const size_t before = app.idManager.GetStaticIDCount();
-            const DockNode* root = set.documents[0]->layout.root.get();
+            const docking::DockNode* root = set.documents[0]->layout.root.get();
             ASSERT_NE(root->nodeID, ID::Invalid()) << "test setup: the tree was built";
             const size_t treeIDs = (root->nodeID.GetMode() == IDMode::Static) + (root->tabBarID.GetMode() == IDMode::Static);
-            app.CloseDocument(set, 0);
+            docking::CloseDocument(app, dockingContext, set, 0);
             EXPECT_EQ(app.idManager.GetStaticIDCount(), before - 3 - treeIDs) << "its own two, its panel's and its tree's";
         }
 
         TEST_F(DocumentsTest, AClosedDocumentsLayoutIsNoLongerSaved)
         {
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             Add("Desert", ".level", "level");
-            app.PersistDocking("forest", forest.layout);
+            docking::PersistDocking(app, dockingContext, "forest", forest.layout);
             Settle();
             ASSERT_NE(app.SaveUIState().find("\"forest\""), std::string::npos) << "test setup: it's saved";
-            app.CloseDocument(set, 0);
+            docking::CloseDocument(app, dockingContext, set, 0);
             EXPECT_EQ(app.SaveUIState().find("\"forest\""), std::string::npos);
         }
 
         TEST_F(DocumentsTest, AnUnsavedDocumentShowsADotUntilHovered)
         {
             Add("Forest", ".level", "level");
-            Document& desert = Add("Desert", ".level", "level");
+            docking::Document& desert = Add("Desert", ".level", "level");
             desert.dirty = true;
             Settle();
-            EXPECT_EQ(FindAllByStyle(app.theme.documentDirtyStyleRef).size(), 1u);
-            EXPECT_EQ(FindAllByStyle(app.theme.documentCloseStyleRef).size(), 1u) << "the active tab's only";
+            EXPECT_EQ(FindAllByStyle(docking::GetStyles(app, dockingContext).documentDirtyStyleRef).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(docking::GetStyles(app, dockingContext).documentCloseStyleRef).size(), 1u) << "the active tab's only";
 
             app.InjectMouseMove(TabCenter(desert));
             Frame();
             Frame();
-            EXPECT_EQ(FindAllByStyle(app.theme.documentDirtyStyleRef).size(), 0u) << "hovered: its close button instead";
-            EXPECT_EQ(FindAllByStyle(app.theme.documentCloseStyleRef).size(), 2u);
+            EXPECT_EQ(FindAllByStyle(docking::GetStyles(app, dockingContext).documentDirtyStyleRef).size(), 0u) << "hovered: its close button instead";
+            EXPECT_EQ(FindAllByStyle(docking::GetStyles(app, dockingContext).documentCloseStyleRef).size(), 2u);
 
             const IntRect tabBefore = app.GetElementRect(desert.id);
             app.InjectMouseMove({ 5, windowSize.y - 5 });
             Frame();
             Frame();
-            EXPECT_EQ(FindAllByStyle(app.theme.documentDirtyStyleRef).size(), 1u);
+            EXPECT_EQ(FindAllByStyle(docking::GetStyles(app, dockingContext).documentDirtyStyleRef).size(), 1u);
             EXPECT_EQ(app.GetElementRect(desert.id).w, tabBefore.w) << "the mark's slot keeps the tab's width";
         }
 
@@ -417,12 +420,12 @@ namespace tachyon
         {
             Add("Forest", ".level", "level");
             Settle();
-            EXPECT_EQ(FindByStyle(app.theme.documentNewStyleRef), ID::Invalid()) << "none without onNew";
+            EXPECT_EQ(FindByStyle(docking::GetStyles(app, dockingContext).documentNewStyleRef), ID::Invalid()) << "none without onNew";
 
             int created = 0;
-            set.onNew = [&] { ++created; app.CreateDocument(set, "Untitled", ".level", "level", IconID::Invalid); };
+            set.onNew = [&] { ++created; docking::CreateDocument(app, dockingContext, set, "Untitled", ".level", "level", IconID::Invalid); };
             Settle();
-            const ID plus = FindByStyle(app.theme.documentNewStyleRef);
+            const ID plus = FindByStyle(docking::GetStyles(app, dockingContext).documentNewStyleRef);
             ASSERT_NE(plus, ID::Invalid());
             const IntRect last = app.GetElementRect(set.documents[0]->id);
             EXPECT_GT(app.GetElementRect(plus).x, last.x + last.w) << "after the last tab";
@@ -442,7 +445,7 @@ namespace tachyon
             Settle();
             const ID list = app.FindByText("3 open");
             ASSERT_NE(list, ID::Invalid());
-            const IntRect bar = app.GetElementRect(FindByStyle(app.theme.documentBarStyleRef));
+            const IntRect bar = app.GetElementRect(FindByStyle(docking::GetStyles(app, dockingContext).documentBarStyleRef));
             const IntRect at = app.GetElementRect(list);
             EXPECT_GT(at.x, bar.x + bar.w / 2) << "on the right";
 
@@ -478,7 +481,7 @@ namespace tachyon
             EXPECT_EQ(FindByStyle(app.theme.tabOverflowStyleRef), ID::Invalid()) << "no \"+N\": the list has them";
             auto noOverlap = [&](const char* when)
             {
-                const IntRect plus = app.GetElementRect(FindByStyle(app.theme.documentNewStyleRef));
+                const IntRect plus = app.GetElementRect(FindByStyle(docking::GetStyles(app, dockingContext).documentNewStyleRef));
                 const IntRect list = app.GetElementRect(app.FindByText(std::to_string(set.documents.size()) + " open"));
                 EXPECT_LE(plus.x + plus.w, list.x) << "\"+\" still fits before the list " << when;
                 for (const auto& document : set.documents)
@@ -502,8 +505,8 @@ namespace tachyon
 
         TEST_F(DocumentsTest, DraggingATabReordersTheDocuments)
         {
-            Document& a = Add("A", ".level", "level");
-            Document& b = Add("B", ".level", "level");
+            docking::Document& a = Add("A", ".level", "level");
+            docking::Document& b = Add("B", ".level", "level");
             Add("C", ".level", "level");
             Settle();
             ASSERT_EQ(set.active, 0);
@@ -565,7 +568,7 @@ namespace tachyon
 
         TEST_F(DocumentsTest, ATabsMenuClosesItAndHasNoLayouts)
         {
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             Settle();
             const int2 at = TabCenter(forest);
             app.InjectMouseMove(at);
@@ -578,7 +581,7 @@ namespace tachyon
             app.menuManager.CloseAll(app.guiStateManager);
 
             // The empty part of the bar, after the tabs, has no layouts either.
-            const IntRect bar = app.GetElementRect(FindByStyle(app.theme.documentTabBarStyleRef));
+            const IntRect bar = app.GetElementRect(FindByStyle(docking::GetStyles(app, dockingContext).documentTabBarStyleRef));
             const int2 strip{ bar.x + bar.w - 10, bar.y + bar.h / 2 };
             app.InjectMouseMove(strip);
             Frame();
@@ -593,12 +596,12 @@ namespace tachyon
         TEST_F(DocumentsTest, ATabDroppedOnAnotherBarMovesItsDocumentThere)
         {
             twoBars = true;
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             Add("Desert", ".level", "level");
             Add("Dunes", ".level", "level");
             AddTo(other, "Terrain", ".mat", "material");
             AddTo(other, "Hud", ".layout", "layout");
-            set.onTearOff = [](std::unique_ptr<Document>, int2) {};   // a drop off the bars would make a window
+            set.onTearOff = [](std::unique_ptr<docking::Document>, int2) {};   // a drop off the bars would make a window
             Settle();
 
             const IntRect terrain = app.GetElementRect(other.documents[0]->id);
@@ -623,7 +626,7 @@ namespace tachyon
         TEST_F(DocumentsTest, ClosingTheDraggedDocumentEndsItsDrag)
         {
             twoBars = true;
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             Add("Desert", ".level", "level");
             AddTo(other, "Terrain", ".mat", "material");
             Settle();
@@ -631,7 +634,7 @@ namespace tachyon
             const IntRect terrain = app.GetElementRect(other.documents[0]->id);
             int forestsAfterClose = -1;
             DragTab(TabCenter(forest), { terrain.x + terrain.w * 3 / 4, terrain.y + terrain.h / 2 }, [&] {
-                app.CloseDocument(set, 0);
+                docking::CloseDocument(app, dockingContext, set, 0);
                 Frame();
                 forestsAfterClose = app.CountByText("Forest");
             });
@@ -645,7 +648,7 @@ namespace tachyon
         TEST_F(DocumentsTest, ThePhantomFollowsTheCursor)
         {
             twoBars = true;
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             AddTo(other, "Terrain", ".mat", "material");
             AddTo(other, "Hud", ".layout", "layout");
             Settle();
@@ -706,7 +709,7 @@ namespace tachyon
                 for (const int x : { 0, 1, 2, 3, 4, 5 })
                 {
                     const IntRect last = app.GetElementRect(set.documents.back()->id);
-                    const IntRect plus = app.GetElementRect(FindByStyle(app.theme.documentNewStyleRef));
+                    const IntRect plus = app.GetElementRect(FindByStyle(docking::GetStyles(app, dockingContext).documentNewStyleRef));
                     const IntRect list = app.GetElementRect(app.FindByText(std::to_string(set.documents.size()) + " open"));
                     const int32_t xs[] = { last.x + last.w + 2, plus.x + plus.w + 4, (plus.x + plus.w + list.x) / 2, list.x - 4,
                                            list.x + list.w / 2, bar.x + bar.w - 2 };
@@ -757,11 +760,11 @@ namespace tachyon
         TEST_F(DocumentsTest, ATabDroppedOffEveryBarIsTornOff)
         {
             twoBars = true;
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             Add("Desert", ".level", "level");
             AddTo(other, "Terrain", ".mat", "material");
             std::vector<std::pair<std::string, int2>> tornOff;
-            set.onTearOff = [&](std::unique_ptr<Document> document, int2 at) { tornOff.push_back({ document->name, at }); };
+            set.onTearOff = [&](std::unique_ptr<docking::Document> document, int2 at) { tornOff.push_back({ document->name, at }); };
             Settle();
 
             // Over the other bar's panels: documents don't drop on panels.
@@ -780,7 +783,7 @@ namespace tachyon
 
         TEST_F(DocumentsTest, WithoutOnTearOffATabDroppedOffTheBarsGoesBack)
         {
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             Add("Desert", ".level", "level");
             Settle();
             bool ghostDuring = true;
@@ -795,7 +798,7 @@ namespace tachyon
             Add("Desert", ".level", "level");
             Add("Dunes", ".level", "level");
             int tornOff = 0;
-            set.onTearOff = [&](std::unique_ptr<Document>, int2) { ++tornOff; };
+            set.onTearOff = [&](std::unique_ptr<docking::Document>, int2) { ++tornOff; };
             Settle();
             // The bar past "N open", outside the tabs but still the bar: last.
             const IntRect bar = BarOf(set);
@@ -816,7 +819,7 @@ namespace tachyon
             // A document dragged before: what's left of that drag shows nothing now.
             DragTab(TabCenter(*set.documents[1]), { bar.x + bar.w / 3, bar.y + bar.h / 2 });
             ASSERT_EQ(Names(other), (std::vector<std::string>{ "Terrain", "Desert" }));
-            app.CloseDocument(other, 1);
+            docking::CloseDocument(app, dockingContext, other, 1);
             Frame();
 
             const ID panel = set.documents[0]->layout.root->panelIds[0];
@@ -826,66 +829,66 @@ namespace tachyon
             EXPECT_EQ(forestDuring, 1) << "no document phantom for a panel";
             EXPECT_EQ(Names(other), (std::vector<std::string>{ "Terrain" }));
             EXPECT_EQ(other.documents[0]->layout.panels.size(), 1u);
-            ASSERT_EQ(app.m_floatingDockWindows.size(), 1u) << "it floats, as off every dock";
-            EXPECT_EQ(app.m_floatingDockWindows[0]->home, &set.documents[0]->layout);
+            ASSERT_EQ(dockingContext.floatingDockWindows.size(), 1u) << "it floats, as off every dock";
+            EXPECT_EQ(dockingContext.floatingDockWindows[0]->home, &set.documents[0]->layout);
         }
 
         // An app's own layout, destroyed while a panel torn off it floats: forgotten first,
         // its windows go, and nothing refers to it after.
         TEST_F(DocumentsTest, AForgottenLayoutTakesItsFloatingWindows)
         {
-            auto layout = std::make_unique<DockingLayout>();
-            const ID kept    = app.CreatePanel(layout->panels, "Kept", IconID::Invalid, [] {}, {});
-            const ID floated = app.CreatePanel(layout->panels, "Floated", IconID::Invalid, [] {}, {});
-            layout->root = MakeLeaf({ kept, floated });
+            auto layout = std::make_unique<docking::DockingLayout>();
+            const ID kept    = docking::CreatePanel(app, dockingContext, layout->panels, "Kept", IconID::Invalid, [] {}, {});
+            const ID floated = docking::CreatePanel(app, dockingContext, layout->panels, "Floated", IconID::Invalid, [] {}, {});
+            layout->root = docking::MakeLeaf({ kept, floated });
             const ID dockID = app.idManager.CreateStaticID();
             auto draw = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow(windowSize, ElementFlags::None, app.theme.mainWindowStyleRef);
                     if (layout)
                     {
-                        app.BeginDockingContainer(dockID, layout.get(), LayoutOverride{}.Size(600, 400));
-                        app.EndDockingContainer();
+                        docking::BeginDockingContainer(app, dockingContext, dockID, layout.get(), LayoutOverride{}.Size(600, 400));
+                        docking::EndDockingContainer(app, dockingContext);
                     }
                     app.EndRootWindow();
-                    app.EmitFloatingDockWindows();
+                    docking::EmitFloatingDockWindows(app, dockingContext);
                 });
             };
             draw();
-            ASSERT_TRUE(app.FloatPanel(*layout, floated, { 100, 100 }));
+            ASSERT_TRUE(docking::FloatPanel(app, dockingContext, *layout, floated, { 100, 100 }));
             draw();
-            ASSERT_EQ(app.m_floatingDockWindows.size(), 1u);
+            ASSERT_EQ(dockingContext.floatingDockWindows.size(), 1u);
 
-            app.ForgetDockingLayout(*layout);
+            docking::ForgetDockingLayout(app, dockingContext, *layout);
             layout.reset();
             draw();
             draw();
-            EXPECT_TRUE(app.m_floatingDockWindows.empty());
+            EXPECT_TRUE(dockingContext.floatingDockWindows.empty());
         }
 
         TEST_F(DocumentsTest, TornOffPanelsBelongToTheirDocumentsWindow)
         {
             twoBars = true;
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             AddTo(other, "Terrain", ".mat", "material");
-            const ID floated = app.CreatePanel(forest.layout.panels, "Floated", IconID::Invalid, [] {}, {});
-            forest.layout.root = MakeSplit(DockSplitMode::LeftPinned, 200, std::move(forest.layout.root), MakeLeaf({ floated }));
+            const ID floated = docking::CreatePanel(app, dockingContext, forest.layout.panels, "Floated", IconID::Invalid, [] {}, {});
+            forest.layout.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 200, std::move(forest.layout.root), docking::MakeLeaf({ floated }));
             Settle();
-            ASSERT_TRUE(app.FloatPanel(forest.layout, floated, { 100, 100 }));
+            ASSERT_TRUE(docking::FloatPanel(app, dockingContext, forest.layout, floated, { 100, 100 }));
             Frame();
-            ASSERT_EQ(app.m_floatingDockWindows.size(), 1u);
-            const ID window = app.m_floatingDockWindows[0]->windowID;
+            ASSERT_EQ(dockingContext.floatingDockWindows.size(), 1u);
+            const ID window = dockingContext.floatingDockWindows[0]->windowID;
 
             // Only the set holding its document builds it.
             int built = 0;
-            auto emitOnly = [&](DocumentSet& documents)
+            auto emitOnly = [&](docking::DocumentSet& documents)
             {
                 app.Frame([&] {
                     app.BeginRootWindow(windowSize, ElementFlags::None, app.theme.mainWindowStyleRef);
-                    app.Documents(documentsID, set, LayoutOverride{}.Height(windowSize.y / 2));
-                    app.Documents(otherID, other, LayoutOverride{}.Height(windowSize.y / 2));
+                    docking::Documents(app, dockingContext, documentsID, set, LayoutOverride{}.Height(windowSize.y / 2));
+                    docking::Documents(app, dockingContext, otherID, other, LayoutOverride{}.Height(windowSize.y / 2));
                     app.EndRootWindow();
-                    app.EmitFloatingDockWindows(documents);
+                    docking::EmitFloatingDockWindows(app, dockingContext, documents);
                 });
                 built = app.HasElement(window) ? 1 : 0;
             };
@@ -902,13 +905,13 @@ namespace tachyon
             EXPECT_EQ(built, 0);
             emitOnly(other);
             EXPECT_EQ(built, 1);
-            EXPECT_EQ(app.m_floatingDockWindows.size(), 1u);
+            EXPECT_EQ(dockingContext.floatingDockWindows.size(), 1u);
         }
 
         TEST_F(DocumentsTest, ADocumentClosedBeforeItsDropIsDoneStaysClosed)
         {
             twoBars = true;
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             Add("Desert", ".level", "level");
             AddTo(other, "Terrain", ".mat", "material");
             Settle();
@@ -924,7 +927,7 @@ namespace tachyon
             Frame();
             app.InjectMouseUp(to);
             Frame();   // dropped: the move waits for the next frame
-            app.CloseDocument(set, 0);
+            docking::CloseDocument(app, dockingContext, set, 0);
             Frame();
             EXPECT_EQ(Names(set), (std::vector<std::string>{ "Desert" }));
             EXPECT_EQ(Names(other), (std::vector<std::string>{ "Terrain" }));
@@ -932,41 +935,41 @@ namespace tachyon
 
         TEST_F(DocumentsTest, ClosingADocumentClosesItsTornOffPanels)
         {
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             Add("Desert", ".level", "level");
-            const ID floated = app.CreatePanel(forest.layout.panels, "Floated", IconID::Invalid, [] {}, {});
-            forest.layout.root = MakeSplit(DockSplitMode::LeftPinned, 200, std::move(forest.layout.root), MakeLeaf({ floated }));
+            const ID floated = docking::CreatePanel(app, dockingContext, forest.layout.panels, "Floated", IconID::Invalid, [] {}, {});
+            forest.layout.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 200, std::move(forest.layout.root), docking::MakeLeaf({ floated }));
             Settle();
-            ASSERT_TRUE(app.FloatPanel(forest.layout, floated, { 100, 100 }));
+            ASSERT_TRUE(docking::FloatPanel(app, dockingContext, forest.layout, floated, { 100, 100 }));
             Frame();
-            ASSERT_EQ(app.m_floatingDockWindows.size(), 1u);
+            ASSERT_EQ(dockingContext.floatingDockWindows.size(), 1u);
 
-            app.CloseDocument(set, 0);
-            EXPECT_TRUE(app.m_floatingDockWindows.empty()) << "they would dock back into a layout that's gone";
+            docking::CloseDocument(app, dockingContext, set, 0);
+            EXPECT_TRUE(dockingContext.floatingDockWindows.empty()) << "they would dock back into a layout that's gone";
             Frame();
         }
 
         TEST_F(DocumentsTest, DockingIntoAHiddenDocumentShowsItFirst)
         {
-            Document& forest = Add("Forest", ".level", "level");
+            docking::Document& forest = Add("Forest", ".level", "level");
             Add("Desert", ".level", "level");
-            const ID floated = app.CreatePanel(forest.layout.panels, "Floated", IconID::Invalid, [] {}, {});
-            forest.layout.root = MakeSplit(DockSplitMode::LeftPinned, 200, std::move(forest.layout.root), MakeLeaf({ floated }));
+            const ID floated = docking::CreatePanel(app, dockingContext, forest.layout.panels, "Floated", IconID::Invalid, [] {}, {});
+            forest.layout.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 200, std::move(forest.layout.root), docking::MakeLeaf({ floated }));
             Settle();
-            ASSERT_TRUE(app.FloatPanel(forest.layout, floated, { 100, 100 }));
+            ASSERT_TRUE(docking::FloatPanel(app, dockingContext, forest.layout, floated, { 100, 100 }));
             Frame();
             set.active = 1;
             Frame();
-            ASSERT_EQ(app.m_floatingDockWindows.size(), 1u);
+            ASSERT_EQ(dockingContext.floatingDockWindows.size(), 1u);
 
-            FloatingDockWindow& window = *app.m_floatingDockWindows[0];
+            docking::FloatingDockWindow& window = *dockingContext.floatingDockWindows[0];
             ASSERT_TRUE(window.layout.onDock);
             window.layout.onDock();
             Frame();
             EXPECT_EQ(set.active, 0) << "its document is shown";
             Frame();
             Frame();
-            EXPECT_TRUE(app.m_floatingDockWindows.empty()) << "and the panel docked back into it";
+            EXPECT_TRUE(dockingContext.floatingDockWindows.empty()) << "and the panel docked back into it";
             EXPECT_TRUE(forest.layout.panels.contains(floated));
         }
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -62,7 +63,7 @@
 #include <gui_controls/gui_default_handlers.h>
 #include <gui_controls/gui_tooltip_manager.h>
 #include <gui_controls/gui_menu_manager.h>
-#include <gui_controls/gui_dock_node.h>
+#include <gui_controls/gui_tab_types.h>
 #include <gui_controls/gui_theme.h>
 #include <gui_controls/gui_content.h>
 #include <gui_controls/controls_toolbar_dock.h>
@@ -70,8 +71,6 @@
 #include <gui_core/gui_json.h>
 
 #include <gui_controls/gui_widget_state_types.h>
-#include <gui_controls/gui_docking_types.h>
-#include <gui_controls/gui_layout_presets.h>
 
 #include <gui_controls/subsystems/gui_subsystem_state.h>
 #include <gui_controls/subsystems/gui_label_group_subsystem.h>
@@ -201,7 +200,6 @@ namespace tachyon
         std::unique_ptr<LabelGroupSubsystem>       m_labelGroup;
         std::unique_ptr<ButtonGroupSubsystem>      m_buttonGroup;
         std::unique_ptr<ReorderableSubsystem>      m_reorderable;
-        std::unique_ptr<DockTabDragSubsystem>      m_dockTabDragSub;
         ToolbarWindowDragSubsystem                 m_toolbarWindowDrag{};
         std::unique_ptr<UICacheManager>            m_uiCache;
 
@@ -249,107 +247,6 @@ namespace tachyon
 
         ///@}
 
-
-        /// @name Panels and floating windows
-        ///@{
-
-        /// Adds a panel to `panels` (usually a DockingLayout's). onPanelGUI builds its content;
-        /// onEnable / onDisable run when it becomes visible / hidden. panelType names its kind,
-        /// which saved UI state matches panels by (else the title).
-        void CreatePanel(std::unordered_map<tachyon::ID, tachyon::Panel>& panels, ID id, std::string title, tachyon::IconID icon,
-                         std::function<void()> onPanelGUI,
-                         std::string panelType = {},
-                         std::function<void()> onEnable = {},
-                         std::function<void()> onDisable = {});
-
-        /// As above, with a new static ID, which it returns. The ID goes back when the panel is
-        /// closed (its tab, its window, its document, or a layout applied without it).
-        tachyon::ID CreatePanel(std::unordered_map<tachyon::ID, tachyon::Panel>& panels, std::string title, tachyon::IconID icon,
-                            std::function<void()> onPanelGUI,
-                            std::string panelType = {},
-                            std::function<void()> onEnable = {},
-                            std::function<void()> onDisable = {})
-        {
-            ID id = idManager.CreateStaticID();
-            CreatePanel(panels, id, std::move(title), icon, std::move(onPanelGUI),
-                        std::move(panelType), std::move(onEnable), std::move(onDisable));
-            panels[id].internal.ownsID = true;
-            return id;
-        }
-
-
-        /// Panel lifecycle. A panel is enabled iff it is the selectedTab of a leaf reachable
-        /// from layout.root; the docking enables the visible ones each frame.
-        /// DisableAllPanels brackets disruptive operations (theme reload, preset swap).
-        void DisableAllPanels(DockingLayout& layout);
-
-        /// One OS window per floating toolbar. Closed windows are erased and their IDs released.
-        void EmitFloatingToolbarWindows(std::vector<struct FloatingToolbarItem>& floatingItems,
-                                        const struct FloatingToolbarOptions* options = nullptr);
-
-        /// Dock leaf whose tab bar contains screenPos, plus its owning layout (needed by
-        /// TransferPanel for cross-layout drops). {nullptr, nullptr} on miss.
-        DockLeafResult FindDockLeafAtScreenPos(tachyon::int2 screenPos);
-
-        /// The leaf whose content (as last laid out) holds screenPos, the part of it the point
-        /// is in (an edge, or Center), and its layout; none off every leaf's content. Tab bars
-        /// aren't content: FindDockLeafAtScreenPos finds those.
-        DockDropResult FindDockDropTargetAtScreenPos(tachyon::int2 screenPos);
-
-        /// Call from OnGUI after the main docking container. Empty windows are closed.
-        void EmitFloatingDockWindows();
-        /// With documents in several main windows: in each, after its Documents, the windows of
-        /// the panels torn from its documents. They belong to it, and to the window a document
-        /// is moved to.
-        void EmitFloatingDockWindows(const DocumentSet& documents);
-        /// Moves a docked panel into its own window at a screen position, as tearing its tab
-        /// off does; the window's Dock button returns it. False if the layout hasn't the panel.
-        bool FloatPanel(DockingLayout& layout, ID panelID, int2 screenPos);
-        /// Before an app destroys `layout`: closes the windows of the panels torn off it (they
-        /// would dock back into it) and stops saving it.
-        void ForgetDockingLayout(DockingLayout& layout);
-        /// Closes a layout for good, as ForgetDockingLayout does, and empties it: its panels are
-        /// hidden (onDisable) and destroyed, and the IDs CreatePanel made for them and its
-        /// tree's go back. Call it before the app destroys a layout it made, or at exit.
-        void ReleaseDockingLayout(DockingLayout& layout);
-
-        /// Closes the window for good: its panels are disabled and destroyed.
-        void CloseFloatingDockWindow(size_t index);
-
-        /// Closes the panel at `tabIndex` of a docked leaf, as the tab's Close action does.
-        void CloseDockedPanel(DockingLayout& layout, DockNode& leaf, int tabIndex);
-        /// For a control with shortcuts of its own (CommandManager::RegisterMode): while the
-        /// focus is within `owner`, the command mode is `mode`; once it's within none, Default
-        /// again. Call it as the control is built, every frame it is. The mode is set once a
-        /// frame, before input is handled, from where the focus is, so two controls of one mode
-        /// (two panels of a kind) don't undo each other. Default claims nothing.
-        void ClaimCommandMode(ID owner, CommandMode mode);
-
-        /// Closes a panel of `layout` for good, wherever it is: out of its tree (its leaf
-        /// closing up when it empties), hidden first (onDisable) if it's shown, its ID back when
-        /// CreatePanel made it. Its callbacks, and what they hold, are destroyed when the next
-        /// frame starts, so it can be called from an input handler.
-        void ClosePanel(DockingLayout& layout, ID panelID);
-
-        /// Adds a document at the end of `set`, with new static IDs and an empty layout, which
-        /// the caller fills (CreatePanel, MakeLeaf). The first one added becomes the active one.
-        Document& CreateDocument(DocumentSet& set, std::string name, std::string extension, std::string kind,
-                                 tachyon::IconID icon);
-        /// Closes `set`'s document at `index` for good: its panels are disabled and destroyed,
-        /// its torn-off panel windows closed, its IDs released and its layout no longer saved
-        /// (PersistDocking). The active document stays
-        /// active; when it's the one closed, the next one (else the one before) takes over.
-        /// Call from OnGUI, not from an input handler.
-        void CloseDocument(DocumentSet& set, int index);
-        /// Closes every document of `set`, as CloseDocument does each: at exit, say.
-        void CloseAllDocuments(DocumentSet& set);
-
-        /// Moves a panel from sourceNode/sourceLayout to targetLayout, fixing up selectedTab.
-        static void TransferPanel(tachyon::ID panelID, tachyon::DockNode* sourceNode,
-                                  DockingLayout* sourceLayout,
-                                  DockingLayout* targetLayout);
-
-        ///@}
 
         /// @name Setup and resources
         ///@{
@@ -957,8 +854,6 @@ namespace tachyon
         /// Enables the retained-render cache (on by default). When off, every scope rebuilds.
         void        SetDrawCacheEnabled(bool enabled) { if (m_uiCache) m_uiCache->SetDrawCacheEnabled(enabled); }
 
-        /// Invalidates a docked panel's cached content by panel id. Safe from event handlers.
-        void        InvalidatePanel(ID panelId);
 
         /// Undecorated flex containers; the Wrap variants wrap onto further lines/columns.
         bool        BeginHorizontal(ID id, StyleRef style, LayoutOverride&& constraints = {});
@@ -1009,6 +904,9 @@ namespace tachyon
         bool BeginToolbar(bool horizontal = true);
         /// Closes BeginToolbar.
         void EndToolbar();
+        /// One OS window per floating toolbar. Closed windows are erased and their IDs released.
+        void EmitFloatingToolbarWindows(std::vector<struct FloatingToolbarItem>& floatingItems,
+                                        const struct FloatingToolbarOptions* options = nullptr);
 
         ///@}
 
@@ -1268,46 +1166,6 @@ namespace tachyon
         inline bool Tab(       const GUIContent& content, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Tab(idManager.AllocateDynamicID(site), content, theme.tabStyleRef, std::move(constraints)); }
         /// As above, with the call site as the ID, in `style`.
         inline bool Tab(       const GUIContent& content, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Tab(idManager.AllocateDynamicID(site), content, style, std::move(constraints)); }
-
-        ///@}
-
-        /// @name Docking
-        ///@{
-
-        // ---- DockingContainer ----
-        /// Builds `layout`'s docked panels (each one's onPanelGUI) in a container, enabling the
-        /// visible panels first. Then call EmitFloatingDockWindows.
-        bool BeginDockingContainer(ID id, DockingLayout* layout, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's dock style.
-        inline bool BeginDockingContainer(ID id, DockingLayout* layout, LayoutOverride&& constraints = {})
-            { return BeginDockingContainer(id, layout, theme.dockContainerStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool BeginDockingContainer(DockingLayout* layout, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { return BeginDockingContainer(idManager.AllocateDynamicID(site), layout, style, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's dock style.
-        inline bool BeginDockingContainer(DockingLayout* layout, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { return BeginDockingContainer(idManager.AllocateDynamicID(site), layout, theme.dockContainerStyleRef, std::move(constraints)); }
-        /// Closes BeginDockingContainer.
-        void EndDockingContainer();
-
-        /// The document bar of `set`, under the title bar, and below it the active document's
-        /// panels, filling the rest of the window's column. Each tab is in its document type's
-        /// colors; a click shows that document, its close button (or Ctrl+W) asks
-        /// DocumentSet::onClose and closes it on the next frame. Then call EmitFloatingDockWindows.
-        void Documents(ID id, DocumentSet& set, LayoutOverride&& constraints = {});
-        /// The document bar of `set` alone: its tabs, "+", "N open" and the line in the active
-        /// document's color. With DocumentPanels, the two parts of Documents placed apart (the
-        /// bar in the title bar, say); call it first, once a frame. In
-        /// theme.titleBarDocumentsStyleRef, which fits it in a title bar, it leaves its line out:
-        /// DocumentLine draws it under the whole title bar.
-        void DocumentBar(ID id, DocumentSet& set, StyleRef style, LayoutOverride&& constraints = LayoutOverride::Auto());
-        /// As above, in the theme's document bar style.
-        inline void DocumentBar(ID id, DocumentSet& set, LayoutOverride&& constraints = LayoutOverride::Auto()) { DocumentBar(id, set, theme.documentBarStyleRef, std::move(constraints)); }
-        /// The line under the document bar of `set`, in the active document's color, across
-        /// what it's in: after the title bar the bar is in.
-        void DocumentLine(const DocumentSet& set, LayoutOverride&& constraints = LayoutOverride::Auto());
-        /// The active document's panels of `set`, after its DocumentBar.
-        void DocumentPanels(DocumentSet& set, LayoutOverride&& constraints = LayoutOverride::Auto());
 
         ///@}
 
@@ -2161,8 +2019,6 @@ namespace tachyon
         template<class... A> auto Invalid(A&&... a)          { return Scope<&GUIApplication::EndInvalid>(*this, BeginInvalid(std::forward<A>(a)...)); }
         template<class... A> auto Selected(A&&... a)         { return Scope<&GUIApplication::EndSelected>(*this, BeginSelected(std::forward<A>(a)...)); }
         template<class... A> auto Indeterminate(A&&... a)    { return Scope<&GUIApplication::EndIndeterminate>(*this, BeginIndeterminate(std::forward<A>(a)...)); }
-        template<class... A> auto DockingContainer(A&&... a) { return Scope<&GUIApplication::EndDockingContainer>(*this, BeginDockingContainer(std::forward<A>(a)...)); }
-        template<class... A> auto DockingFrame(A&&... a)     { return Scope<&GUIApplication::EndDockingFrame>(*this, BeginDockingFrame(std::forward<A>(a)...)); }
         ///@}
 
         /// @name Boxes
@@ -2273,12 +2129,9 @@ namespace tachyon
         /// must outlive the naming:
         ///
         ///     PersistWindow("main", mainWindowID);         // position, size, mode
-        ///     PersistDocking("dock", dockingLayout);       // panels by type, else title
         ///     PersistToolbars("toolbars", toolbarSides);   // items by debugName
         ///     PersistValue("zoom", zoom);                  // an app setting, if it wants
-        ///     PersistDocuments("documents", windows);      // each main window's documents
         ///     PersistShortcuts("shortcuts", commandManager); // the shortcuts the user changed
-        ///     PersistLayoutPresets("layouts", presets);    // saved layouts, file types' layouts
         ///
         /// RestoreUIState applies saved text: windows when they are next declared, the rest
         /// at once. What it doesn't know (keys, panels, columns) is skipped.
@@ -2286,8 +2139,6 @@ namespace tachyon
 
         /// Keeps the window's position, size and mode.
         void PersistWindow(std::string key, ID windowID);
-        /// Keeps the layout's dock tree; panels are matched by type, else by title.
-        void PersistDocking(std::string key, DockingLayout& layout);
         /// Keeps each side's toolbar items, by debugName.
         void PersistToolbars(std::string key, std::span<std::vector<ToolbarItem>, kToolbarSideCount> sides);
         /// Keeps an app value.
@@ -2298,55 +2149,31 @@ namespace tachyon
         void PersistValue(std::string key, float& value);
         /// As above, for a string.
         void PersistValue(std::string key, std::string& value);
-        /// Keeps the documents of each main window that `windows` lists when the state is
-        /// saved: their names, kinds and order, the active one, each one's dock tree, and the
-        /// window's position, size and mode. The app makes them again (TakeSavedDocuments).
-        void PersistDocuments(std::string key, std::function<std::vector<DocumentWindowRef>()> windows);
         /// Keeps the shortcuts that aren't the ones their commands were registered with,
         /// matching commands by mode name and description. Register the commands before
         /// RestoreUIState; ones it doesn't find keep their own.
         void PersistShortcuts(std::string key, CommandManager& commands);
         /// Keeps a library's own state (views::PersistTable, say): what `save` gives, under
         /// `section` and `key`. RestoreUIState gives what it finds there to `restore`.
+        /// A window's place: where it is, in which mode, and the monitor it was on (empty when
+        /// not known), as the saved UI state keeps it.
+        struct WindowPlace
+        {
+            IntRect    rect {};
+            WindowMode mode = WindowMode::Normal;
+            IntRect    monitor {};
+        };
+        /// The window's place as saved UI state keeps it; nothing when it isn't open.
+        std::optional<JsonValue> SaveWindowPlace(ID windowID) const;
+        /// SaveWindowPlace's text read back; nothing when it has no size.
+        static std::optional<WindowPlace> ReadWindowPlace(const JsonValue* saved);
+        /// Puts the window at `place` when it's next declared (OpenWindow), as RestoreUIState
+        /// does a persisted one.
+        void RestoreWindowPlace(ID windowID, const WindowPlace& place);
         void PersistJson(std::string section, std::string key, std::function<JsonValue()> save,
                          std::function<void(const JsonValue&)> restore);
-        /// Keeps the layouts the user saved and the file types' layouts; the app adds its
-        /// built-in ones itself, before or after RestoreUIState.
-        void PersistLayoutPresets(std::string key, LayoutPresets& presets);
         /// Keeps each theme's variables, set with SetThemeVariable.
         void PersistThemeVariables(std::string key);
-        /// The main windows of documents RestoreUIState read for `key`, in the order they were
-        /// listed; empty when none were saved. Taking them clears them. Make each document with
-        /// its panels, then RestoreDocumentLayout, and place each window with RestoreWindowPlace.
-        std::vector<SavedDocumentWindow> TakeSavedDocuments(std::string_view key);
-        /// Lays a document's panels out as saved, and gives them their own states back:
-        /// - panels by type, else title; with several of one kind, the n-th in the saved tree
-        ///   is the n-th the document has
-        /// - a panel the saved tree names that the document hasn't (a second of a kind, say)
-        ///   is made by `makePanel`, as for ApplyDockLayout; without it, it's left out
-        /// - the document's panels the saved tree doesn't have go to its first leaf
-        ///
-        /// False (the layout stays) when it can't be read.
-        bool RestoreDocumentLayout(Document& document, const SavedDocument& saved,
-                                   const std::function<std::optional<ID>(std::string_view key)>& makePanel = {});
-        /// Puts a window where `saved` was when it's next declared, as PersistWindow does
-        /// (on its monitor, or the same place on another). Nothing when no place was saved.
-        void RestoreWindowPlace(ID windowID, const SavedDocumentWindow& saved);
-        /// A layout's dock tree as text, panels by type, else title, as a LayoutPreset keeps
-        /// it; empty when it has none. Floating panels aren't in it.
-        std::string  SaveDockLayout(const DockingLayout& layout) const;
-        /// Lays a layout's panels out as `tree` (SaveDockLayout's text) says:
-        /// - a panel it names that the layout hasn't is made by `makePanel`, given the panel's
-        ///   type, else title; it creates the panel in layout.panels and returns its ID, or
-        ///   nullopt to leave it out
-        /// - with several of one kind in the tree, each is a panel of its own: the layout's
-        ///   own first, then ones `makePanel` makes
-        /// - panels it doesn't name are closed, as closing their tabs does
-        ///
-        /// False when the tree can't be read or has no panel left: the layout stays as it was.
-        /// Call it outside the layout's Docking, e.g. before it in the frame.
-        bool         ApplyDockLayout(DockingLayout& layout, std::string_view tree,
-                                     const std::function<std::optional<ID>(std::string_view key)>& makePanel = {});
         /// The named state as JSON text.
         std::string  SaveUIState() const;
         /// Applies JSON text from SaveUIState. An error when it doesn't parse, isn't an object
@@ -2421,6 +2248,34 @@ namespace tachyon
         /// Until set back to 0: the fields built fill the row they're in, at least `minWidth`
         /// pixels wide, and a switch sits at the row's end (a node's property row, say).
         void SetFieldRowFill(int32_t minWidth) { m_fieldRowFill = minWidth; }
+        /// For a control with shortcuts of its own (CommandManager::RegisterMode): while the
+        /// focus is within `owner`, the command mode is `mode`; once it's within none, Default
+        /// again. Call it as the control is built, every frame it is. The mode is set once a
+        /// frame, before input is handled, from where the focus is, so two controls of one mode
+        /// (two panels of a kind) don't undo each other. Default claims nothing.
+        void ClaimCommandMode(ID owner, CommandMode mode);
+        /// For a library that runs at points of the frame OnGUI can't reach (docking, say): `fn`
+        /// runs each frame at `stage`, after the app's own work there. Register once.
+        void OnFrameStage(FrameStage stage, std::function<void()> fn) { m_stageHooks[size_t(stage)].push_back(std::move(fn)); }
+        /// `fn` runs after each frame's input is handed to the elements, with the elements the
+        /// user acted on: under the pointer, captured or active for pointer input, focused for keys.
+        void OnInputDispatched(std::function<void(std::span<const ID> actedOn)> fn) { m_inputDispatchedHooks.push_back(std::move(fn)); }
+        /// `fn` runs when the theme reloads, before every style is cleared: for what must go
+        /// while its styles are still there (a panel's onDisable, say).
+        void OnBeforeStylesCleared(std::function<void()> fn) { m_stylesClearedHooks.push_back(std::move(fn)); }
+        /// A control in the open title bar whose own background is caption: its empty space
+        /// drags the window (a tab strip, say).
+        void TitleBarCaption(ID id) { m_titleBarCaptions.push_back(id); }
+        /// The reorder drag in progress (a tab, or a reorderable group's item): for a library
+        /// that takes a dragged tab elsewhere (docking).
+        ReorderableDragState& ReorderDrag() { return m_reorderable->Drag(); }
+        /// The tab bar being built (between BeginTabBar and EndTabBar): which of its tabs it
+        /// shows, say.
+        const TabBarState& CurrentTabBar() const { return m_tabBarState; }
+        /// The tab being built (between BeginTab and EndTab): its body's ID, say.
+        const TabState& CurrentTab() const { return m_tabState; }
+        /// The window being built (between BeginWindow and EndWindow); Invalid outside one.
+        ID CurrentWindowID() const { return activeWindowID; }
         /// API misuse (e.g. an End without its Begin): logged once, and the caller carries on.
         static void ReportMisuse(const char* message);
         /// Closes a popup window whose state went, and gives its static ID back a few frames
@@ -2458,8 +2313,6 @@ namespace tachyon
         void     RefreshCachedInputFlags();
 
 
-        /// Panel id -> its dock content (cached scope) id, for InvalidatePanel.
-        RecentIDMap<tachyon::ID>                           m_panelContentIDs;
 
         /// Save-stack for nested BeginToolbar/EndToolbar.
         std::vector<const ControlStyles*> controlStylesStack;
@@ -2478,18 +2331,8 @@ namespace tachyon
         TabBarState m_tabBarState;
         TabState    m_tabState;
 
-        /// Enables the panels reachable from layout.root; called by BeginDockingContainer each frame.
-        void EnableVisiblePanels(DockingLayout& layout);
 
-        /// Transient, valid only between BeginDockingContainer / EndDockingContainer
-        /// (def in gui_docking_types.h); handlers must capture pointers, not read this.
-        DockingConstructionState m_dockingState;
 
-        /// Docking layouts emitted this frame (cleared at frame start); used by
-        /// SyncDockingScrollOffsets and cross-dock drop hit-testing.
-        std::vector<DockingLayout*> m_dockingLayoutsThisFrame{};
-        /// Panels closed this frame, kept until the next one starts (ClosePanel).
-        std::vector<Panel> m_closedPanels;
         /// The controls with a command mode of their own (ClaimCommandMode), by their ID, and
         /// the frame each was last built in.
         struct CommandModeClaim { CommandMode mode; uint64_t frame; };
@@ -2501,36 +2344,15 @@ namespace tachyon
         /// Toolbar docks emitted this frame, walked by SyncToolbarDockRects (type in controls_toolbar_dock.h).
         std::vector<struct ToolbarDockState*> m_toolbarDocksThisFrame{};
 
-        /// After input dispatch: stores each selected panel's scroll offset so it survives a tab switch.
-        void SyncDockingScrollOffsets();
 
         /// Snapshots each toolbar dock side's screen rect for next frame's drag hit-testing.
         void SyncToolbarDockRects();
 
-        /// Uses last frame's tab-bar rects, so it works during construction.
-        tachyon::DockNode* FindDockLeafTabBarCachedAtScreenPos(tachyon::int2 screenPos);
 
-        std::vector<std::unique_ptr<FloatingDockWindow>> m_floatingDockWindows;
 
-        /// The floating windows of `documents` (all of them when null).
-        void EmitFloatingDockWindowsOf(const DocumentSet* documents);
 
-        /// Document sets built this frame (cleared at frame start): ActivateDocumentOf, and the
-        /// bars a dragged document drops on.
-        std::vector<DocumentSet*> m_documentSetsThisFrame{};
-        /// Shows the document of a set built this frame that owns `layout`; false when none does.
-        bool ActivateDocumentOf(const DockingLayout* layout);
         std::unordered_map<ID, StatusBarSeen> m_statusBars;
 
-        DocumentDrag m_documentDrag;   ///< the document tab being dragged, if any
-        std::vector<IntRect> m_documentBarRects;   ///< last frame's document bars, screen pixels
-        std::optional<DocumentMove> m_documentMove;   ///< a drop, done at the next frame's start
-        /// Moves or tears off the dropped document (m_documentMove); at frame start.
-        void ApplyDocumentMove();
-        /// After layout: each set's bar and tab rects, for next frame's drops.
-        void SyncDocumentRects();
-        /// The set whose bar is at `screenPos` (last frame's rects); null when none is.
-        DocumentSet* FindDocumentBarAt(tachyon::int2 screenPos);
 
         /// Debug asserts for Begin*/End* stacks left unbalanced at frame end. Also used by the headless tests.
         void RegisterFrameHooks();   // per-frame stage hooks; Initialize (and test harnesses) call it
@@ -2634,12 +2456,9 @@ namespace tachyon
 
         /// Saved UI state: what the app named, and windows waiting for their saved rect.
         struct PersistedWindow   { std::string key; ID target; };
-        struct PersistedDock     { std::string key; DockingLayout* target; };
         struct PersistedToolbars { std::string key; std::span<std::vector<ToolbarItem>, kToolbarSideCount> target; };
         struct PersistedValue    { using Target = std::variant<bool*, int*, float*, std::string*>; std::string key; Target target; };
-        struct PersistedDocuments { std::string key; std::function<std::vector<DocumentWindowRef>()> target; };
         struct PersistedShortcuts { std::string key; CommandManager* target; };
-        struct PersistedPresets   { std::string key; LayoutPresets* target; };
         struct PersistedJson      { std::string section, key; std::function<JsonValue()> save; std::function<void(const JsonValue&)> restore; };
         struct RestoredWindow
         {
@@ -2651,16 +2470,11 @@ namespace tachyon
             bool       rectDone    = false;
         };
         std::vector<PersistedWindow>   m_persistWindows;
-        std::vector<PersistedDock>     m_persistDocks;
         std::vector<PersistedJson>     m_persistJson ;
         std::vector<PersistedToolbars> m_persistToolbars;
         std::vector<PersistedValue>    m_persistValues;
-        std::vector<PersistedDocuments> m_persistDocuments;
         std::vector<PersistedShortcuts> m_persistShortcuts;
-        std::vector<PersistedPresets>   m_persistPresets;
         std::vector<std::string>        m_persistThemeVariables;   ///< PersistThemeVariables' keys
-        /// Read by RestoreUIState, until the app takes them (TakeSavedDocuments).
-        std::unordered_map<std::string, std::vector<SavedDocumentWindow>> m_savedDocuments;
         std::unordered_map<ID, RestoredWindow> m_restoredWindows;
         void ApplyRestoredWindow(ID windowID, LayoutOverride& constraints, ElementFlags& flags);
         /// Moves a restored rect onto the monitor it was saved on, or the same place on another.
@@ -2763,30 +2577,28 @@ namespace tachyon
         /// it applies after the frame is drawn.
         std::vector<ID> m_cacheRebuildRequests;
 
-        /// Internal: called by the docking each frame.
-        void        NotePanelContentID(ID panelId, ID contentID) { m_panelContentIDs[panelId] = contentID; }
         /// At Cleanup: gives back the static IDs the application made for itself (its popup,
         /// tooltip, menu and picker windows, toasts) and closes its torn-off panel windows.
         void        ReleaseOwnIDs();
-        /// Destroys every panel of `layout`, as ClosePanel does each, leaving its tree.
-        void        ErasePanels(DockingLayout& layout);
         /// Sets the command mode from the claims (ClaimCommandMode) the focus is within, before
         /// the frame's input is handled; drops claims no longer built that the focus isn't in.
         void        ApplyClaimedCommandMode();
-        /// Hands the frame's input to the element handlers, then calls onChanged of the docked
-        /// panels the user acted in.
+        /// Hands the frame's input to the element handlers, then gives the OnInputDispatched
+        /// hooks the elements the user acted on.
         void        DispatchInput(ID overID);
         /// The elements the user acts on with this frame's input: under the pointer and the
         /// one holding it for a press, a release, a drag or the wheel; the focused one for keys
         /// and text. None for the pointer only moving.
         std::vector<ID> ActedOnIDs(ID overID) const;
-        /// Calls onChanged of each docked panel holding one of `actedOn`, once each.
-        void        ReportChangedPanels(std::vector<ID> actedOn);
 
         int32_t m_fieldRowFill = 0;   ///< SetFieldRowFill
+        /// OnFrameStage, OnInputDispatched and OnBeforeStylesCleared's.
+        std::array<std::vector<std::function<void()>>, size_t(FrameStage::EndFrame) + 1> m_stageHooks;
+        std::vector<std::function<void(std::span<const ID>)>> m_inputDispatchedHooks;
+        std::vector<std::function<void()>> m_stylesClearedHooks;
+        /// Runs the stage's callbacks, then its OnFrameStage hooks.
+        void RunStage(FrameStage stage, FrameContext& ctx);
 
-        bool BeginDockingFrame();
-        void EndDockingFrame();
 
         ID activeWindowID { ID::Invalid() };
         std::vector<bool> m_windowIdScopeStack;
@@ -2841,9 +2653,6 @@ namespace tachyon
         /// Render: AddCustomDrawAfter owners waiting for the walk to pass their subtree.
         struct PendingAfterDraw { uint32_t endIdx; ElementRef owner; };
         std::vector<PendingAfterDraw> m_pendingAfterDraws;
-        /// A control in the open title bar whose own background is caption (e.g. a tab strip).
-        void TitleBarCaption(ID id) { m_titleBarCaptions.push_back(id); }
-        void DockFloatingWindow(FloatingDockWindow& fw);
 
 
 

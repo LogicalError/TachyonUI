@@ -5,9 +5,10 @@
 #include "headless_gui_app.h"
 #include "mock_window_backend.h"
 
-#include <gui_controls/gui_dock_node.h>
+#include <gui_docking/gui_dock_node.h>
 #include <gui_core/gui_json.h>
 #include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 
 #include <string>
 #include <vector>
@@ -70,6 +71,7 @@ namespace
     {
     protected:
         HeadlessGUIApp app;
+        docking::Context dockingContext;
         views::Context viewsContext;
         void SetUp() override { ASSERT_TRUE(app.Initialize()); }
         void TearDown() override { app.Cleanup(); }
@@ -217,28 +219,28 @@ namespace
 
     TEST_F(UIStateTest, ADockTreeComesBackByPanelKey)
     {
-        auto addPanels = [](DockingLayout& layout, std::initializer_list<const char*> titles) {
+        auto addPanels = [](docking::DockingLayout& layout, std::initializer_list<const char*> titles) {
             std::vector<ID> ids;
             uint32_t n = 1;
             for (const char* title : titles)
             {
                 ID id = ID::Invalid();
                 id.value.integer = 1000 + n++;   // stable test IDs
-                layout.panels[id] = Panel{ .id = id, .title = title };
+                layout.panels[id] = docking::Panel{ .id = id, .title = title };
                 ids.push_back(id);
             }
             return ids;
         };
-        DockingLayout layout;
+        docking::DockingLayout layout;
         const std::vector<ID> a = addPanels(layout, { "Scene", "Details", "Log" });
-        layout.root = MakeSplit(DockSplitMode::LeftPinned, 250, MakeLeaf({ a[0] }), MakeLeaf({ a[1], a[2] }));
-        app.PersistDocking("dock", layout);
+        layout.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 250, docking::MakeLeaf({ a[0] }), docking::MakeLeaf({ a[1], a[2] }));
+        docking::PersistDocking(app, dockingContext, "dock", layout);
         const std::string saved = app.SaveUIState();
 
-        DockingLayout fresh;   // a new run: new IDs, the panels in one leaf, and a new one
+        docking::DockingLayout fresh;   // a new run: new IDs, the panels in one leaf, and a new one
         const std::vector<ID> b = addPanels(fresh, { "Log", "Details", "Scene", "Help" });
-        fresh.root = MakeLeaf({ b[0], b[1], b[2], b[3] });
-        app.PersistDocking("dock", fresh);
+        fresh.root = docking::MakeLeaf({ b[0], b[1], b[2], b[3] });
+        docking::PersistDocking(app, dockingContext, "dock", fresh);
         ASSERT_TRUE(app.RestoreUIState(saved));
 
         ASSERT_TRUE(fresh.root);
@@ -253,17 +255,17 @@ namespace
     TEST_F(UIStateTest, APanelsOwnStateComesBackWithItsDock)
     {
         auto layoutOf = [](std::initializer_list<const char*> titles) {
-            auto layout = std::make_unique<DockingLayout>();
+            auto layout = std::make_unique<docking::DockingLayout>();
             std::vector<ID> ids;
             uint32_t n = 1;
             for (const char* title : titles)
             {
                 ID id = ID::Invalid();
                 id.value.integer = 2000 + n++;
-                layout->panels[id] = Panel{ .id = id, .title = title };
+                layout->panels[id] = docking::Panel{ .id = id, .title = title };
                 ids.push_back(id);
             }
-            layout->root = MakeLeaf({});
+            layout->root = docking::MakeLeaf({});
             layout->root->panelIds = std::move(ids);
             return layout;
         };
@@ -271,7 +273,7 @@ namespace
         for (auto& [id, panel] : first->panels)
             if (panel.title == "Graph")
                 panel.saveState = [] { return std::string("pan 10 20 zoom 2"); };
-        app.PersistDocking("dock", *first);
+        docking::PersistDocking(app, dockingContext, "dock", *first);
         const std::string saved = app.SaveUIState();
 
         auto fresh = layoutOf({ "Log", "Graph" });
@@ -281,7 +283,7 @@ namespace
             std::string& into = panel.title == "Graph" ? graphState : logState;
             panel.restoreState = [&into](std::string_view state) { into = state; };
         }
-        app.PersistDocking("dock", *fresh);
+        docking::PersistDocking(app, dockingContext, "dock", *fresh);
         ASSERT_TRUE(app.RestoreUIState(saved));
         EXPECT_EQ(graphState, "pan 10 20 zoom 2");
         EXPECT_EQ(logState, "untouched") << "it saved nothing";
@@ -292,33 +294,33 @@ namespace
     TEST_F(UIStateTest, TwoPanelsOfOneKindKeepTheirOwnState)
     {
         auto layoutOf = [](std::initializer_list<const char*> titles) {
-            auto layout = std::make_unique<DockingLayout>();
+            auto layout = std::make_unique<docking::DockingLayout>();
             std::vector<ID> ids;
             uint32_t n = 1;
             for (const char* title : titles)
             {
                 ID id = ID::Invalid();
                 id.value.integer = 3000 + n++;
-                layout->panels[id] = Panel{ .id = id, .title = title };
+                layout->panels[id] = docking::Panel{ .id = id, .title = title };
                 ids.push_back(id);
             }
-            layout->root = MakeLeaf({});
+            layout->root = docking::MakeLeaf({});
             layout->root->panelIds = std::move(ids);
             return layout;
         };
         auto first = layoutOf({ "Graph", "Graph", "Log" });
         const ID a = first->root->panelIds[0], b = first->root->panelIds[1], log = first->root->panelIds[2];
-        first->root = MakeSplit(DockSplitMode::LeftPinned, 300, MakeLeaf({ a, log }), MakeLeaf({ b }));
+        first->root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 300, docking::MakeLeaf({ a, log }), docking::MakeLeaf({ b }));
         first->panels[a].saveState = [] { return std::string("zoom 2"); };
         first->panels[b].saveState = [] { return std::string("zoom 5"); };
-        app.PersistDocking("dock", *first);
+        docking::PersistDocking(app, dockingContext, "dock", *first);
         const std::string saved = app.SaveUIState();
 
         auto fresh = layoutOf({ "Graph", "Log", "Graph" });
         std::unordered_map<ID, std::string> states;
         for (auto& [id, panel] : fresh->panels)
             panel.restoreState = [&states, id = id](std::string_view state) { states[id] = state; };
-        app.PersistDocking("dock", *fresh);
+        docking::PersistDocking(app, dockingContext, "dock", *fresh);
         ASSERT_TRUE(app.RestoreUIState(saved));
 
         ASSERT_FALSE(fresh->root->isLeaf);
@@ -526,19 +528,19 @@ namespace
     // ---- Documents ----
 
     // A document with panels titled `titles`, all in one leaf.
-    Document& AddDocument(HeadlessGUIApp& app, DocumentSet& set, std::string name, std::string extension, std::string kind,
+    docking::Document& AddDocument(HeadlessGUIApp& app, docking::Context& dockingContext, docking::DocumentSet& set, std::string name, std::string extension, std::string kind,
                           std::initializer_list<const char*> titles)
     {
-        Document& document = app.CreateDocument(set, std::move(name), std::move(extension), std::move(kind), IconID::Invalid);
+        docking::Document& document = docking::CreateDocument(app, dockingContext, set, std::move(name), std::move(extension), std::move(kind), IconID::Invalid);
         std::vector<ID> ids;
         for (const char* title : titles)
-            ids.push_back(app.CreatePanel(document.layout.panels, title, IconID::Invalid, [] {}));
-        document.layout.root = MakeLeaf({});
+            ids.push_back(docking::CreatePanel(app, dockingContext, document.layout.panels, title, IconID::Invalid, [] {}));
+        document.layout.root = docking::MakeLeaf({});
         document.layout.root->panelIds = std::move(ids);
         return document;
     }
 
-    std::vector<std::string> TitlesOf(const Document& document, const DockNode* leaf)
+    std::vector<std::string> TitlesOf(const docking::Document& document, const docking::DockNode* leaf)
     {
         std::vector<std::string> titles;
         for (const ID id : leaf->panelIds)
@@ -550,22 +552,22 @@ namespace
     // one's panel layout; the app makes them again.
     TEST_F(UIStateTest, DocumentsComeBackPerWindow)
     {
-        DocumentSet first, second;
-        Document& forest = AddDocument(app, first, "Forest", ".level", "level", { "Scene", "Details", "Log" });
-        forest.layout.root = MakeSplit(DockSplitMode::LeftPinned, 250, MakeLeaf({ forest.layout.root->panelIds[0] }),
-                                       MakeLeaf({ forest.layout.root->panelIds[1], forest.layout.root->panelIds[2] }));
-        AddDocument(app, first, "Terrain", ".mat", "material", { "Graph" });
-        AddDocument(app, second, "Hud", ".layout", "layout", { "Canvas" });
+        docking::DocumentSet first, second;
+        docking::Document& forest = AddDocument(app, dockingContext, first, "Forest", ".level", "level", { "Scene", "Details", "Log" });
+        forest.layout.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 250, docking::MakeLeaf({ forest.layout.root->panelIds[0] }),
+                                       docking::MakeLeaf({ forest.layout.root->panelIds[1], forest.layout.root->panelIds[2] }));
+        AddDocument(app, dockingContext, first, "Terrain", ".mat", "material", { "Graph" });
+        AddDocument(app, dockingContext, second, "Hud", ".layout", "layout", { "Canvas" });
         first.active = 1;
         const ID firstWindow = app.idManager.CreateStaticID(), secondWindow = app.idManager.CreateStaticID();
-        app.PersistDocuments("documents", [&] {
-            return std::vector<DocumentWindowRef>{ { firstWindow, &first }, { secondWindow, &second } };
+        docking::PersistDocuments(app, dockingContext, "documents", [&] {
+            return std::vector<docking::DocumentWindowRef>{ { firstWindow, &first }, { secondWindow, &second } };
         });
         const std::string saved = app.SaveUIState();
 
         ASSERT_TRUE(app.RestoreUIState(saved));
-        std::vector<SavedDocumentWindow> windows = app.TakeSavedDocuments("documents");
-        EXPECT_TRUE(app.TakeSavedDocuments("documents").empty()) << "taken once";
+        std::vector<docking::SavedDocumentWindow> windows = docking::TakeSavedDocuments(dockingContext, "documents");
+        EXPECT_TRUE(docking::TakeSavedDocuments(dockingContext, "documents").empty()) << "taken once";
         ASSERT_EQ(windows.size(), 2u);
         ASSERT_EQ(windows[0].documents.size(), 2u);
         EXPECT_EQ(windows[0].documents[0].name, "Forest");
@@ -578,9 +580,9 @@ namespace
         EXPECT_EQ(windows[1].rect, IntRect{}) << "not open: no place kept";
 
         // A new run: the document made again, its panels in one leaf, a new one among them.
-        DocumentSet fresh;
-        Document& again = AddDocument(app, fresh, "Forest", ".level", "level", { "Log", "Details", "Scene", "Help" });
-        ASSERT_TRUE(app.RestoreDocumentLayout(again, windows[0].documents[0]));
+        docking::DocumentSet fresh;
+        docking::Document& again = AddDocument(app, dockingContext, fresh, "Forest", ".level", "level", { "Log", "Details", "Scene", "Help" });
+        ASSERT_TRUE(docking::RestoreDocumentLayout(app, dockingContext, again, windows[0].documents[0]));
         ASSERT_FALSE(again.layout.root->isLeaf);
         EXPECT_EQ(again.layout.root->splitSize, CssPx(250));
         EXPECT_EQ(TitlesOf(again, again.layout.root->first.get()), (std::vector<std::string>{ "Scene", "Help" })) << "Scene, then the new Help";
@@ -590,25 +592,25 @@ namespace
     // Each document's panels keep their own view state with the document's layout.
     TEST_F(UIStateTest, ADocumentsPanelsGetTheirOwnStateBack)
     {
-        DocumentSet set;
-        Document& forest = AddDocument(app, set, "Forest", ".level", "level", { "Viewport", "Log" });
+        docking::DocumentSet set;
+        docking::Document& forest = AddDocument(app, dockingContext, set, "Forest", ".level", "level", { "Viewport", "Log" });
         for (auto& [id, panel] : forest.layout.panels)
             if (panel.title == "Viewport")
                 panel.saveState = [] { return std::string("camera 1 2 3"); };
         const ID window = app.idManager.CreateStaticID();
-        app.PersistDocuments("documents", [&] { return std::vector<DocumentWindowRef>{ { window, &set } }; });
+        docking::PersistDocuments(app, dockingContext, "documents", [&] { return std::vector<docking::DocumentWindowRef>{ { window, &set } }; });
         const std::string saved = app.SaveUIState();
 
         ASSERT_TRUE(app.RestoreUIState(saved));
-        std::vector<SavedDocumentWindow> windows = app.TakeSavedDocuments("documents");
+        std::vector<docking::SavedDocumentWindow> windows = docking::TakeSavedDocuments(dockingContext, "documents");
         ASSERT_EQ(windows.size(), 1u);
-        DocumentSet fresh;
-        Document& again = AddDocument(app, fresh, "Forest", ".level", "level", { "Log", "Viewport" });
+        docking::DocumentSet fresh;
+        docking::Document& again = AddDocument(app, dockingContext, fresh, "Forest", ".level", "level", { "Log", "Viewport" });
         std::string camera;
         for (auto& [id, panel] : again.layout.panels)
             if (panel.title == "Viewport")
                 panel.restoreState = [&camera](std::string_view state) { camera = state; };
-        ASSERT_TRUE(app.RestoreDocumentLayout(again, windows[0].documents[0]));
+        ASSERT_TRUE(docking::RestoreDocumentLayout(app, dockingContext, again, windows[0].documents[0]));
         EXPECT_EQ(camera, "camera 1 2 3");
     }
 
@@ -616,31 +618,31 @@ namespace
     // for it, and each gets its own state back.
     TEST_F(UIStateTest, ADocumentsSecondPanelOfAKindIsMadeAgain)
     {
-        DocumentSet set;
-        Document& forest = AddDocument(app, set, "Forest", ".level", "level", { "Viewport", "Viewport" });
+        docking::DocumentSet set;
+        docking::Document& forest = AddDocument(app, dockingContext, set, "Forest", ".level", "level", { "Viewport", "Viewport" });
         const ID a = forest.layout.root->panelIds[0], b = forest.layout.root->panelIds[1];
-        forest.layout.root = MakeSplit(DockSplitMode::LeftPinned, 500, MakeLeaf({ a }), MakeLeaf({ b }));
+        forest.layout.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 500, docking::MakeLeaf({ a }), docking::MakeLeaf({ b }));
         forest.layout.panels[a].saveState = [] { return std::string("camera left"); };
         forest.layout.panels[b].saveState = [] { return std::string("camera right"); };
         const ID window = app.idManager.CreateStaticID();
-        app.PersistDocuments("documents", [&] { return std::vector<DocumentWindowRef>{ { window, &set } }; });
+        docking::PersistDocuments(app, dockingContext, "documents", [&] { return std::vector<docking::DocumentWindowRef>{ { window, &set } }; });
         const std::string saved = app.SaveUIState();
 
         ASSERT_TRUE(app.RestoreUIState(saved));
-        std::vector<SavedDocumentWindow> windows = app.TakeSavedDocuments("documents");
+        std::vector<docking::SavedDocumentWindow> windows = docking::TakeSavedDocuments(dockingContext, "documents");
         ASSERT_EQ(windows.size(), 1u);
-        DocumentSet fresh;
-        Document& again = AddDocument(app, fresh, "Forest", ".level", "level", { "Viewport" });
+        docking::DocumentSet fresh;
+        docking::Document& again = AddDocument(app, dockingContext, fresh, "Forest", ".level", "level", { "Viewport" });
         std::unordered_map<ID, std::string> cameras;
-        auto keep = [&cameras](Panel& panel) {
+        auto keep = [&cameras](docking::Panel& panel) {
             panel.restoreState = [&cameras, id = panel.id](std::string_view state) { cameras[id] = state; };
         };
         for (auto& [id, panel] : again.layout.panels)
             keep(panel);
         std::vector<std::string> made;
-        ASSERT_TRUE(app.RestoreDocumentLayout(again, windows[0].documents[0], [&](std::string_view key) -> std::optional<ID> {
+        ASSERT_TRUE(docking::RestoreDocumentLayout(app, dockingContext, again, windows[0].documents[0], [&](std::string_view key) -> std::optional<ID> {
             made.emplace_back(key);
-            const ID id = app.CreatePanel(again.layout.panels, std::string(key), IconID::Invalid, [] {});
+            const ID id = docking::CreatePanel(app, dockingContext, again.layout.panels, std::string(key), IconID::Invalid, [] {});
             keep(again.layout.panels.at(id));
             return id;
         }));
@@ -655,26 +657,26 @@ namespace
     TEST_F(UIStateTest, WhatCantBeReadOfSavedDocumentsIsSkipped)
     {
         const ID windowID = app.idManager.CreateStaticID();
-        DocumentSet set;
-        app.PersistDocuments("documents", [&] { return std::vector<DocumentWindowRef>{ { windowID, &set } }; });
+        docking::DocumentSet set;
+        docking::PersistDocuments(app, dockingContext, "documents", [&] { return std::vector<docking::DocumentWindowRef>{ { windowID, &set } }; });
         ASSERT_TRUE(app.RestoreUIState(R"({"documents":{"documents":[
             {"active":9,"documents":[{"name":"Forest","kind":"level","layout":"not a tree"},{"kind":"level"},{"name":"Desert"}]},
             {"active":0,"documents":[]},
             "not a window"
         ]}})"));
-        std::vector<SavedDocumentWindow> windows = app.TakeSavedDocuments("documents");
+        std::vector<docking::SavedDocumentWindow> windows = docking::TakeSavedDocuments(dockingContext, "documents");
         ASSERT_EQ(windows.size(), 1u) << "a window without documents is left out";
         ASSERT_EQ(windows[0].documents.size(), 2u) << "a document without a name is left out";
         EXPECT_EQ(windows[0].documents[1].name, "Desert");
         EXPECT_EQ(windows[0].documents[1].extension, "");
         EXPECT_EQ(windows[0].active, 1) << "the last one, as there's no tenth";
 
-        Document& forest = AddDocument(app, set, "Forest", ".level", "level", { "Scene" });
-        const DockNode* before = forest.layout.root.get();
-        EXPECT_FALSE(app.RestoreDocumentLayout(forest, windows[0].documents[0]));
+        docking::Document& forest = AddDocument(app, dockingContext, set, "Forest", ".level", "level", { "Scene" });
+        const docking::DockNode* before = forest.layout.root.get();
+        EXPECT_FALSE(docking::RestoreDocumentLayout(app, dockingContext, forest, windows[0].documents[0]));
         EXPECT_EQ(forest.layout.root.get(), before) << "its own layout stays";
-        EXPECT_FALSE(app.RestoreDocumentLayout(forest, windows[0].documents[1])) << "none saved";
-        EXPECT_TRUE(app.TakeSavedDocuments("other").empty());
+        EXPECT_FALSE(docking::RestoreDocumentLayout(app, dockingContext, forest, windows[0].documents[1])) << "none saved";
+        EXPECT_TRUE(docking::TakeSavedDocuments(dockingContext, "other").empty());
     }
 
     // A document window's place is kept, and comes back like a persisted window's.
@@ -688,20 +690,20 @@ namespace
         ON_CALL(app.MockBackend(), GetWindowRect(_)).WillByDefault(::testing::Return(IntRect{ 2100, 150, 800, 600 }));
         const ID documentWindow = app.idManager.CreateStaticID();
         app.Frame([&] { (void)app.windowManager->GetOrCreateWindow(documentWindow, "Docs", IntRect{ 2100, 150, 800, 600 }, nullptr); });
-        DocumentSet set;
-        AddDocument(app, set, "Forest", ".level", "level", { "Scene" });
-        app.PersistDocuments("documents", [&] { return std::vector<DocumentWindowRef>{ { documentWindow, &set } }; });
+        docking::DocumentSet set;
+        AddDocument(app, dockingContext, set, "Forest", ".level", "level", { "Scene" });
+        docking::PersistDocuments(app, dockingContext, "documents", [&] { return std::vector<docking::DocumentWindowRef>{ { documentWindow, &set } }; });
         const std::string saved = app.SaveUIState();
 
         ASSERT_TRUE(app.RestoreUIState(saved));
-        std::vector<SavedDocumentWindow> windows = app.TakeSavedDocuments("documents");
+        std::vector<docking::SavedDocumentWindow> windows = docking::TakeSavedDocuments(dockingContext, "documents");
         ASSERT_EQ(windows.size(), 1u);
         EXPECT_EQ(windows[0].rect, (IntRect{ 2100, 150, 800, 600 }));
         EXPECT_EQ(windows[0].monitor, (IntRect{ 1920, 0, 2560, 1440 }));
 
         // Made again in a new run, at a new ID: where it was.
         const ID again = app.idManager.CreateStaticID();
-        app.RestoreWindowPlace(again, windows[0]);
+        docking::RestoreWindowPlace(app, again, windows[0]);
         app.Frame([&] {
             if (app.BeginWindow(again, "Docs", LayoutOverride{}.Size(300, 200).Position(10, 20)))
                 app.Label("inside");
@@ -713,11 +715,11 @@ namespace
         EXPECT_EQ(r.w, 800);
 
         // Saved with the big monitor on the left, now on the right: the same place on it.
-        SavedDocumentWindow moved = windows[0];
+        docking::SavedDocumentWindow moved = windows[0];
         moved.rect    = IntRect{ -2460, 150, 800, 600 };
         moved.monitor = IntRect{ -2560, 0, 2560, 1440 };
         const ID rearranged = app.idManager.CreateStaticID();
-        app.RestoreWindowPlace(rearranged, moved);
+        docking::RestoreWindowPlace(app, rearranged, moved);
         app.Frame([&] {
             if (app.BeginWindow(rearranged, "Docs", LayoutOverride{}.Size(300, 200).Position(10, 20)))
                 app.Label("inside");
@@ -727,7 +729,7 @@ namespace
 
         // No place saved: the app's own.
         const ID unplaced = app.idManager.CreateStaticID();
-        app.RestoreWindowPlace(unplaced, SavedDocumentWindow{});
+        docking::RestoreWindowPlace(app, unplaced, docking::SavedDocumentWindow{});
         app.Frame([&] {
             if (app.BeginWindow(unplaced, "Docs", LayoutOverride{}.Size(300, 200).Position(10, 20)))
                 app.Label("inside");

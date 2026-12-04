@@ -1,6 +1,7 @@
 #pragma once
 
 #include <gui_core/gui_id.h>
+#include <gui_controls/gui_tab_types.h>   // TabBarLayout
 #include <gui_core/gui_base_types.h>
 #include <gui_core/gui_units.h>
 
@@ -14,10 +15,14 @@
 
 namespace tachyon
 {
+    class IDManager;
+}
+
+namespace tachyon::docking
+{
     /// @addtogroup controls_docking
     /// @{
 
-    class IDManager;
 
 
     /// Split direction and which child is pinned to splitSize; the other child flexes.
@@ -51,12 +56,6 @@ namespace tachyon
         Center      ///< the interior, not near any edge
     };
 
-    /// How a tab bar lays out tabs that don't fit on one row.
-    enum class TabBarLayout : uint8_t
-    {
-        OneRow,  ///< one row; the tabs that don't fit are listed by a "+N" button after the others
-        Rows     ///< every tab shown, on as many rows as they take
-    };
 
     /// Docking tree node: a leaf with panel tabs, or a split with two children where
     /// splitSize applies to the pinned child. No application dependencies, so it's unit-testable.

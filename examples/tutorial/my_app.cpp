@@ -1,7 +1,10 @@
 #include "my_app.h"
+#include <gui_docking/gui_docking.h>
 
 namespace my_app
 {
+    namespace docking = tachyon::docking;
+
     void CounterPanel::Draw(tachyon::GUIApplication& ui)
     {
         // [counter]
@@ -43,6 +46,7 @@ namespace my_app
     {
         if (tachyon::Result<void> result = GUIApplication::Initialize(options); !result)
             return result;
+        docking::Install(*this, m_docking);   // docking works at points of the frame OnGUI doesn't reach
 
         // The window and the dock layout keep their state between frames, so they get
         // IDs that stay the same: static IDs, made once.
@@ -50,14 +54,22 @@ namespace my_app
         m_dockID   = idManager.CreateStaticID();
 
         const tachyon::IconID noIcon = tachyon::IconID::Invalid;
-        const tachyon::ID left  = CreatePanel(m_layout.panels, "Counter",  noIcon, [this] { counter.Draw(*this); });
-        const tachyon::ID right = CreatePanel(m_layout.panels, "Greeting", noIcon, [this] { greeting.Draw(*this); });
-        m_layout.root = tachyon::MakeSplit(tachyon::DockSplitMode::LeftPinned, 240,
-            tachyon::MakeLeaf({ left }),
-            tachyon::MakeLeaf({ right }));
+        const tachyon::ID left  = docking::CreatePanel(*this, m_docking, m_layout.panels, "Counter",  noIcon, [this] { counter.Draw(*this); });
+        const tachyon::ID right = docking::CreatePanel(*this, m_docking, m_layout.panels, "Greeting", noIcon, [this] { greeting.Draw(*this); });
+        m_layout.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 240,
+            docking::MakeLeaf({ left }),
+            docking::MakeLeaf({ right }));
         return {};
     }
     // [app-initialize]
+
+    // [app-cleanup]
+    void MyApp::Cleanup()
+    {
+        docking::Cleanup(*this, m_docking);   // the floated panels' windows, before the library's own
+        GUIApplication::Cleanup();
+    }
+    // [app-cleanup]
 
     // [app-ongui]
     void MyApp::OnGUI()
@@ -65,9 +77,9 @@ namespace my_app
         if (BeginWindow(m_windowID, "My app", theme.mainWindowStyleRef,
                         tachyon::LayoutOverride::FixedSize(640, 360).Centered()))
         {
-            BeginDockingContainer(m_dockID, &m_layout, tachyon::LayoutOverride::Auto());
-            EndDockingContainer();
-            EmitFloatingDockWindows();
+            docking::BeginDockingContainer(*this, m_docking, m_dockID, &m_layout, tachyon::LayoutOverride::Auto());
+            docking::EndDockingContainer(*this, m_docking);
+            docking::EmitFloatingDockWindows(*this, m_docking);
         }
         EndWindow();
     }

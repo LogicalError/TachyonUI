@@ -1,5 +1,6 @@
 #include "application.h"
 #include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <array>
@@ -63,7 +64,7 @@ namespace tachyon
         std::vector<views::VirtualTableColumn> columns;
     };
 
-    ID Application::CreateTablePanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateTablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<TablePanel>();
         const auto& rows = GetDemoRows();
@@ -112,7 +113,7 @@ namespace tachyon
             if (from < to) std::rotate(columns->begin() + from, columns->begin() + from + 1, columns->begin() + to + 1);
             else           std::rotate(columns->begin() + to, columns->begin() + from, columns->begin() + from + 1);
         };
-        return CreatePanel(panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderTablePanel(*panel); });
+        return docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderTablePanel(*panel); });
     }
 
     void Application::RenderTablePanel(TablePanel& panel)

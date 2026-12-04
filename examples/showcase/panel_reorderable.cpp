@@ -1,4 +1,5 @@
 #include "application.h"
+#include <gui_docking/gui_docking.h>
 
 //
 // This file is for testing and prototyping a reorderable panel, which can be used for things like tab bars, lists, etc.
@@ -46,10 +47,10 @@ namespace tachyon
         }
     }
 
-    ID Application::CreateReorderablePanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateReorderablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<ReorderablePanel>(idManager);
-        return CreatePanel(panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderReorderablePanel(*panel); });
+        return docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderReorderablePanel(*panel); });
     }
 
     void Application::RenderReorderablePanel(ReorderablePanel& panel)

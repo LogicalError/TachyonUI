@@ -3,7 +3,8 @@
 #include <gui_controls/gui_application.h>
 
 #include <cstdio>
-#include <gui_controls/gui_dock_node.h>
+#include <gui_docking/gui_dock_node.h>
+#include <gui_docking/gui_docking.h>
 
 #include <string>
 
@@ -14,34 +15,40 @@ public:
     {
         if (tachyon::Result<void> result = GUIApplication::Initialize(options); !result)
             return result;
+        tachyon::docking::Install(*this, dockingContext);
         windowID = idManager.CreateStaticID();
         dockID   = idManager.CreateStaticID();
 
         // Panels are created once; each draws its content in its callback.
         const tachyon::IconID noIcon = tachyon::IconID::Invalid;
-        const tachyon::ID scene   = CreatePanel(layout.panels, "Scene",   noIcon, [this] { ScenePanel(); });
-        const tachyon::ID details = CreatePanel(layout.panels, "Details", noIcon, [this] { DetailsPanel(); });
-        const tachyon::ID log     = CreatePanel(layout.panels, "Log",     noIcon, [this] { Text("Nothing logged yet."); });
-        const tachyon::ID help    = CreatePanel(layout.panels, "Help",    noIcon, [this] { Text("Drag the tabs around."); });
+        const tachyon::ID scene   = tachyon::docking::CreatePanel(*this, dockingContext, layout.panels, "Scene",   noIcon, [this] { ScenePanel(); });
+        const tachyon::ID details = tachyon::docking::CreatePanel(*this, dockingContext, layout.panels, "Details", noIcon, [this] { DetailsPanel(); });
+        const tachyon::ID log     = tachyon::docking::CreatePanel(*this, dockingContext, layout.panels, "Log",     noIcon, [this] { Text("Nothing logged yet."); });
+        const tachyon::ID help    = tachyon::docking::CreatePanel(*this, dockingContext, layout.panels, "Help",    noIcon, [this] { Text("Drag the tabs around."); });
 
         // Left column of 220 px, the rest split over a 150 px bottom row.
-        using tachyon::DockSplitMode;
-        layout.root = tachyon::MakeSplit(DockSplitMode::LeftPinned, 220,
-            tachyon::MakeLeaf({ scene }),
-            tachyon::MakeSplit(DockSplitMode::BottomPinned, 150,
-                tachyon::MakeLeaf({ details, help }),
-                tachyon::MakeLeaf({ log })));
+        layout.root = tachyon::docking::MakeSplit(tachyon::docking::DockSplitMode::LeftPinned, 220,
+            tachyon::docking::MakeLeaf({ scene }),
+            tachyon::docking::MakeSplit(tachyon::docking::DockSplitMode::BottomPinned, 150,
+                tachyon::docking::MakeLeaf({ details, help }),
+                tachyon::docking::MakeLeaf({ log })));
         return {};
+    }
+
+    void Cleanup() override
+    {
+        tachyon::docking::Cleanup(*this, dockingContext);
+        GUIApplication::Cleanup();
     }
 
     void OnGUI() override
     {
         if (BeginWindow(windowID, "Docking", theme.mainWindowStyleRef, tachyon::LayoutOverride::FixedSize(900, 600).Centered()))
         {
-            BeginDockingContainer(dockID, &layout, tachyon::LayoutOverride::Auto());
-            EndDockingContainer();
+            tachyon::docking::BeginDockingContainer(*this, dockingContext, dockID, &layout, tachyon::LayoutOverride::Auto());
+            tachyon::docking::EndDockingContainer(*this, dockingContext);
             // Panels dragged out of the window get their own OS windows, owned by this one.
-            EmitFloatingDockWindows();
+            tachyon::docking::EmitFloatingDockWindows(*this, dockingContext);
         }
         EndWindow();
     }
@@ -64,7 +71,8 @@ private:
 
     tachyon::ID            windowID = tachyon::ID::Invalid();
     tachyon::ID            dockID   = tachyon::ID::Invalid();
-    tachyon::DockingLayout layout;
+    tachyon::docking::DockingLayout layout;
+    tachyon::docking::Context dockingContext;   // docking's state: the panels' windows, drags
     int                    selected = 0;
     float                  scale    = 1.0f;
 };

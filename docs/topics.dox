@@ -128,8 +128,8 @@ Guide: @ref md_docs_2controls_2tables "Tables".
 Calls (members of tachyon::GUIApplication):
 @ref tachyon::GUIApplication::BeginTabBar "BeginTabBar",
 @ref tachyon::GUIApplication::Tab "Tab",
-@ref tachyon::GUIApplication::BeginDockingContainer "BeginDockingContainer",
-@ref tachyon::GUIApplication::Documents "Documents",
+@ref tachyon::docking::BeginDockingContainer "BeginDockingContainer",
+@ref tachyon::docking::Documents "Documents",
 @ref tachyon::GUIApplication::BeginToolbar "BeginToolbar".
 The toolbar dock: tachyon::RenderToolbarDock.
 Guide: @ref md_docs_2controls_2tabs-docking-toolbars "Tabs, docking and toolbars".

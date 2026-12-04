@@ -1,5 +1,6 @@
 #include "application.h"
 #include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -31,7 +32,7 @@ namespace tachyon
         std::vector<views::VirtualTableColumn> columns;
     };
 
-    ID Application::CreateFrozenTablePanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateFrozenTablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<FrozenTablePanel>();
         panel->columns =
@@ -88,7 +89,7 @@ namespace tachyon
             if (from < to) std::rotate(columns->begin() + from, columns->begin() + from + 1, columns->begin() + to + 1);
             else           std::rotate(columns->begin() + to, columns->begin() + from, columns->begin() + from + 1);
         };
-        return CreatePanel(panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderSplitScrollPanel(*panel); });
+        return docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderSplitScrollPanel(*panel); });
     }
 
     void Application::RenderSplitScrollPanel(FrozenTablePanel& panel)

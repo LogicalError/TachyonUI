@@ -14,8 +14,9 @@
 #include <gui_core/layout/gui_constraints.h>
 #include <gui_core/elements/gui_element_flags.h>
 #include <gui_core/elements/gui_element_storage.h>
-#include <gui_controls/gui_dock_node.h>
+#include <gui_docking/gui_dock_node.h>
 #include <gui_nodes/gui_nodes.h>
+#include <gui_docking/gui_docking.h>
 
 #include <optional>
 
@@ -29,6 +30,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            docking::Context dockingContext;
             nodes::Context nodesContext;
             ID scopeID, btnA, btnB, outsideID;
             int bodyRuns = 0;
@@ -36,6 +38,7 @@ namespace tachyon
             void SetUp() override
             {
                 ASSERT_TRUE(app.Initialize());
+                docking::Install(app, dockingContext);
                 scopeID   = app.idManager.CreateStaticID();
                 btnA      = app.idManager.CreateStaticID();
                 btnB      = app.idManager.CreateStaticID();
@@ -237,7 +240,7 @@ namespace tachyon
                 // Laid out as a docked panel: the canvas fills what the header leaves.
                 app.Frame([&] {
                     app.BeginRootWindow({ 1920, 1080 }, ElementFlags::None, app.theme.mainWindowStyleRef);
-                    if (app.BeginCached(scopeID, app.theme.dockContentStyleRef, signature,
+                    if (app.BeginCached(scopeID, docking::GetStyles(app, dockingContext).dockContentStyleRef, signature,
                                         tachyon::LayoutOverride{}.Width(600).Height(400)))
                     {
                         bodyRuns++;
@@ -675,25 +678,27 @@ namespace tachyon
         TEST(UICacheDockingTest, PanelCacheVersioningInDockingContext)
         {
             HeadlessGUIApp app;
+            docking::Context dockingContext;
             ASSERT_TRUE(app.Initialize());
+            docking::Install(app, dockingContext);
             app.InjectMouseMove({ 1900, 1000 });
 
-            tachyon::DockingLayout layout;
+            tachyon::docking::DockingLayout layout;
             const tachyon::ID containerID = app.idManager.CreateStaticID();
             int draws = 0;
             uint64_t sig = 1;
-            const tachyon::ID panel = app.CreatePanel(layout.panels, "P", IconID::Invalid, [&] {
+            const tachyon::ID panel = docking::CreatePanel(app, dockingContext, layout.panels, "P", IconID::Invalid, [&] {
                 draws++;
                 app.Button(app.idManager.AllocateDynamicID("cell"), "x", [] {});
             });
             layout.panels[panel].cacheSignature = [&] { return sig; };
-            layout.root = MakeLeaf({ panel });
+            layout.root = docking::MakeLeaf({ panel });
 
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    app.BeginDockingContainer(containerID, &layout, tachyon::LayoutOverride{}.Size(800, 600));
-                    app.EndDockingContainer();
+                    docking::BeginDockingContainer(app, dockingContext, containerID, &layout, tachyon::LayoutOverride{}.Size(800, 600));
+                    docking::EndDockingContainer(app, dockingContext);
                     app.EndRootWindow();
                 });
             };
@@ -705,6 +710,7 @@ namespace tachyon
             sig = 2;                      // panel data changed
             frame(); EXPECT_EQ(draws, 2); // rebuilt
             frame(); EXPECT_EQ(draws, 2); // cached again
+            docking::Cleanup(app, dockingContext);
             app.Cleanup();
         }
 
@@ -713,26 +719,29 @@ namespace tachyon
         TEST(UICacheDockingTest, DefaultCachesWithoutSignature)
         {
             HeadlessGUIApp app;
+            docking::Context dockingContext;
             ASSERT_TRUE(app.Initialize());
+            docking::Install(app, dockingContext);
             app.InjectMouseMove({ 1900, 1000 });
 
-            tachyon::DockingLayout layout;
+            tachyon::docking::DockingLayout layout;
             const tachyon::ID containerID = app.idManager.CreateStaticID();
             int draws = 0;
-            const tachyon::ID panel = app.CreatePanel(layout.panels, "P", IconID::Invalid, [&] { draws++; });
-            layout.root = MakeLeaf({ panel });
+            const tachyon::ID panel = docking::CreatePanel(app, dockingContext, layout.panels, "P", IconID::Invalid, [&] { draws++; });
+            layout.root = docking::MakeLeaf({ panel });
 
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    app.BeginDockingContainer(containerID, &layout, tachyon::LayoutOverride{}.Size(800, 600));
-                    app.EndDockingContainer();
+                    docking::BeginDockingContainer(app, dockingContext, containerID, &layout, tachyon::LayoutOverride{}.Size(800, 600));
+                    docking::EndDockingContainer(app, dockingContext);
                     app.EndRootWindow();
                 });
             };
 
             frame(); frame(); frame();
             EXPECT_EQ(draws, 1); // cached by default after the first build
+            docking::Cleanup(app, dockingContext);
             app.Cleanup();
         }
 
@@ -741,27 +750,30 @@ namespace tachyon
         TEST(UICacheDockingTest, OptedOutPanelRebuildsEachFrame)
         {
             HeadlessGUIApp app;
+            docking::Context dockingContext;
             ASSERT_TRUE(app.Initialize());
+            docking::Install(app, dockingContext);
             app.InjectMouseMove({ 1900, 1000 });
 
-            tachyon::DockingLayout layout;
+            tachyon::docking::DockingLayout layout;
             const tachyon::ID containerID = app.idManager.CreateStaticID();
             int draws = 0;
-            const tachyon::ID panel = app.CreatePanel(layout.panels, "P", IconID::Invalid, [&] { draws++; });
+            const tachyon::ID panel = docking::CreatePanel(app, dockingContext, layout.panels, "P", IconID::Invalid, [&] { draws++; });
             layout.panels[panel].cacheSignature = [] { return std::optional<uint64_t>{}; }; // opt out
-            layout.root = MakeLeaf({ panel });
+            layout.root = docking::MakeLeaf({ panel });
 
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    app.BeginDockingContainer(containerID, &layout, tachyon::LayoutOverride{}.Size(800, 600));
-                    app.EndDockingContainer();
+                    docking::BeginDockingContainer(app, dockingContext, containerID, &layout, tachyon::LayoutOverride{}.Size(800, 600));
+                    docking::EndDockingContainer(app, dockingContext);
                     app.EndRootWindow();
                 });
             };
 
             frame(); frame(); frame();
             EXPECT_EQ(draws, 3); // opted out -> rebuilds every frame
+            docking::Cleanup(app, dockingContext);
             app.Cleanup();
         }
 
@@ -769,31 +781,34 @@ namespace tachyon
         TEST(UICacheDockingTest, InvalidatePanelByIdRebuilds)
         {
             HeadlessGUIApp app;
+            docking::Context dockingContext;
             ASSERT_TRUE(app.Initialize());
+            docking::Install(app, dockingContext);
             app.InjectMouseMove({ 1900, 1000 });
 
-            tachyon::DockingLayout layout;
+            tachyon::docking::DockingLayout layout;
             const tachyon::ID containerID = app.idManager.CreateStaticID();
             int draws = 0;
-            const tachyon::ID panel = app.CreatePanel(layout.panels, "P", IconID::Invalid, [&] { draws++; });
-            layout.root = MakeLeaf({ panel });
+            const tachyon::ID panel = docking::CreatePanel(app, dockingContext, layout.panels, "P", IconID::Invalid, [&] { draws++; });
+            layout.root = docking::MakeLeaf({ panel });
 
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    app.BeginDockingContainer(containerID, &layout, tachyon::LayoutOverride{}.Size(800, 600));
-                    app.EndDockingContainer();
+                    docking::BeginDockingContainer(app, dockingContext, containerID, &layout, tachyon::LayoutOverride{}.Size(800, 600));
+                    docking::EndDockingContainer(app, dockingContext);
                     app.EndRootWindow();
                 });
             };
 
             frame(); frame();
             EXPECT_EQ(draws, 1);        // cached by default
-            app.InvalidatePanel(panel); // data changed -> force a rebuild
+            docking::InvalidatePanel(app, dockingContext, panel); // data changed -> force a rebuild
             frame();
             EXPECT_EQ(draws, 2);        // rebuilt
             frame();
             EXPECT_EQ(draws, 2);        // cached again
+            docking::Cleanup(app, dockingContext);
             app.Cleanup();
         }
 
@@ -802,8 +817,9 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp          app;
+            docking::Context dockingContext;
             nodes::Context nodesContext;
-            tachyon::DockingLayout  layout;
+            tachyon::docking::DockingLayout  layout;
             tachyon::ID             containerID{}, left{}, right{}, leftButton{}, rightButton{}, field{};
             int                     leftChanged = 0, rightChanged = 0, rightDraws = 0;
             int                     shared = 0;   // what both panels show
@@ -815,23 +831,24 @@ namespace tachyon
             void SetUp() override
             {
                 ASSERT_TRUE(app.Initialize());
+                docking::Install(app, dockingContext);
                 app.SetDrawCacheEnabled(true);   // as an app runs: cached panels drawn from their copies
                 app.InjectMouseMove({ 1900, 1000 });
                 containerID = app.idManager.CreateStaticID();
                 leftButton  = app.idManager.CreateStaticID();
                 rightButton = app.idManager.CreateStaticID();
                 field       = app.idManager.CreateStaticID();
-                left = app.CreatePanel(layout.panels, "Left", IconID::Invalid, [this] {
+                left = docking::CreatePanel(app, dockingContext, layout.panels, "Left", IconID::Invalid, [this] {
                     app.Button(leftButton, std::to_string(shared), [this] { ++shared; });
                     app.Field(field, text);
                 });
-                right = app.CreatePanel(layout.panels, "Right", IconID::Invalid, [this] {
+                right = docking::CreatePanel(app, dockingContext, layout.panels, "Right", IconID::Invalid, [this] {
                     ++rightDraws;
                     app.Button(rightButton, std::to_string(shared), [] {});
                 });
                 layout.panels[left].onChanged  = [this] { ++leftChanged; };
                 layout.panels[right].onChanged = [this] { ++rightChanged; };
-                layout.root = MakeSplit(tachyon::DockSplitMode::LeftPinned, 400, MakeLeaf({ left }), MakeLeaf({ right }));
+                layout.root = docking::MakeSplit(tachyon::docking::DockSplitMode::LeftPinned, 400, docking::MakeLeaf({ left }), docking::MakeLeaf({ right }));
             }
             void TearDown() override { app.Cleanup(); }
 
@@ -839,8 +856,8 @@ namespace tachyon
             {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    app.BeginDockingContainer(containerID, &layout, tachyon::LayoutOverride{}.Size(800, 600));
-                    app.EndDockingContainer();
+                    docking::BeginDockingContainer(app, dockingContext, containerID, &layout, tachyon::LayoutOverride{}.Size(800, 600));
+                    docking::EndDockingContainer(app, dockingContext);
                     app.EndRootWindow();
                 });
             }
@@ -897,7 +914,7 @@ namespace tachyon
         // what the first one changed.
         TEST_F(PanelChangedTest, AnotherPanelCatchesUpThroughOnChanged)
         {
-            layout.panels[left].onChanged = [this] { ++leftChanged; app.InvalidatePanel(right); };
+            layout.panels[left].onChanged = [this] { ++leftChanged; docking::InvalidatePanel(app, dockingContext, right); };
             Start();
             const int drawn = rightDraws;
             Frames();

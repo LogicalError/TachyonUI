@@ -1,4 +1,4 @@
-// A view's own state as text, for a panel to keep with its layout (Panel::saveState): a node
+// A view's own state as text, for a panel to keep with its layout (docking::Panel::saveState): a node
 // view's pan and zoom, the part of a curve plot in view, the settings page open. Each comes back as it was; text that can't be read changes nothing.
 
 #include <gtest/gtest.h>
@@ -7,6 +7,7 @@
 #include <gui_curves/gui_curves.h>
 #include <gui_views/gui_views.h>
 #include <gui_nodes/gui_nodes.h>
+#include <gui_docking/gui_docking.h>
 
 namespace tachyon
 {

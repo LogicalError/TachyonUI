@@ -16,6 +16,7 @@
 #endif
 #if TACHYON_METAL
 #include <gui_core/graphics/metal/metal_graphics_context.h>
+#include <gui_docking/gui_docking.h>
 #endif
 
 //
@@ -111,7 +112,7 @@ namespace tachyon
         }
     }
 
-    ID Application::CreateViewportPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateViewportPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         SeedScene();
         auto panel = std::make_shared<ViewportPanel>();
@@ -165,7 +166,7 @@ namespace tachyon
         std::erase_if(m_viewportPanels, [](const auto& p) { return p.expired(); });   // closed ones
         m_viewportPanels.push_back(panel);
 
-        const ID id = CreatePanel(panels, std::move(title), showcase.panelViewportIcon, [this, panel] { RenderViewportPanel(*panel); });
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelViewportIcon, [this, panel] { RenderViewportPanel(*panel); });
         // Built again when the scene changes, in another view too: the gizmo follows the shape.
         panels[id].cacheSignature = [this]() -> std::optional<uint64_t> {
             uint64_t signature = uint64_t(int64_t(sceneSelected));

@@ -1,8 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <gui_controls/gui_dock_node.h>
+#include <gui_docking/gui_dock_node.h>
 #include <gui_core/gui_id.h>
 #include <gui_core/gui_id_manager.h>
+#include <gui_docking/gui_docking.h>
 
 #include <map>
 #include <memory>
@@ -14,7 +15,7 @@ namespace tachyon
 
     namespace
     {
-        // Distinct panel IDs without an IDManager (DockNode only compares IDs).
+        // Distinct panel IDs without an IDManager (docking::DockNode only compares IDs).
         ID MakePanelID(uint64_t seed)
         {
             ID id{};
@@ -32,7 +33,7 @@ namespace tachyon
         ID a = MakePanelID(1);
         ID b = MakePanelID(2);
         ID c = MakePanelID(3);
-        auto leaf = MakeLeaf({a, b, c});
+        auto leaf = docking::MakeLeaf({a, b, c});
 
         ASSERT_NE(leaf, nullptr);
         EXPECT_TRUE(leaf->isLeaf);
@@ -48,7 +49,7 @@ namespace tachyon
 
     TEST(DockNodeTest, MakeLeafEmptyByDefault)
     {
-        auto leaf = MakeLeaf();
+        auto leaf = docking::MakeLeaf();
         ASSERT_NE(leaf, nullptr);
         EXPECT_TRUE(leaf->isLeaf);
         EXPECT_TRUE(leaf->panelIds.empty());
@@ -58,13 +59,13 @@ namespace tachyon
     {
         ID a = MakePanelID(1);
         ID b = MakePanelID(2);
-        auto split = MakeSplit(DockSplitMode::LeftPinned, 250,
-                               MakeLeaf({a}), MakeLeaf({b}),
+        auto split = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 250,
+                               docking::MakeLeaf({a}), docking::MakeLeaf({b}),
                                100, 60);
 
         ASSERT_NE(split, nullptr);
         EXPECT_FALSE(split->isLeaf);
-        EXPECT_EQ(split->mode, DockSplitMode::LeftPinned);
+        EXPECT_EQ(split->mode, docking::DockSplitMode::LeftPinned);
         EXPECT_EQ(split->splitSize, 250);
         EXPECT_EQ(split->minFirstSize, 100);
         EXPECT_EQ(split->minSecondSize, 60);
@@ -80,25 +81,25 @@ namespace tachyon
 
     TEST(DockNodeTest, MakeSplitRespectsRightPinnedMode)
     {
-        auto split = MakeSplit(DockSplitMode::RightPinned, 200,
-                               MakeLeaf({MakePanelID(1)}),
-                               MakeLeaf({MakePanelID(2)}));
-        EXPECT_EQ(split->mode, DockSplitMode::RightPinned);
+        auto split = docking::MakeSplit(docking::DockSplitMode::RightPinned, 200,
+                               docking::MakeLeaf({MakePanelID(1)}),
+                               docking::MakeLeaf({MakePanelID(2)}));
+        EXPECT_EQ(split->mode, docking::DockSplitMode::RightPinned);
         EXPECT_TRUE(IsHorizontalSplit(split->mode));
         EXPECT_TRUE(PinsSecondChild(split->mode));
     }
 
     TEST(DockNodeTest, ModeHelpersClassifyAllValues)
     {
-        EXPECT_TRUE(IsHorizontalSplit(DockSplitMode::LeftPinned));
-        EXPECT_TRUE(IsHorizontalSplit(DockSplitMode::RightPinned));
-        EXPECT_FALSE(IsHorizontalSplit(DockSplitMode::TopPinned));
-        EXPECT_FALSE(IsHorizontalSplit(DockSplitMode::BottomPinned));
+        EXPECT_TRUE(IsHorizontalSplit(docking::DockSplitMode::LeftPinned));
+        EXPECT_TRUE(IsHorizontalSplit(docking::DockSplitMode::RightPinned));
+        EXPECT_FALSE(IsHorizontalSplit(docking::DockSplitMode::TopPinned));
+        EXPECT_FALSE(IsHorizontalSplit(docking::DockSplitMode::BottomPinned));
 
-        EXPECT_FALSE(PinsSecondChild(DockSplitMode::LeftPinned));
-        EXPECT_TRUE (PinsSecondChild(DockSplitMode::RightPinned));
-        EXPECT_FALSE(PinsSecondChild(DockSplitMode::TopPinned));
-        EXPECT_TRUE (PinsSecondChild(DockSplitMode::BottomPinned));
+        EXPECT_FALSE(PinsSecondChild(docking::DockSplitMode::LeftPinned));
+        EXPECT_TRUE (PinsSecondChild(docking::DockSplitMode::RightPinned));
+        EXPECT_FALSE(PinsSecondChild(docking::DockSplitMode::TopPinned));
+        EXPECT_TRUE (PinsSecondChild(docking::DockSplitMode::BottomPinned));
     }
 
     // ---------- ReorderLeafTabs -------------------------------------------------
@@ -106,13 +107,13 @@ namespace tachyon
     TEST(DockNodeTest, ReorderLeafTabs_MovesTabForward)
     {
         ID a = MakePanelID(1), b = MakePanelID(2), c = MakePanelID(3), d = MakePanelID(4);
-        DockNode leaf;
+        docking::DockNode leaf;
         leaf.isLeaf = true;
         leaf.panelIds = {a, b, c, d};
         leaf.selectedTab = 0;
 
         // Move 'a' from index 0 to index 2 -> [b, c, a, d]
-        ReorderLeafTabs(leaf, 0, 2);
+        docking::ReorderLeafTabs(leaf, 0, 2);
 
         ASSERT_EQ(leaf.panelIds.size(), 4u);
         EXPECT_EQ(leaf.panelIds[0], b);
@@ -126,13 +127,13 @@ namespace tachyon
     TEST(DockNodeTest, ReorderLeafTabs_MovesTabBackward)
     {
         ID a = MakePanelID(1), b = MakePanelID(2), c = MakePanelID(3), d = MakePanelID(4);
-        DockNode leaf;
+        docking::DockNode leaf;
         leaf.isLeaf = true;
         leaf.panelIds = {a, b, c, d};
         leaf.selectedTab = 3; // 'd' selected
 
         // Move 'd' from index 3 to index 1 -> [a, d, b, c]
-        ReorderLeafTabs(leaf, 3, 1);
+        docking::ReorderLeafTabs(leaf, 3, 1);
 
         EXPECT_EQ(leaf.panelIds[0], a);
         EXPECT_EQ(leaf.panelIds[1], d);
@@ -144,14 +145,14 @@ namespace tachyon
     TEST(DockNodeTest, ReorderLeafTabs_SelectionShiftsWhenPassedOver_Forward)
     {
         ID a = MakePanelID(1), b = MakePanelID(2), c = MakePanelID(3), d = MakePanelID(4);
-        DockNode leaf;
+        docking::DockNode leaf;
         leaf.isLeaf = true;
         leaf.panelIds = {a, b, c, d};
         leaf.selectedTab = 1; // 'b' selected
 
         // Move 'a' (index 0) to index 2 -> [b, c, a, d]
         // 'b' is now at index 0. from<to and sel (1) > from (0) and sel (1) <= to (2).
-        ReorderLeafTabs(leaf, 0, 2);
+        docking::ReorderLeafTabs(leaf, 0, 2);
 
         EXPECT_EQ(leaf.panelIds[0], b);
         EXPECT_EQ(leaf.selectedTab, 0);
@@ -160,14 +161,14 @@ namespace tachyon
     TEST(DockNodeTest, ReorderLeafTabs_SelectionShiftsWhenPassedOver_Backward)
     {
         ID a = MakePanelID(1), b = MakePanelID(2), c = MakePanelID(3), d = MakePanelID(4);
-        DockNode leaf;
+        docking::DockNode leaf;
         leaf.isLeaf = true;
         leaf.panelIds = {a, b, c, d};
         leaf.selectedTab = 1; // 'b' selected
 
         // Move 'd' (index 3) to index 0 -> [d, a, b, c]
         // 'b' moves from index 1 to index 2.
-        ReorderLeafTabs(leaf, 3, 0);
+        docking::ReorderLeafTabs(leaf, 3, 0);
 
         EXPECT_EQ(leaf.panelIds[0], d);
         EXPECT_EQ(leaf.panelIds[2], b);
@@ -177,12 +178,12 @@ namespace tachyon
     TEST(DockNodeTest, ReorderLeafTabs_NoOpWhenFromEqualsTo)
     {
         ID a = MakePanelID(1), b = MakePanelID(2), c = MakePanelID(3);
-        DockNode leaf;
+        docking::DockNode leaf;
         leaf.isLeaf = true;
         leaf.panelIds = {a, b, c};
         leaf.selectedTab = 2;
 
-        ReorderLeafTabs(leaf, 1, 1);
+        docking::ReorderLeafTabs(leaf, 1, 1);
 
         EXPECT_EQ(leaf.panelIds[0], a);
         EXPECT_EQ(leaf.panelIds[1], b);
@@ -193,14 +194,14 @@ namespace tachyon
     TEST(DockNodeTest, ReorderLeafTabs_OutOfRangeIsNoOp)
     {
         ID a = MakePanelID(1), b = MakePanelID(2);
-        DockNode leaf;
+        docking::DockNode leaf;
         leaf.isLeaf = true;
         leaf.panelIds = {a, b};
         leaf.selectedTab = 0;
 
-        ReorderLeafTabs(leaf, -1, 0);
-        ReorderLeafTabs(leaf,  0, 5);
-        ReorderLeafTabs(leaf,  5, 0);
+        docking::ReorderLeafTabs(leaf, -1, 0);
+        docking::ReorderLeafTabs(leaf,  0, 5);
+        docking::ReorderLeafTabs(leaf,  5, 0);
 
         EXPECT_EQ(leaf.panelIds[0], a);
         EXPECT_EQ(leaf.panelIds[1], b);
@@ -212,12 +213,12 @@ namespace tachyon
     TEST(DockNodeTest, CloseLeafTab_RemovesIndexAndShifts)
     {
         ID a = MakePanelID(1), b = MakePanelID(2), c = MakePanelID(3);
-        DockNode leaf;
+        docking::DockNode leaf;
         leaf.isLeaf = true;
         leaf.panelIds = {a, b, c};
         leaf.selectedTab = 2; // 'c' selected
 
-        bool empty = CloseLeafTab(leaf, 1);
+        bool empty = docking::CloseLeafTab(leaf, 1);
 
         EXPECT_FALSE(empty);
         ASSERT_EQ(leaf.panelIds.size(), 2u);
@@ -230,12 +231,12 @@ namespace tachyon
     TEST(DockNodeTest, CloseLeafTab_ClampsSelectionWhenLastRemoved)
     {
         ID a = MakePanelID(1), b = MakePanelID(2);
-        DockNode leaf;
+        docking::DockNode leaf;
         leaf.isLeaf = true;
         leaf.panelIds = {a, b};
         leaf.selectedTab = 1;
 
-        bool empty = CloseLeafTab(leaf, 1);
+        bool empty = docking::CloseLeafTab(leaf, 1);
 
         EXPECT_FALSE(empty);
         ASSERT_EQ(leaf.panelIds.size(), 1u);
@@ -246,12 +247,12 @@ namespace tachyon
     TEST(DockNodeTest, CloseLeafTab_ReturnsTrueWhenEmpty)
     {
         ID a = MakePanelID(1);
-        DockNode leaf;
+        docking::DockNode leaf;
         leaf.isLeaf = true;
         leaf.panelIds = {a};
         leaf.selectedTab = 0;
 
-        bool empty = CloseLeafTab(leaf, 0);
+        bool empty = docking::CloseLeafTab(leaf, 0);
 
         EXPECT_TRUE(empty);
         EXPECT_TRUE(leaf.panelIds.empty());
@@ -261,13 +262,13 @@ namespace tachyon
     TEST(DockNodeTest, CloseLeafTab_OutOfRangeIsNoOp)
     {
         ID a = MakePanelID(1), b = MakePanelID(2);
-        DockNode leaf;
+        docking::DockNode leaf;
         leaf.isLeaf = true;
         leaf.panelIds = {a, b};
         leaf.selectedTab = 0;
 
-        CloseLeafTab(leaf, -1);
-        CloseLeafTab(leaf, 5);
+        docking::CloseLeafTab(leaf, -1);
+        docking::CloseLeafTab(leaf, 5);
 
         EXPECT_EQ(leaf.panelIds.size(), 2u);
         EXPECT_EQ(leaf.selectedTab, 0);
@@ -278,10 +279,10 @@ namespace tachyon
     TEST(DockNodeTest, CollapseEmptyLeaves_LeafWithPanelsUntouched)
     {
         ID a = MakePanelID(1);
-        auto root = MakeLeaf({a});
-        DockNode* ptrBefore = root.get();
+        auto root = docking::MakeLeaf({a});
+        docking::DockNode* ptrBefore = root.get();
 
-        CollapseEmptyLeaves(root);
+        docking::CollapseEmptyLeaves(root);
 
         ASSERT_NE(root, nullptr);
         EXPECT_EQ(root.get(), ptrBefore); // same pointer, in place
@@ -293,11 +294,11 @@ namespace tachyon
     TEST(DockNodeTest, CollapseEmptyLeaves_SplitWithEmptyFirstPromotesSecond)
     {
         ID a = MakePanelID(1);
-        auto root = MakeSplit(DockSplitMode::LeftPinned, 200,
-                              MakeLeaf(),           // empty leaf
-                              MakeLeaf({a}));
+        auto root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 200,
+                              docking::MakeLeaf(),           // empty leaf
+                              docking::MakeLeaf({a}));
 
-        CollapseEmptyLeaves(root);
+        docking::CollapseEmptyLeaves(root);
 
         ASSERT_NE(root, nullptr);
         EXPECT_TRUE(root->isLeaf);
@@ -308,11 +309,11 @@ namespace tachyon
     TEST(DockNodeTest, CollapseEmptyLeaves_SplitWithEmptySecondPromotesFirst)
     {
         ID a = MakePanelID(1);
-        auto root = MakeSplit(DockSplitMode::TopPinned, 150,
-                              MakeLeaf({a}),
-                              MakeLeaf());           // empty leaf
+        auto root = docking::MakeSplit(docking::DockSplitMode::TopPinned, 150,
+                              docking::MakeLeaf({a}),
+                              docking::MakeLeaf());           // empty leaf
 
-        CollapseEmptyLeaves(root);
+        docking::CollapseEmptyLeaves(root);
 
         ASSERT_NE(root, nullptr);
         EXPECT_TRUE(root->isLeaf);
@@ -324,14 +325,14 @@ namespace tachyon
     {
         ID a = MakePanelID(1);
         // split(empty, split(empty, leaf{a})) should collapse to leaf{a}
-        auto inner = MakeSplit(DockSplitMode::LeftPinned, 100,
-                               MakeLeaf(),
-                               MakeLeaf({a}));
-        auto root = MakeSplit(DockSplitMode::TopPinned, 100,
-                              MakeLeaf(),
+        auto inner = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 100,
+                               docking::MakeLeaf(),
+                               docking::MakeLeaf({a}));
+        auto root = docking::MakeSplit(docking::DockSplitMode::TopPinned, 100,
+                              docking::MakeLeaf(),
                               std::move(inner));
 
-        CollapseEmptyLeaves(root);
+        docking::CollapseEmptyLeaves(root);
 
         ASSERT_NE(root, nullptr);
         EXPECT_TRUE(root->isLeaf);
@@ -341,11 +342,11 @@ namespace tachyon
 
     TEST(DockNodeTest, CollapseEmptyLeaves_BothChildrenEmptyBecomesEmptyLeaf)
     {
-        auto root = MakeSplit(DockSplitMode::LeftPinned, 100,
-                              MakeLeaf(),
-                              MakeLeaf());
+        auto root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 100,
+                              docking::MakeLeaf(),
+                              docking::MakeLeaf());
 
-        CollapseEmptyLeaves(root);
+        docking::CollapseEmptyLeaves(root);
 
         ASSERT_NE(root, nullptr); // never null
         EXPECT_TRUE(root->isLeaf);
@@ -354,9 +355,9 @@ namespace tachyon
 
     TEST(DockNodeTest, CollapseEmptyLeaves_NullRootBecomesEmptyLeaf)
     {
-        std::unique_ptr<DockNode> root; // null
+        std::unique_ptr<docking::DockNode> root; // null
 
-        CollapseEmptyLeaves(root);
+        docking::CollapseEmptyLeaves(root);
 
         ASSERT_NE(root, nullptr);
         EXPECT_TRUE(root->isLeaf);
@@ -369,15 +370,15 @@ namespace tachyon
     {
         ID a = MakePanelID(1), b = MakePanelID(2);
         // split(leaf{a}, split(leaf{}, leaf{b}))
-        auto root = MakeSplit(DockSplitMode::LeftPinned, 200,
-                              MakeLeaf({a}),
-                              MakeSplit(DockSplitMode::TopPinned, 100,
-                                        MakeLeaf({b}),
-                                        MakeLeaf({MakePanelID(99)})));
+        auto root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 200,
+                              docking::MakeLeaf({a}),
+                              docking::MakeSplit(docking::DockSplitMode::TopPinned, 100,
+                                        docking::MakeLeaf({b}),
+                                        docking::MakeLeaf({MakePanelID(99)})));
 
         // Now structure is: split(leaf{a}, split(leaf{b}, leaf{x})) where x is panel 99
         // Remove panel b -> split(leaf{a}, leaf{x})
-        bool removed = RemovePanel(root, b);
+        bool removed = docking::RemovePanel(root, b);
         EXPECT_TRUE(removed);
         ASSERT_NE(root, nullptr);
         EXPECT_FALSE(root->isLeaf);
@@ -393,9 +394,9 @@ namespace tachyon
     {
         ID a = MakePanelID(1);
         ID missing = MakePanelID(999);
-        auto root = MakeLeaf({a});
+        auto root = docking::MakeLeaf({a});
 
-        bool removed = RemovePanel(root, missing);
+        bool removed = docking::RemovePanel(root, missing);
 
         EXPECT_FALSE(removed);
         ASSERT_NE(root, nullptr);
@@ -406,9 +407,9 @@ namespace tachyon
     TEST(DockNodeTest, RemovePanel_InvalidIDReturnsFalse)
     {
         ID a = MakePanelID(1);
-        auto root = MakeLeaf({a});
+        auto root = docking::MakeLeaf({a});
 
-        bool removed = RemovePanel(root, ID::Invalid());
+        bool removed = docking::RemovePanel(root, ID::Invalid());
 
         EXPECT_FALSE(removed);
     }
@@ -416,9 +417,9 @@ namespace tachyon
     TEST(DockNodeTest, RemovePanel_LastPanelInTreeLeavesEmptyLeaf)
     {
         ID a = MakePanelID(1);
-        auto root = MakeLeaf({a});
+        auto root = docking::MakeLeaf({a});
 
-        bool removed = RemovePanel(root, a);
+        bool removed = docking::RemovePanel(root, a);
 
         EXPECT_TRUE(removed);
         ASSERT_NE(root, nullptr);
@@ -430,56 +431,56 @@ namespace tachyon
 
     TEST(DockNodeTest, FindNode_ReturnsMatchingRoot)
     {
-        auto root = MakeLeaf();
+        auto root = docking::MakeLeaf();
         root->nodeID = MakePanelID(42);
 
-        DockNode* hit = FindNode(root.get(), root->nodeID);
+        docking::DockNode* hit = docking::FindNode(root.get(), root->nodeID);
         EXPECT_EQ(hit, root.get());
     }
 
     TEST(DockNodeTest, FindNode_ReturnsNestedNode)
     {
-        auto leafA = MakeLeaf();  leafA->nodeID = MakePanelID(1);
-        auto leafB = MakeLeaf();  leafB->nodeID = MakePanelID(2);
+        auto leafA = docking::MakeLeaf();  leafA->nodeID = MakePanelID(1);
+        auto leafB = docking::MakeLeaf();  leafB->nodeID = MakePanelID(2);
         ID leafBID = leafB->nodeID;
-        auto root = MakeSplit(DockSplitMode::LeftPinned, 100,
+        auto root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 100,
                               std::move(leafA), std::move(leafB));
         root->nodeID = MakePanelID(10);
 
-        DockNode* hit = FindNode(root.get(), leafBID);
+        docking::DockNode* hit = docking::FindNode(root.get(), leafBID);
         ASSERT_NE(hit, nullptr);
         EXPECT_EQ(hit->nodeID, leafBID);
     }
 
     TEST(DockNodeTest, FindNode_InvalidIDReturnsNull)
     {
-        auto root = MakeLeaf();
+        auto root = docking::MakeLeaf();
         root->nodeID = MakePanelID(1);
-        EXPECT_EQ(FindNode(root.get(), ID::Invalid()), nullptr);
+        EXPECT_EQ(docking::FindNode(root.get(), ID::Invalid()), nullptr);
     }
 
     TEST(DockNodeTest, FindNode_MissingIDReturnsNull)
     {
-        auto root = MakeLeaf();
+        auto root = docking::MakeLeaf();
         root->nodeID = MakePanelID(1);
-        EXPECT_EQ(FindNode(root.get(), MakePanelID(999)), nullptr);
+        EXPECT_EQ(docking::FindNode(root.get(), MakePanelID(999)), nullptr);
     }
 
     TEST(DockNodeTest, FindNode_NullRootReturnsNull)
     {
-        EXPECT_EQ(FindNode(static_cast<DockNode*>(nullptr), MakePanelID(1)), nullptr);
+        EXPECT_EQ(docking::FindNode(static_cast<docking::DockNode*>(nullptr), MakePanelID(1)), nullptr);
     }
 
     // ---------- ComputeSplitSizeRange / ClampSplitSize --------------------------
 
     TEST(DockNodeTest, ComputeSplitSizeRange_NormalCase)
     {
-        DockNode split;
+        docking::DockNode split;
         split.isLeaf = false;
         split.minFirstSize  = 50;
         split.minSecondSize = 80;
 
-        auto range = ComputeSplitSizeRange(split, /*container*/ 400, /*sizer*/ 4);
+        auto range = docking::ComputeSplitSizeRange(split, /*container*/ 400, /*sizer*/ 4);
 
         // min = 50, max = 400 - 4 - 80 = 316
         EXPECT_EQ(range.min, 50);
@@ -488,12 +489,12 @@ namespace tachyon
 
     TEST(DockNodeTest, ComputeSplitSizeRange_DegenerateTooSmall)
     {
-        DockNode split;
+        docking::DockNode split;
         split.isLeaf = false;
         split.minFirstSize  = 200;
         split.minSecondSize = 200;
 
-        auto range = ComputeSplitSizeRange(split, /*container*/ 100, /*sizer*/ 4);
+        auto range = docking::ComputeSplitSizeRange(split, /*container*/ 100, /*sizer*/ 4);
 
         // container can't fit both mins; range collapses to {minFirst, minFirst}
         EXPECT_EQ(range.min, 200);
@@ -502,47 +503,47 @@ namespace tachyon
 
     TEST(DockNodeTest, ClampSplitSize_WithinRange)
     {
-        DockNode split;
+        docking::DockNode split;
         split.isLeaf = false;
         split.minFirstSize  = 50;
         split.minSecondSize = 80;
         split.splitSize = 150;
 
-        EXPECT_EQ(ClampSplitSize(split, 400, 4), 150);
+        EXPECT_EQ(docking::ClampSplitSize(split, 400, 4), 150);
     }
 
     TEST(DockNodeTest, ClampSplitSize_BelowMinClampsUp)
     {
-        DockNode split;
+        docking::DockNode split;
         split.isLeaf = false;
         split.minFirstSize  = 50;
         split.minSecondSize = 80;
         split.splitSize = 10;
 
-        EXPECT_EQ(ClampSplitSize(split, 400, 4), 50);
+        EXPECT_EQ(docking::ClampSplitSize(split, 400, 4), 50);
     }
 
     TEST(DockNodeTest, ClampSplitSize_AboveMaxClampsDown)
     {
-        DockNode split;
+        docking::DockNode split;
         split.isLeaf = false;
         split.minFirstSize  = 50;
         split.minSecondSize = 80;
         split.splitSize = 10000;
 
         // max = 400 - 4 - 80 = 316
-        EXPECT_EQ(ClampSplitSize(split, 400, 4), 316);
+        EXPECT_EQ(docking::ClampSplitSize(split, 400, 4), 316);
     }
 
     TEST(DockNodeTest, ComputeSplitSizeRange_SecondPinnedUsesSecondMinAsFloor)
     {
-        DockNode split;
+        docking::DockNode split;
         split.isLeaf = false;
-        split.mode = DockSplitMode::RightPinned;
+        split.mode = docking::DockSplitMode::RightPinned;
         split.minFirstSize  = 50;
         split.minSecondSize = 80;
 
-        auto range = ComputeSplitSizeRange(split, /*container*/ 400, /*sizer*/ 4);
+        auto range = docking::ComputeSplitSizeRange(split, /*container*/ 400, /*sizer*/ 4);
 
         // splitSize is the SECOND child's size: floor = minSecond, ceiling leaves minFirst for the other side.
         EXPECT_EQ(range.min, 80);
@@ -551,14 +552,14 @@ namespace tachyon
 
     TEST(DockNodeTest, ClampSplitSize_SecondPinnedAboveMaxClampsDown)
     {
-        DockNode split;
+        docking::DockNode split;
         split.isLeaf = false;
-        split.mode = DockSplitMode::BottomPinned;
+        split.mode = docking::DockSplitMode::BottomPinned;
         split.minFirstSize  = 50;
         split.minSecondSize = 80;
         split.splitSize = 10000;
 
-        EXPECT_EQ(ClampSplitSize(split, 400, 4), 346);
+        EXPECT_EQ(docking::ClampSplitSize(split, 400, 4), 346);
     }
 
     // ---------- AssignMissingNodeIDs --------------------------------------------
@@ -579,12 +580,12 @@ namespace tachyon
 
     TEST_F(DockNodeIDTest, AssignMissingNodeIDs_FillsInvalidIDs)
     {
-        auto root = MakeSplit(DockSplitMode::LeftPinned, 200,
-                              MakeLeaf(),
-                              MakeSplit(DockSplitMode::TopPinned, 100,
-                                        MakeLeaf(), MakeLeaf()));
+        auto root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 200,
+                              docking::MakeLeaf(),
+                              docking::MakeSplit(docking::DockSplitMode::TopPinned, 100,
+                                        docking::MakeLeaf(), docking::MakeLeaf()));
 
-        AssignMissingNodeIDs(root.get(), idManager);
+        docking::AssignMissingNodeIDs(root.get(), idManager);
 
         // All nodes should now have valid IDs
         EXPECT_NE(root->nodeID, ID::Invalid());
@@ -613,28 +614,28 @@ namespace tachyon
 
     TEST_F(DockNodeIDTest, AssignMissingNodeIDs_PreservesExistingIDs)
     {
-        auto root = MakeLeaf();
+        auto root = docking::MakeLeaf();
         root->nodeID = MakePanelID(12345);
         const ID before = root->nodeID;
 
-        AssignMissingNodeIDs(root.get(), idManager);
+        docking::AssignMissingNodeIDs(root.get(), idManager);
 
         EXPECT_EQ(root->nodeID, before);
     }
 
     TEST_F(DockNodeIDTest, AssignMissingNodeIDs_IdempotentOnSecondCall)
     {
-        auto root = MakeSplit(DockSplitMode::LeftPinned, 100,
-                              MakeLeaf(), MakeLeaf());
+        auto root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 100,
+                              docking::MakeLeaf(), docking::MakeLeaf());
 
-        AssignMissingNodeIDs(root.get(), idManager);
+        docking::AssignMissingNodeIDs(root.get(), idManager);
         const ID rootID      = root->nodeID;
         const ID firstID     = root->first->nodeID;
         const ID secondID    = root->second->nodeID;
         const ID firstTabID  = root->first->tabBarID;
         const ID secondTabID = root->second->tabBarID;
 
-        AssignMissingNodeIDs(root.get(), idManager);
+        docking::AssignMissingNodeIDs(root.get(), idManager);
 
         EXPECT_EQ(root->nodeID,           rootID);
         EXPECT_EQ(root->first->nodeID,    firstID);
@@ -646,7 +647,7 @@ namespace tachyon
     TEST_F(DockNodeIDTest, AssignMissingNodeIDs_NullRootIsNoOp)
     {
         // Should not crash.
-        AssignMissingNodeIDs(nullptr, idManager);
+        docking::AssignMissingNodeIDs(nullptr, idManager);
         SUCCEED();
     }
 
@@ -657,40 +658,40 @@ namespace tachyon
     TEST(DockDropZone, OutsideReturnsNone)
     {
         IntRect rect { 100, 100, 200, 200 };
-        EXPECT_EQ(ComputeDropZone(rect, { 50, 150 }),  DockDropZone::None);
-        EXPECT_EQ(ComputeDropZone(rect, { 350, 150 }), DockDropZone::None);
-        EXPECT_EQ(ComputeDropZone(rect, { 150, 50 }),  DockDropZone::None);
-        EXPECT_EQ(ComputeDropZone(rect, { 150, 350 }), DockDropZone::None);
+        EXPECT_EQ(docking::ComputeDropZone(rect, { 50, 150 }),  docking::DockDropZone::None);
+        EXPECT_EQ(docking::ComputeDropZone(rect, { 350, 150 }), docking::DockDropZone::None);
+        EXPECT_EQ(docking::ComputeDropZone(rect, { 150, 50 }),  docking::DockDropZone::None);
+        EXPECT_EQ(docking::ComputeDropZone(rect, { 150, 350 }), docking::DockDropZone::None);
     }
 
     TEST(DockDropZone, CenterZone)
     {
         IntRect rect { 0, 0, 200, 200 };
-        EXPECT_EQ(ComputeDropZone(rect, { 100, 100 }), DockDropZone::Center);
+        EXPECT_EQ(docking::ComputeDropZone(rect, { 100, 100 }), docking::DockDropZone::Center);
     }
 
     TEST(DockDropZone, LeftStrip)
     {
         IntRect rect { 0, 0, 200, 200 };
-        EXPECT_EQ(ComputeDropZone(rect, { 10, 100 }), DockDropZone::Left);
+        EXPECT_EQ(docking::ComputeDropZone(rect, { 10, 100 }), docking::DockDropZone::Left);
     }
 
     TEST(DockDropZone, RightStrip)
     {
         IntRect rect { 0, 0, 200, 200 };
-        EXPECT_EQ(ComputeDropZone(rect, { 190, 100 }), DockDropZone::Right);
+        EXPECT_EQ(docking::ComputeDropZone(rect, { 190, 100 }), docking::DockDropZone::Right);
     }
 
     TEST(DockDropZone, TopStrip)
     {
         IntRect rect { 0, 0, 200, 200 };
-        EXPECT_EQ(ComputeDropZone(rect, { 100, 10 }), DockDropZone::Top);
+        EXPECT_EQ(docking::ComputeDropZone(rect, { 100, 10 }), docking::DockDropZone::Top);
     }
 
     TEST(DockDropZone, BottomStrip)
     {
         IntRect rect { 0, 0, 200, 200 };
-        EXPECT_EQ(ComputeDropZone(rect, { 100, 190 }), DockDropZone::Bottom);
+        EXPECT_EQ(docking::ComputeDropZone(rect, { 100, 190 }), docking::DockDropZone::Bottom);
     }
 
     // ============================================================================
@@ -699,26 +700,26 @@ namespace tachyon
 
     TEST(DockFindNodeOwner, ReturnsRoot)
     {
-        auto root = MakeLeaf({ ID::Invalid() });
-        auto* owner = FindNodeOwner(root, root.get());
+        auto root = docking::MakeLeaf({ ID::Invalid() });
+        auto* owner = docking::FindNodeOwner(root, root.get());
         ASSERT_NE(owner, nullptr);
         EXPECT_EQ(owner->get(), root.get());
     }
 
     TEST(DockFindNodeOwner, ReturnsChild)
     {
-        auto root = MakeSplit(DockSplitMode::LeftPinned, 100, MakeLeaf(), MakeLeaf());
-        DockNode* secondChild = root->second.get();
-        auto* owner = FindNodeOwner(root, secondChild);
+        auto root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 100, docking::MakeLeaf(), docking::MakeLeaf());
+        docking::DockNode* secondChild = root->second.get();
+        auto* owner = docking::FindNodeOwner(root, secondChild);
         ASSERT_NE(owner, nullptr);
         EXPECT_EQ(owner->get(), secondChild);
     }
 
     TEST(DockFindNodeOwner, ReturnsNullForUnknown)
     {
-        auto root = MakeLeaf();
-        DockNode detached;
-        EXPECT_EQ(FindNodeOwner(root, &detached), nullptr);
+        auto root = docking::MakeLeaf();
+        docking::DockNode detached;
+        EXPECT_EQ(docking::FindNodeOwner(root, &detached), nullptr);
     }
 
     // ============================================================================
@@ -727,14 +728,14 @@ namespace tachyon
 
     TEST(DockSplitAtZone, LeftCreatesHorizontalSplit)
     {
-        auto root = MakeLeaf({ ID::Invalid() });
+        auto root = docking::MakeLeaf({ ID::Invalid() });
         ID panelID;
         panelID.value.integer = 42;
-        DockNode* newLeaf = SplitLeafAtZone(root, panelID, DockDropZone::Left);
+        docking::DockNode* newLeaf = docking::SplitLeafAtZone(root, panelID, docking::DockDropZone::Left);
 
         ASSERT_NE(newLeaf, nullptr);
         EXPECT_FALSE(root->isLeaf);
-        EXPECT_EQ(root->mode, DockSplitMode::LeftPinned);
+        EXPECT_EQ(root->mode, docking::DockSplitMode::LeftPinned);
         EXPECT_EQ(root->first.get(), newLeaf);
         EXPECT_EQ(newLeaf->panelIds.size(), 1u);
         EXPECT_EQ(newLeaf->panelIds[0], panelID);
@@ -743,35 +744,35 @@ namespace tachyon
 
     TEST(DockSplitAtZone, RightCreatesHorizontalSplit)
     {
-        auto root = MakeLeaf({ ID::Invalid() });
+        auto root = docking::MakeLeaf({ ID::Invalid() });
         ID panelID;
         panelID.value.integer = 42;
-        DockNode* newLeaf = SplitLeafAtZone(root, panelID, DockDropZone::Right);
+        docking::DockNode* newLeaf = docking::SplitLeafAtZone(root, panelID, docking::DockDropZone::Right);
 
-        EXPECT_EQ(root->mode, DockSplitMode::RightPinned);
+        EXPECT_EQ(root->mode, docking::DockSplitMode::RightPinned);
         EXPECT_EQ(root->second.get(), newLeaf);
         EXPECT_TRUE(root->first->isLeaf);
     }
 
     TEST(DockSplitAtZone, TopCreatesVerticalSplit)
     {
-        auto root = MakeLeaf({ ID::Invalid() });
+        auto root = docking::MakeLeaf({ ID::Invalid() });
         ID panelID;
         panelID.value.integer = 42;
-        DockNode* newLeaf = SplitLeafAtZone(root, panelID, DockDropZone::Top);
+        docking::DockNode* newLeaf = docking::SplitLeafAtZone(root, panelID, docking::DockDropZone::Top);
 
-        EXPECT_EQ(root->mode, DockSplitMode::TopPinned);
+        EXPECT_EQ(root->mode, docking::DockSplitMode::TopPinned);
         EXPECT_EQ(root->first.get(), newLeaf);
     }
 
     TEST(DockSplitAtZone, BottomCreatesVerticalSplit)
     {
-        auto root = MakeLeaf({ ID::Invalid() });
+        auto root = docking::MakeLeaf({ ID::Invalid() });
         ID panelID;
         panelID.value.integer = 42;
-        DockNode* newLeaf = SplitLeafAtZone(root, panelID, DockDropZone::Bottom);
+        docking::DockNode* newLeaf = docking::SplitLeafAtZone(root, panelID, docking::DockDropZone::Bottom);
 
-        EXPECT_EQ(root->mode, DockSplitMode::BottomPinned);
+        EXPECT_EQ(root->mode, docking::DockSplitMode::BottomPinned);
         EXPECT_EQ(root->second.get(), newLeaf);
     }
 
@@ -783,9 +784,9 @@ namespace tachyon
 
     namespace
     {
-        // Simulate what Application::TransferPanel does to a DockNode:
+        // Simulate what Application::TransferPanel does to a docking::DockNode:
         // remove panelID from the source node's panelIds, fix selectedTab.
-        void SimulateTransferPanel(ID panelID, DockNode* sourceNode)
+        void SimulateTransferPanel(ID panelID, docking::DockNode* sourceNode)
         {
             auto it = std::find(sourceNode->panelIds.begin(), sourceNode->panelIds.end(), panelID);
             if (it == sourceNode->panelIds.end()) return;
@@ -801,7 +802,7 @@ namespace tachyon
         }
 
         // Count total leaves in a tree.
-        int CountLeaves(const DockNode* n)
+        int CountLeaves(const docking::DockNode* n)
         {
             if (!n) return 0;
             if (n->isLeaf) return 1;
@@ -809,7 +810,7 @@ namespace tachyon
         }
 
         // Count total panels across all leaves.
-        int CountTotalPanels(const DockNode* n)
+        int CountTotalPanels(const docking::DockNode* n)
         {
             if (!n) return 0;
             if (n->isLeaf) return (int)n->panelIds.size();
@@ -817,7 +818,7 @@ namespace tachyon
         }
 
         // Verify no panel ID appears more than once across all leaves.
-        void CollectPanelIDs(const DockNode* n, std::vector<ID>& out)
+        void CollectPanelIDs(const docking::DockNode* n, std::vector<ID>& out)
         {
             if (!n) return;
             if (n->isLeaf) {
@@ -828,7 +829,7 @@ namespace tachyon
             CollectPanelIDs(n->second.get(), out);
         }
 
-        void ExpectNoDuplicatePanels(const DockNode* root)
+        void ExpectNoDuplicatePanels(const docking::DockNode* root)
         {
             std::vector<ID> ids;
             CollectPanelIDs(root, ids);
@@ -848,12 +849,12 @@ namespace tachyon
         ID p3 = MakePanelID(3), p4 = MakePanelID(4), p5 = MakePanelID(5);
         ID p6 = MakePanelID(6), p7 = MakePanelID(7), p8 = MakePanelID(8);
 
-        auto root = MakeSplit(DockSplitMode::LeftPinned, 220,
-                              MakeLeaf({p1, p2}),
-                              MakeLeaf({p3, p4, p5, p6, p7, p8}));
+        auto root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 220,
+                              docking::MakeLeaf({p1, p2}),
+                              docking::MakeLeaf({p3, p4, p5, p6, p7, p8}));
 
-        DockNode* leftLeaf = root->first.get();
-        DockNode* rightLeaf = root->second.get();
+        docking::DockNode* leftLeaf = root->first.get();
+        docking::DockNode* rightLeaf = root->second.get();
 
         // Drag p3 from rightLeaf, drop on LEFT edge of rightLeaf
         ID draggedPanel = p3;
@@ -865,16 +866,16 @@ namespace tachyon
                   rightLeaf->panelIds.end()) << "p3 should be removed from right leaf";
 
         // Split right leaf at Left zone
-        auto* ownerPtr = FindNodeOwner(root, rightLeaf);
+        auto* ownerPtr = docking::FindNodeOwner(root, rightLeaf);
         ASSERT_NE(ownerPtr, nullptr);
         EXPECT_EQ(ownerPtr, &root->second) << "Owner should be root->second";
 
-        DockNode* newLeaf = SplitLeafAtZone(*ownerPtr, draggedPanel, DockDropZone::Left);
+        docking::DockNode* newLeaf = docking::SplitLeafAtZone(*ownerPtr, draggedPanel, docking::DockDropZone::Left);
         ASSERT_NE(newLeaf, nullptr);
 
         // root->second is now a split, NOT the old rightLeaf
         EXPECT_FALSE(root->second->isLeaf);
-        EXPECT_EQ(root->second->mode, DockSplitMode::LeftPinned);
+        EXPECT_EQ(root->second->mode, docking::DockSplitMode::LeftPinned);
 
         // The inner split's first child is the new leaf (zone=Left -> newIsFirst)
         EXPECT_EQ(root->second->first.get(), newLeaf);
@@ -896,7 +897,7 @@ namespace tachyon
         ExpectNoDuplicatePanels(root.get());
 
         // CollapseEmptyLeaves should be a no-op (no empty leaves)
-        CollapseEmptyLeaves(root);
+        docking::CollapseEmptyLeaves(root);
         EXPECT_EQ(CountLeaves(root.get()), 3);
         EXPECT_EQ(CountTotalPanels(root.get()), 8);
     }
@@ -907,27 +908,27 @@ namespace tachyon
         ID p1 = MakePanelID(1), p2 = MakePanelID(2);
         ID p3 = MakePanelID(3), p4 = MakePanelID(4), p5 = MakePanelID(5);
 
-        auto root = MakeSplit(DockSplitMode::LeftPinned, 220,
-                              MakeLeaf({p1, p2}),
-                              MakeLeaf({p3, p4, p5}));
+        auto root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 220,
+                              docking::MakeLeaf({p1, p2}),
+                              docking::MakeLeaf({p3, p4, p5}));
 
-        DockNode* leftLeaf = root->first.get();
-        DockNode* rightLeaf = root->second.get();
+        docking::DockNode* leftLeaf = root->first.get();
+        docking::DockNode* rightLeaf = root->second.get();
 
         // Drag p3 from rightLeaf, drop on RIGHT edge of leftLeaf
         SimulateTransferPanel(p3, rightLeaf);
         EXPECT_EQ(rightLeaf->panelIds.size(), 2u);
 
-        auto* ownerPtr = FindNodeOwner(root, leftLeaf);
+        auto* ownerPtr = docking::FindNodeOwner(root, leftLeaf);
         ASSERT_NE(ownerPtr, nullptr);
         EXPECT_EQ(ownerPtr, &root->first);
 
-        DockNode* newLeaf = SplitLeafAtZone(*ownerPtr, p3, DockDropZone::Right);
+        docking::DockNode* newLeaf = docking::SplitLeafAtZone(*ownerPtr, p3, docking::DockDropZone::Right);
         ASSERT_NE(newLeaf, nullptr);
 
         // root->first is now a split
         EXPECT_FALSE(root->first->isLeaf);
-        EXPECT_EQ(root->first->mode, DockSplitMode::RightPinned);
+        EXPECT_EQ(root->first->mode, docking::DockSplitMode::RightPinned);
 
         // Right zone -> existing is first, new is second
         EXPECT_EQ(root->first->first.get(), leftLeaf);
@@ -950,12 +951,12 @@ namespace tachyon
     {
         ID p1 = MakePanelID(1), p2 = MakePanelID(2), p3 = MakePanelID(3);
 
-        auto root = MakeSplit(DockSplitMode::LeftPinned, 220,
-                              MakeLeaf({p1}),
-                              MakeLeaf({p2, p3}));
+        auto root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 220,
+                              docking::MakeLeaf({p1}),
+                              docking::MakeLeaf({p2, p3}));
 
-        DockNode* leftLeaf = root->first.get();
-        DockNode* rightLeaf = root->second.get();
+        docking::DockNode* leftLeaf = root->first.get();
+        docking::DockNode* rightLeaf = root->second.get();
 
         // Drag p1 (the only panel in leftLeaf) to right leaf's tab bar
         SimulateTransferPanel(p1, leftLeaf);
@@ -963,7 +964,7 @@ namespace tachyon
         rightLeaf->panelIds.push_back(p1);
 
         // Collapse should promote rightLeaf as root
-        CollapseEmptyLeaves(root);
+        docking::CollapseEmptyLeaves(root);
         EXPECT_TRUE(root->isLeaf);
         EXPECT_EQ(root->panelIds.size(), 3u);
         EXPECT_EQ(CountTotalPanels(root.get()), 3);
@@ -974,15 +975,15 @@ namespace tachyon
     {
         ID p1 = MakePanelID(1);
 
-        auto root = MakeLeaf({p1});
-        DockNode* leaf = root.get();
+        auto root = docking::MakeLeaf({p1});
+        docking::DockNode* leaf = root.get();
 
         SimulateTransferPanel(p1, leaf);
         EXPECT_TRUE(leaf->panelIds.empty());
 
-        auto* ownerPtr = FindNodeOwner(root, leaf);
+        auto* ownerPtr = docking::FindNodeOwner(root, leaf);
         ASSERT_NE(ownerPtr, nullptr);
-        SplitLeafAtZone(*ownerPtr, p1, DockDropZone::Bottom);
+        docking::SplitLeafAtZone(*ownerPtr, p1, docking::DockDropZone::Bottom);
 
         // Bottom zone: existing is first, new is second ->
         // first=empty_leaf, second=new_leaf(p1)
@@ -991,7 +992,7 @@ namespace tachyon
         EXPECT_TRUE(root->first->panelIds.empty());
 
         // Collapse: empty first child -> promote second
-        CollapseEmptyLeaves(root);
+        docking::CollapseEmptyLeaves(root);
         EXPECT_TRUE(root->isLeaf);
         EXPECT_EQ(root->panelIds.size(), 1u);
         EXPECT_EQ(root->panelIds[0], p1);
@@ -1002,24 +1003,24 @@ namespace tachyon
     {
         ID p1 = MakePanelID(1), p2 = MakePanelID(2), p3 = MakePanelID(3);
 
-        auto root = MakeLeaf({p1, p2, p3});
+        auto root = docking::MakeLeaf({p1, p2, p3});
 
         // First split: drop p1 on Left
         SimulateTransferPanel(p1, root.get());
-        SplitLeafAtZone(root, p1, DockDropZone::Left);
+        docking::SplitLeafAtZone(root, p1, docking::DockDropZone::Left);
         EXPECT_EQ(CountLeaves(root.get()), 2);
         EXPECT_EQ(CountTotalPanels(root.get()), 3);
 
         // Now root is HSplit(leaf[p1], leaf[p2,p3])
         // Second split: drop p2 on Top of the right leaf
-        DockNode* rightLeaf = root->second.get();
+        docking::DockNode* rightLeaf = root->second.get();
         ASSERT_TRUE(rightLeaf->isLeaf);
         ASSERT_EQ(rightLeaf->panelIds.size(), 2u);
 
         SimulateTransferPanel(p2, rightLeaf);
-        auto* ownerPtr = FindNodeOwner(root, rightLeaf);
+        auto* ownerPtr = docking::FindNodeOwner(root, rightLeaf);
         ASSERT_NE(ownerPtr, nullptr);
-        SplitLeafAtZone(*ownerPtr, p2, DockDropZone::Top);
+        docking::SplitLeafAtZone(*ownerPtr, p2, docking::DockDropZone::Top);
 
         // Now: HSplit(leaf[p1], VSplit(leaf[p2], leaf[p3]))
         EXPECT_EQ(CountLeaves(root.get()), 3);
@@ -1027,7 +1028,7 @@ namespace tachyon
         ExpectNoDuplicatePanels(root.get());
 
         EXPECT_FALSE(root->second->isLeaf);
-        EXPECT_EQ(root->second->mode, DockSplitMode::TopPinned);
+        EXPECT_EQ(root->second->mode, docking::DockSplitMode::TopPinned);
         EXPECT_EQ(root->second->first->panelIds.size(), 1u);
         EXPECT_EQ(root->second->first->panelIds[0], p2);
         EXPECT_EQ(root->second->second->panelIds.size(), 1u);
@@ -1039,14 +1040,14 @@ namespace tachyon
     {
         ID p1 = MakePanelID(1), p2 = MakePanelID(2), p3 = MakePanelID(3);
 
-        auto root = MakeSplit(DockSplitMode::LeftPinned, 200,
-            MakeLeaf({p1}),
-            MakeSplit(DockSplitMode::TopPinned, 150,
-                MakeLeaf({p2}),
-                MakeLeaf({p3})));
+        auto root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 200,
+            docking::MakeLeaf({p1}),
+            docking::MakeSplit(docking::DockSplitMode::TopPinned, 150,
+                docking::MakeLeaf({p2}),
+                docking::MakeLeaf({p3})));
 
-        DockNode* deepLeaf = root->second->second.get();
-        auto* owner = FindNodeOwner(root, deepLeaf);
+        docking::DockNode* deepLeaf = root->second->second.get();
+        auto* owner = docking::FindNodeOwner(root, deepLeaf);
         ASSERT_NE(owner, nullptr);
         EXPECT_EQ(owner->get(), deepLeaf);
         EXPECT_EQ(owner, &root->second->second);
@@ -1056,14 +1057,14 @@ namespace tachyon
     TEST(DockSplitAtZone, PreservesSplitSize)
     {
         ID p1 = MakePanelID(1), p2 = MakePanelID(2);
-        auto root = MakeLeaf({p1});
+        auto root = docking::MakeLeaf({p1});
 
-        SplitLeafAtZone(root, p2, DockDropZone::Left, 150);
+        docking::SplitLeafAtZone(root, p2, docking::DockDropZone::Left, 150);
         EXPECT_EQ(root->splitSize, 150);
 
         // Default splitSize
-        auto root2 = MakeLeaf({p1});
-        SplitLeafAtZone(root2, p2, DockDropZone::Right);
+        auto root2 = docking::MakeLeaf({p1});
+        docking::SplitLeafAtZone(root2, p2, docking::DockDropZone::Right);
         EXPECT_EQ(root2->splitSize, 200); // default
     }
 
@@ -1098,16 +1099,16 @@ namespace tachyon
             return names;
         }
 
-        std::unique_ptr<DockNode> SampleTree(const PanelNames& n)
+        std::unique_ptr<docking::DockNode> SampleTree(const PanelNames& n)
         {
-            return MakeSplit(DockSplitMode::BottomPinned, 260,
-                MakeSplit(DockSplitMode::LeftPinned, 300, MakeLeaf({n.ids.at("Hierarchy")}),
-                    MakeSplit(DockSplitMode::RightPinned, 360, MakeLeaf({n.ids.at("Viewport")}), MakeLeaf({n.ids.at("Inspector")}))),
-                MakeSplit(DockSplitMode::LeftPinned, 520, MakeLeaf({n.ids.at("Project")}),
-                    MakeLeaf({n.ids.at("Diagnostics"), n.ids.at("Tasks")})), 240, 140);
+            return docking::MakeSplit(docking::DockSplitMode::BottomPinned, 260,
+                docking::MakeSplit(docking::DockSplitMode::LeftPinned, 300, docking::MakeLeaf({n.ids.at("Hierarchy")}),
+                    docking::MakeSplit(docking::DockSplitMode::RightPinned, 360, docking::MakeLeaf({n.ids.at("Viewport")}), docking::MakeLeaf({n.ids.at("Inspector")}))),
+                docking::MakeSplit(docking::DockSplitMode::LeftPinned, 520, docking::MakeLeaf({n.ids.at("Project")}),
+                    docking::MakeLeaf({n.ids.at("Diagnostics"), n.ids.at("Tasks")})), 240, 140);
         }
 
-        bool SameTree(const DockNode* a, const DockNode* b)
+        bool SameTree(const docking::DockNode* a, const docking::DockNode* b)
         {
             if (a == nullptr || b == nullptr) return a == b;
             if (a->isLeaf != b->isLeaf) return false;
@@ -1123,8 +1124,8 @@ namespace tachyon
         auto names = Names();
         auto tree = SampleTree(names);
         tree->second->second->selectedTab = 1;
-        const std::string text = SerializeDockTree(*tree, names.keyOf());
-        const auto restored = ParseDockTree(text, names.idOf());
+        const std::string text = docking::SerializeDockTree(*tree, names.keyOf());
+        const auto restored = docking::ParseDockTree(text, names.idOf());
         ASSERT_NE(restored, nullptr);
         EXPECT_TRUE(SameTree(tree.get(), restored.get()));
     }
@@ -1135,53 +1136,53 @@ namespace tachyon
     {
         auto names = Names();
         auto tree = SampleTree(names);
-        const std::string oneRow = SerializeDockTree(*tree, names.keyOf());
+        const std::string oneRow = docking::SerializeDockTree(*tree, names.keyOf());
         EXPECT_EQ(oneRow.find("rows"), std::string::npos);
-        const auto fromOneRow = ParseDockTree(oneRow, names.idOf());
+        const auto fromOneRow = docking::ParseDockTree(oneRow, names.idOf());
         ASSERT_NE(fromOneRow, nullptr);
         EXPECT_EQ(fromOneRow->second->second->tabLayout, TabBarLayout::OneRow);
 
         tree->second->second->tabLayout = TabBarLayout::Rows;
-        const std::string text = SerializeDockTree(*tree, names.keyOf());
-        const auto restored = ParseDockTree(text, names.idOf());
+        const std::string text = docking::SerializeDockTree(*tree, names.keyOf());
+        const auto restored = docking::ParseDockTree(text, names.idOf());
         ASSERT_NE(restored, nullptr);
         EXPECT_TRUE(SameTree(tree.get(), restored.get()));
         EXPECT_EQ(restored->second->second->tabLayout, TabBarLayout::Rows);
         EXPECT_EQ(restored->first->first->tabLayout, TabBarLayout::OneRow);
 
-        EXPECT_EQ(ParseDockTree(R"({"tabs":["Hierarchy"],"selected":0,"columns":1})", names.idOf()), nullptr)
+        EXPECT_EQ(docking::ParseDockTree(R"({"tabs":["Hierarchy"],"selected":0,"columns":1})", names.idOf()), nullptr)
             << "an unknown key after the selection";
     }
 
     TEST(DockLayoutIO, DropsPanelsThatNoLongerExistAndCollapses)
     {
         auto names = Names();
-        const std::string text = SerializeDockTree(*SampleTree(names), names.keyOf());
+        const std::string text = docking::SerializeDockTree(*SampleTree(names), names.keyOf());
         names.ids.erase("Viewport");
-        const auto restored = ParseDockTree(text, names.idOf());
+        const auto restored = docking::ParseDockTree(text, names.idOf());
         ASSERT_NE(restored, nullptr);
         std::vector<ID> all;
         for (const auto& [name, id] : names.ids) all.push_back(id);
-        EXPECT_TRUE(UnplacedPanels(*restored, all).empty());   // every surviving panel is still placed
+        EXPECT_TRUE(docking::UnplacedPanels(*restored, all).empty());   // every surviving panel is still placed
         EXPECT_FALSE(restored->first->first->isLeaf == false && restored->first->first->first == nullptr);
     }
 
     TEST(DockLayoutIO, ReportsPanelsAddedSinceTheLayoutWasSaved)
     {
         auto names = Names();
-        auto small = MakeSplit(DockSplitMode::LeftPinned, 200, MakeLeaf({names.ids.at("Hierarchy")}), MakeLeaf({names.ids.at("Viewport")}));
-        const std::string text = SerializeDockTree(*small, names.keyOf());
-        const auto restored = ParseDockTree(text, names.idOf());
+        auto small = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 200, docking::MakeLeaf({names.ids.at("Hierarchy")}), docking::MakeLeaf({names.ids.at("Viewport")}));
+        const std::string text = docking::SerializeDockTree(*small, names.keyOf());
+        const auto restored = docking::ParseDockTree(text, names.idOf());
         ASSERT_NE(restored, nullptr);
         std::vector<ID> all;
         for (const auto& [name, id] : names.ids) all.push_back(id);
-        EXPECT_EQ(UnplacedPanels(*restored, all).size(), 4u);
+        EXPECT_EQ(docking::UnplacedPanels(*restored, all).size(), 4u);
     }
 
     TEST(DockLayoutIO, RepeatedKeyIsPlacedOnce)
     {
         auto names = Names();
-        const auto restored = ParseDockTree(R"({"tabs":["Viewport","Viewport","Tasks"],"selected":2})", names.idOf());
+        const auto restored = docking::ParseDockTree(R"({"tabs":["Viewport","Viewport","Tasks"],"selected":2})", names.idOf());
         ASSERT_NE(restored, nullptr);
         ASSERT_TRUE(restored->isLeaf);
         EXPECT_EQ(restored->panelIds.size(), 2u);
@@ -1193,7 +1194,7 @@ namespace tachyon
     TEST(DockLayoutIO, SelectionFollowsThePanelWhenAnEarlierTabIsMissing)
     {
         auto names = Names();
-        const auto restored = ParseDockTree(R"({"tabs":["Gone","Viewport","Tasks"],"selected":1})", names.idOf());
+        const auto restored = docking::ParseDockTree(R"({"tabs":["Gone","Viewport","Tasks"],"selected":1})", names.idOf());
         ASSERT_NE(restored, nullptr);
         ASSERT_EQ(restored->panelIds.size(), 2u);
         EXPECT_EQ(restored->panelIds[size_t(restored->selectedTab)], names.ids.at("Viewport"));
@@ -1204,11 +1205,11 @@ namespace tachyon
     TEST(DockLayoutIO, MissingSelectedPanelSelectsItsNeighbour)
     {
         auto names = Names();
-        auto next = ParseDockTree(R"({"tabs":["Viewport","Gone","Tasks"],"selected":1})", names.idOf());
+        auto next = docking::ParseDockTree(R"({"tabs":["Viewport","Gone","Tasks"],"selected":1})", names.idOf());
         ASSERT_NE(next, nullptr);
         EXPECT_EQ(next->panelIds[size_t(next->selectedTab)], names.ids.at("Tasks"));
 
-        auto prev = ParseDockTree(R"({"tabs":["Viewport","Tasks","Gone"],"selected":2})", names.idOf());
+        auto prev = docking::ParseDockTree(R"({"tabs":["Viewport","Tasks","Gone"],"selected":2})", names.idOf());
         ASSERT_NE(prev, nullptr);
         EXPECT_EQ(prev->panelIds[size_t(prev->selectedTab)], names.ids.at("Tasks"));
     }
@@ -1219,16 +1220,16 @@ namespace tachyon
         for (const char* bad : {"", "{", "[]", R"({"tabs":["Viewport"]})", R"({"tabs":["Nope"],"selected":0})",
                  R"({"split":"Sideways","size":1,"minFirst":1,"minSecond":1,"first":{"tabs":["Viewport"],"selected":0},"second":{"tabs":["Tasks"],"selected":0}})",
                  R"({"tabs":["Viewport"],"selected":0} trailing)"})
-            EXPECT_EQ(ParseDockTree(bad, names.idOf()), nullptr) << bad;
+            EXPECT_EQ(docking::ParseDockTree(bad, names.idOf()), nullptr) << bad;
         std::string deep;
         for (int i = 0; i < 40; ++i) deep += R"({"split":"LeftPinned","size":1,"minFirst":1,"minSecond":1,"first":)";
-        EXPECT_EQ(ParseDockTree(deep, names.idOf()), nullptr);
+        EXPECT_EQ(docking::ParseDockTree(deep, names.idOf()), nullptr);
     }
 
     TEST(DockLayoutIO, MutatedTextNeverCrashes)
     {
         auto names = Names();
-        const std::string text = SerializeDockTree(*SampleTree(names), names.keyOf());
+        const std::string text = docking::SerializeDockTree(*SampleTree(names), names.keyOf());
         std::mt19937 rng(5);
         int accepted = 0;
         for (int round = 0; round < 3000; ++round)
@@ -1241,7 +1242,7 @@ namespace tachyon
                 else if (rng() % 2 == 0) copy.erase(at, 1 + rng() % 6);
                 else copy.insert(at, 1, "{}[]\":,0-"[rng() % 9]);
             }
-            if (ParseDockTree(copy, names.idOf())) ++accepted;
+            if (docking::ParseDockTree(copy, names.idOf())) ++accepted;
         }
         EXPECT_LT(accepted, 3000);
     }
@@ -1253,8 +1254,8 @@ namespace tachyon
         for (const char* bad : { R"({"tabs":["Viewport"],"selected":-})",
                                  R"({"split":"LeftPinned","size":-,"minFirst":1,"minSecond":1,"first":{"tabs":["Viewport"],"selected":0},"second":{"tabs":["Tasks"],"selected":0}})" })
         {
-            std::unique_ptr<DockNode> restored;
-            EXPECT_NO_THROW(restored = ParseDockTree(bad, names.idOf())) << bad;
+            std::unique_ptr<docking::DockNode> restored;
+            EXPECT_NO_THROW(restored = docking::ParseDockTree(bad, names.idOf())) << bad;
             EXPECT_EQ(restored, nullptr) << bad;
         }
     }
@@ -1263,9 +1264,9 @@ namespace tachyon
     // ---- Tab drop position ----
 
     // Two wrapped rows of tabs, 24 high with a 4 px gap: [0 1 2] at y 0, [3 4] at y 28.
-    static tachyon::DockNode WrappedTabs()
+    static tachyon::docking::DockNode WrappedTabs()
     {
-        tachyon::DockNode leaf;
+        tachyon::docking::DockNode leaf;
         leaf.cachedTabRects = { { 0, 0, 80, 24 }, { 82, 0, 80, 24 }, { 164, 0, 80, 24 },
                                 { 0, 28, 80, 24 }, { 82, 28, 80, 24 } };
         return leaf;
@@ -1274,10 +1275,10 @@ namespace tachyon
     TEST(TabInsertion, OnARowItGoesBetweenTheTabsAroundTheCursor)
     {
         const auto leaf = WrappedTabs();
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 10, 10 }), 0);
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 100, 10 }), 1);
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 230, 10 }), 3);
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 100, 40 }), 4);
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 10, 10 }), 0);
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 100, 10 }), 1);
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 230, 10 }), 3);
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 100, 40 }), 4);
     }
 
     // The gap between wrapped rows belongs to the nearest row, not to "after the row
@@ -1285,8 +1286,8 @@ namespace tachyon
     TEST(TabInsertion, TheGapBetweenRowsCountsAsTheNearestRow)
     {
         const auto leaf = WrappedTabs();
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 10, 25 }), 0) << "just under row 1";
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 10, 27 }), 3) << "just over row 2";
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 10, 25 }), 0) << "just under row 1";
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 10, 27 }), 3) << "just over row 2";
     }
 
     // Above the first row (the tab bar's top padding) is the first row: dropping over
@@ -1294,8 +1295,8 @@ namespace tachyon
     TEST(TabInsertion, AboveTheFirstRowCountsAsTheFirstRow)
     {
         const auto leaf = WrappedTabs();
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 100, -3 }), 1);
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 150, -3 }), 2);
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 100, -3 }), 1);
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 150, -3 }), 2);
     }
 
     // Below the last row is the last row: under a tab it goes next to that tab (not to
@@ -1303,20 +1304,20 @@ namespace tachyon
     TEST(TabInsertion, BelowTheLastRowCountsAsTheLastRow)
     {
         const auto leaf = WrappedTabs();
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 10, 60 }),  3);
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 100, 60 }), 4);
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 300, 60 }), 5);
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 10, 60 }),  3);
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 100, 60 }), 4);
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 300, 60 }), 5);
     }
 
     // Tabs in the overflow list have an empty rect: the drop goes between the tabs in the bar,
     // and an empty rect at the bar's corner doesn't count as a row above the cursor.
     TEST(TabInsertion, TabsInTheOverflowListAreSkipped)
     {
-        tachyon::DockNode leaf;
+        tachyon::docking::DockNode leaf;
         leaf.cachedTabRects = { { 0, 10, 80, 24 }, { 82, 10, 80, 24 }, {}, {}, { 164, 10, 80, 24 } };
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 10, 20 }),  0);
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 150, 20 }), 2) << "after tab 1, before the hidden ones";
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 230, 20 }), 5) << "after the last tab in the bar";
-        EXPECT_EQ(tachyon::TabInsertionIndex(leaf, { 10, 40 }),  0) << "below the bar is its row, not past an empty rect";
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 10, 20 }),  0);
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 150, 20 }), 2) << "after tab 1, before the hidden ones";
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 230, 20 }), 5) << "after the last tab in the bar";
+        EXPECT_EQ(tachyon::docking::TabInsertionIndex(leaf, { 10, 40 }),  0) << "below the bar is its row, not past an empty rect";
     }
 }

@@ -14,6 +14,7 @@
 #include <gui_core/elements/gui_element_storage.h>
 #include <gui_core/graphics/gui_custom_draw_context.h>
 #include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 
 #include <vector>
 
@@ -35,12 +36,14 @@ namespace tachyon
         protected:
             SettingsHostApp app;
             views::Context viewsContext;
+            docking::Context dockingContext;
             tachyon::views::TableState state;
             std::vector<tachyon::views::VirtualTableColumn> cols;
 
             void SetUp() override
             {
                 ASSERT_TRUE(app.Initialize());
+                docking::Install(app, dockingContext);
                 cols.resize(2);
                 cols[0].column = { .header = "Name", .initialWidth = 120, .minWidth = 40, .maxWidth = 400 };
                 cols[0].generateCell = [this](int r) { (void)r; views::Cell(app, viewsContext, "name"); };
@@ -212,7 +215,7 @@ namespace tachyon
 
                 tachyon::Element sizer{};
                 sizer.id       = app.idManager.AllocateDynamicID("catSizer");
-                sizer.styleRef = app.theme.dockSizerHorzStyleRef;
+                sizer.styleRef = docking::GetStyles(app, dockingContext).dockSizerHorzStyleRef;
                 sizer.state    = app.guiStateManager.GetCurrentState(sizer.id);
                 sizer.eventHandler = tachyon::MakeHorizontalSizerHandler(
                     app.guiStateManager, app.elementStorage, catWidth, 100, 400);
@@ -244,7 +247,7 @@ namespace tachyon
                               app.theme.flexFillRowStyleRef,
                               tachyon::LayoutOverride{}.Size(900, 400).NoGrow().NoShrink());
                 app.BeginArea(app.idManager.AllocateDynamicID("dockContent"),
-                              app.theme.dockContentStyleRef,
+                              docking::GetStyles(app, dockingContext).dockContentStyleRef,
                               tachyon::LayoutOverride{}.FlexGrow(1));
                 views::RenderSettingsPanel(app, viewsContext, sp);
                 app.EndArea(); // dockContent

@@ -4,7 +4,8 @@
 #pragma once
 
 #include <gui_controls/gui_application.h>
-#include <gui_controls/gui_dock_node.h>
+#include <gui_docking/gui_dock_node.h>
+#include <gui_docking/gui_docking.h>
 
 #include <string>
 
@@ -38,6 +39,7 @@ namespace my_app
     public:
         tachyon::Result<void> Initialize(const InitializeOptions& options = {}) override;
         void OnGUI() override;
+        void Cleanup() override;
 
         CounterPanel  counter;
         GreetingPanel greeting;
@@ -45,7 +47,8 @@ namespace my_app
     private:
         tachyon::ID            m_windowID = tachyon::ID::Invalid();
         tachyon::ID            m_dockID   = tachyon::ID::Invalid();
-        tachyon::DockingLayout m_layout;
+        tachyon::docking::DockingLayout m_layout;
+        tachyon::docking::Context       m_docking;   // docking's state: the panels' windows, drags
     };
     // [app]
 }

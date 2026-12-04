@@ -128,6 +128,25 @@ Text(selectedTab == 0 ? "Content of the first tab" : "Content of the second tab"
 
 ## Docking
 
+- Docking is in the docking library, not in `GUIApplication`:
+  - link `TachyonUI::gui_docking` and include `<gui_docking/gui_docking.h>`
+  - it's in namespace `tachyon::docking`, as are its types and functions
+    (`docking::DockingLayout`, `docking::MakeLeaf`)
+  - each function takes the app first, then a `docking::Context` your app owns, for example
+    a member of your app class
+  - it works at points of the frame `OnGUI` doesn't reach, so the app installs it once,
+    after `GUIApplication::Initialize`, and cleans it up before `GUIApplication::Cleanup`:
+
+    ```cpp
+    docking::Context dockingContext;   // a member of your app class
+
+    docking::Install(*this, dockingContext);   // in Initialize
+    docking::BeginDockingContainer(*this, dockingContext, dockID, &layout);
+    docking::Cleanup(*this, dockingContext);   // in Cleanup
+    ```
+
+  - its styles are in `docking::GetStyles(app, dockingContext)`
+
 ### BeginDockingContainer / EndDockingContainer
 
 Docking lets the user arrange the parts of a window, called panels, by dragging them
@@ -144,13 +163,13 @@ around. A panel is a part of the UI with a title, such as "Scene" or "Log".
 - Create each panel once, with `CreatePanel`. Its callback builds the panel's content.
 
 ```cpp
-ID   CreatePanel(std::unordered_map<ID, Panel>& panels, std::string title, IconID icon,
+ID   CreatePanel(GUIApplication& app, Context& context, std::unordered_map<ID, docking::Panel>& panels, std::string title, IconID icon,
                  std::function<void()> onPanelGUI, std::string panelType = {},
                  std::function<void()> onEnable = {}, std::function<void()> onDisable = {});
-bool BeginDockingContainer(ID id, DockingLayout* layout, StyleRef style, LayoutOverride&& constraints = {});
-bool BeginDockingContainer(ID id, DockingLayout* layout, LayoutOverride&& constraints = {});
-void EndDockingContainer();
-void EmitFloatingDockWindows();
+bool BeginDockingContainer(GUIApplication& app, Context& context, ID id, docking::DockingLayout* layout, StyleRef style, LayoutOverride&& constraints = {});
+bool BeginDockingContainer(GUIApplication& app, Context& context, ID id, docking::DockingLayout* layout, LayoutOverride&& constraints = {});
+void EndDockingContainer(GUIApplication& app, Context& context);
+void EmitFloatingDockWindows(GUIApplication& app, Context& context);
 ```
 
 - Build the tree with `MakeLeaf` and `MakeSplit` (`gui_dock_node.h`).
@@ -179,19 +198,19 @@ void EmitFloatingDockWindows();
 
 ```cpp
 // Once:
-const ID scene   = CreatePanel(layout.panels, "Scene",   IconID::Invalid, [this] { ScenePanel(); });
-const ID details = CreatePanel(layout.panels, "Details", IconID::Invalid, [this] { DetailsPanel(); });
-const ID log     = CreatePanel(layout.panels, "Log",     IconID::Invalid, [this] { Text("Nothing logged yet."); });
-layout.root = MakeSplit(DockSplitMode::LeftPinned, 220,
-    MakeLeaf({ scene }),
-    MakeSplit(DockSplitMode::BottomPinned, 150, MakeLeaf({ details }), MakeLeaf({ log })));
+const ID scene   = docking::CreatePanel(*this, dockingContext, layout.panels, "Scene",   IconID::Invalid, [this] { ScenePanel(); });
+const ID details = docking::CreatePanel(*this, dockingContext, layout.panels, "Details", IconID::Invalid, [this] { DetailsPanel(); });
+const ID log     = docking::CreatePanel(*this, dockingContext, layout.panels, "Log",     IconID::Invalid, [this] { Text("Nothing logged yet."); });
+layout.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 220,
+    docking::MakeLeaf({ scene }),
+    docking::MakeSplit(docking::DockSplitMode::BottomPinned, 150, docking::MakeLeaf({ details }), docking::MakeLeaf({ log })));
 
 // Each frame:
 if (BeginWindow(windowID, "Docking", theme.mainWindowStyleRef, LayoutOverride::FixedSize(900, 600).Centered()))
 {
-    BeginDockingContainer(dockID, &layout, LayoutOverride::Auto());
-    EndDockingContainer();
-    EmitFloatingDockWindows();
+    docking::BeginDockingContainer(*this, dockingContext, dockID, &layout, LayoutOverride::Auto());
+    docking::EndDockingContainer(*this, dockingContext);
+    docking::EmitFloatingDockWindows(*this, dockingContext);
 }
 EndWindow();
 ```
@@ -200,7 +219,7 @@ EndWindow();
 hidden panel isn't built, so it can let go of what it made:
 
 ```cpp
-const ID previewPanel = CreatePanel(layout.panels, "Preview", IconID::Invalid, [this] { PreviewPanel(); }, {},
+const ID previewPanel = docking::CreatePanel(*this, dockingContext, layout.panels, "Preview", IconID::Invalid, [this] { PreviewPanel(); }, {},
                                     [this] { LoadPreview(); },      // shown
                                     [this] { UnloadPreview(); });   // hidden
 ```
@@ -233,7 +252,7 @@ have run:
 layout.panels[inspector].onChanged = [this, inspector] {
     for (const ID other : inspectorPanels)
         if (other != inspector)
-            InvalidatePanel(other);   // built again next frame, with the new values
+            docking::InvalidatePanel(*this, dockingContext, other);   // built again next frame, with the new values
 };
 ```
 
@@ -246,10 +265,10 @@ A tab group's "+" sits right after its last tab when the layout has a `newTabMen
 - With documents, set `DocumentSet::newTabMenu`: every document's layout gets it.
 
 ```cpp
-layout.newTabMenu = [this](DockingLayout& in, ID leafNodeID) {
+layout.newTabMenu = [this](docking::DockingLayout& in, ID leafNodeID) {
     MenuItem("Log", [this, &in, leafNodeID] {
-        const ID log = CreatePanel(in.panels, "Log", IconID::Invalid, [this] { LogPanel(); });
-        AddPanelToLeaf(in.root.get(), leafNodeID, log);
+        const ID log = docking::CreatePanel(*this, dockingContext, in.panels, "Log", IconID::Invalid, [this] { LogPanel(); });
+        docking::AddPanelToLeaf(in.root.get(), leafNodeID, log);
     });
 };
 ```
@@ -273,7 +292,7 @@ starts. Until then, what the frame queued to draw (a viewport's scene, a custom 
 still use them.
 
 ```cpp
-(void)FloatPanel(layout, log, int2{ styleManager.Px(200), styleManager.Px(200) });
+(void)docking::FloatPanel(*this, dockingContext, layout, log, int2{ styleManager.Px(200), styleManager.Px(200) });
 ```
 
 ### Documents
@@ -331,14 +350,14 @@ What the user can do:
 
 ```cpp
 documents.onNew = [this] {
-    Document& created = CreateDocument(documents, "Untitled", ".level", "level", levelIcon);
-    created.layout.root = MakeLeaf({ CreatePanel(created.layout.panels, "Scene", IconID::Invalid, [this] { ScenePanel(); }) });
+    docking::Document& created = docking::CreateDocument(*this, dockingContext, documents, "Untitled", ".level", "level", levelIcon);
+    created.layout.root = docking::MakeLeaf({ docking::CreatePanel(*this, dockingContext, created.layout.panels, "Scene", IconID::Invalid, [this] { ScenePanel(); }) });
     documents.active = int(documents.documents.size()) - 1;
 };
-documents.onClose = [this](Document& document) {
+documents.onClose = [this](docking::Document& document) {
     if (!document.dirty)
         return true;
-    closingDocument = &document;   // member: Document* closingDocument; ask in OnGUI, then CloseDocument
+    closingDocument = &document;   // member: docking::Document* closingDocument; ask in OnGUI, then CloseDocument
     return false;
 };
 ```
@@ -368,15 +387,15 @@ document they act on:
 ```cpp
 BeginTitleBar(titleBarID);
 Text(appIconID, "T", appIconStyle);
-DocumentBar(documentsID, documents, theme.titleBarDocumentsStyleRef);
+docking::DocumentBar(*this, dockingContext, documentsID, documents, docking::GetStyles(*this, dockingContext).titleBarDocumentsStyleRef);
 EndTitleBar();
-DocumentLine(documents);
+docking::DocumentLine(*this, dockingContext, documents);
 
 BeginMenuBar(menuBarID);
 // ... File, Edit, View ...
 EndMenuBar();
 
-DocumentPanels(documents);
+docking::DocumentPanels(*this, dockingContext, documents);
 ```
 
 - Close a main window when no documents are left in it.
@@ -394,7 +413,7 @@ Saving:
 
 Restoring needs your app, since the library can't create your panels:
 
-- After `RestoreUIState`, call `TakeSavedDocuments(key)`.
+- After `RestoreUIState`, call `docking::TakeSavedDocuments(dockingContext, key)`.
 - For each window:
   - create its documents with their panels
   - lay each one out with `RestoreDocumentLayout`
@@ -406,16 +425,16 @@ Restoring needs your app, since the library can't create your panels:
 
 ```cpp
 // Initialize:
-PersistDocuments("documents", [this] { return std::vector<DocumentWindowRef>{ { mainWindowID, &documents } }; });
+docking::PersistDocuments(*this, dockingContext, "documents", [this] { return std::vector<docking::DocumentWindowRef>{ { mainWindowID, &documents } }; });
 (void)RestoreUIState(savedText);
 
 // The first frame:
-for (const SavedDocumentWindow& window : TakeSavedDocuments("documents"))
+for (const docking::SavedDocumentWindow& window : docking::TakeSavedDocuments(dockingContext, "documents"))
 {
-    for (const SavedDocument& saved : window.documents)
+    for (const docking::SavedDocument& saved : window.documents)
     {
-        Document& document = MakeMyDocument(documents, saved.name, saved.extension, saved.kind);
-        (void)RestoreDocumentLayout(document, saved, [this, &document](std::string_view type) -> std::optional<ID> {
+        docking::Document& document = MakeMyDocument(documents, saved.name, saved.extension, saved.kind);
+        (void)docking::RestoreDocumentLayout(*this, dockingContext, document, saved, [this, &document](std::string_view type) -> std::optional<ID> {
             return MakeMyPanel(document.layout, type);   // CreatePanel by type
         });
     }
@@ -424,15 +443,15 @@ for (const SavedDocumentWindow& window : TakeSavedDocuments("documents"))
 ```
 
 ```cpp
-Document& CreateDocument(DocumentSet& set, std::string name, std::string extension,
+docking::Document& CreateDocument(GUIApplication& app, Context& context, docking::DocumentSet& set, std::string name, std::string extension,
                          std::string kind, IconID icon);
-void      CloseDocument(DocumentSet& set, int index);
-void      CloseAllDocuments(DocumentSet& set);   // at exit, say
-void      Documents(ID id, DocumentSet& set, LayoutOverride&& constraints = {});
-void      DocumentBar(ID id, DocumentSet& set, StyleRef style, LayoutOverride&& constraints = LayoutOverride::Auto());
-void      DocumentLine(const DocumentSet& set, LayoutOverride&& constraints = LayoutOverride::Auto());
-void      DocumentPanels(DocumentSet& set, LayoutOverride&& constraints = LayoutOverride::Auto());
-void      EmitFloatingDockWindows(const DocumentSet& documents);
+void      CloseDocument(GUIApplication& app, Context& context, docking::DocumentSet& set, int index);
+void      CloseAllDocuments(GUIApplication& app, Context& context, docking::DocumentSet& set);   // at exit, say
+void      Documents(GUIApplication& app, Context& context, ID id, docking::DocumentSet& set, LayoutOverride&& constraints = {});
+void      DocumentBar(GUIApplication& app, Context& context, ID id, docking::DocumentSet& set, StyleRef style, LayoutOverride&& constraints = LayoutOverride::Auto());
+void      DocumentLine(GUIApplication& app, Context& context, const docking::DocumentSet& set, LayoutOverride&& constraints = LayoutOverride::Auto());
+void      DocumentPanels(GUIApplication& app, Context& context, docking::DocumentSet& set, LayoutOverride&& constraints = LayoutOverride::Auto());
+void      EmitFloatingDockWindows(GUIApplication& app, Context& context, const docking::DocumentSet& documents);
 ```
 
 - `DocumentSet` holds:
@@ -455,17 +474,17 @@ void      EmitFloatingDockWindows(const DocumentSet& documents);
 
 ```cpp
 // Once:
-Document& forest = CreateDocument(documents, "Forest", ".level", "level", levelIcon);
-forest.layout.root = MakeLeaf({ CreatePanel(forest.layout.panels, "Scene", IconID::Invalid, [this] { ScenePanel(); }) });
-Document& terrain = CreateDocument(documents, "Terrain", ".mat", "material", materialIcon);
-terrain.layout.root = MakeLeaf({ CreatePanel(terrain.layout.panels, "Graph", IconID::Invalid, [this] { GraphPanel(); }) });
+docking::Document& forest = docking::CreateDocument(*this, dockingContext, documents, "Forest", ".level", "level", levelIcon);
+forest.layout.root = docking::MakeLeaf({ docking::CreatePanel(*this, dockingContext, forest.layout.panels, "Scene", IconID::Invalid, [this] { ScenePanel(); }) });
+docking::Document& terrain = docking::CreateDocument(*this, dockingContext, documents, "Terrain", ".mat", "material", materialIcon);
+terrain.layout.root = docking::MakeLeaf({ docking::CreatePanel(*this, dockingContext, terrain.layout.panels, "Graph", IconID::Invalid, [this] { GraphPanel(); }) });
 
 // Each frame, under the title bar:
-Documents(documentsID, documents);
-EmitFloatingDockWindows(documents);
+docking::Documents(*this, dockingContext, documentsID, documents);
+docking::EmitFloatingDockWindows(*this, dockingContext, documents);
 
 // A tab dropped off the bars: a window of its own, built like the first one.
-documents.onTearOff = [this](std::unique_ptr<Document> document, int2 at) {
+documents.onTearOff = [this](std::unique_ptr<docking::Document> document, int2 at) {
     auto& window = windows.emplace_back(std::make_unique<MyDocumentWindow>());
     window->windowID = idManager.CreateStaticID();
     window->position = at;
@@ -496,10 +515,10 @@ preset puts them.
   - Call it outside the layout's `Docking`, for example at the start of the frame.
 
 ```cpp
-const std::string tree = SaveDockLayout(document.layout);
+const std::string tree = docking::SaveDockLayout(document.layout);
 
 // Later, on any document:
-(void)ApplyDockLayout(other.layout, tree, [this, &other](std::string_view title) -> std::optional<ID> {
+(void)docking::ApplyDockLayout(*this, dockingContext, other.layout, tree, [this, &other](std::string_view title) -> std::optional<ID> {
     return MakeMyPanel(other.layout, title);   // CreatePanel by title
 });
 ```
@@ -517,10 +536,10 @@ const std::string tree = SaveDockLayout(document.layout);
 - `Find(name)` returns the preset of that name, or null.
 
 ```cpp
-LayoutPresets presets;
+docking::LayoutPresets presets;
 presets.AddBuiltIn("Graph", graphTree);
-presets.Save("My layout", SaveDockLayout(document.layout));
-for (const LayoutPreset& preset : presets.All())
+presets.Save("My layout", docking::SaveDockLayout(document.layout));
+for (const docking::LayoutPreset& preset : presets.All())
     MenuItem(preset.name, [this, name = preset.name] { pendingPreset = name; });
 ```
 
@@ -535,12 +554,12 @@ double-clicked in a file view, say) gets its type's layout:
 
 ```cpp
 // A file opened: a document with its type's layout.
-Document& document = CreateDocument(documents, name, ".mat", "material", materialIcon);
-if (const LayoutPreset* preset = presets.ForFileType(document.extension))
-    (void)ApplyDockLayout(document.layout, preset->tree, makePanel);
+docking::Document& document = docking::CreateDocument(*this, dockingContext, documents, name, ".mat", "material", materialIcon);
+if (const docking::LayoutPreset* preset = presets.ForFileType(document.extension))
+    (void)docking::ApplyDockLayout(*this, dockingContext, document.layout, preset->tree, makePanel);
 ```
 
-`PersistLayoutPresets(key, presets)` keeps the saved presets and the file types in the
+`docking::PersistLayoutPresets(*this, key, presets)` keeps the saved presets and the file types in the
 saved UI state. Add the built-in presets yourself, before or after `RestoreUIState`.
 
 The showcase:
@@ -555,20 +574,20 @@ The showcase:
   [Trees and grids](trees-and-grids.md#virtualgridview)).
 
 ```cpp
-// LayoutPresets (gui_layout_presets.h)
+// docking::LayoutPresets (gui_layout_presets.h)
 void                AddBuiltIn(std::string name, std::string tree);
 bool                Save(std::string name, std::string tree);
 bool                Remove(std::string_view name);
-const LayoutPreset* Find(std::string_view name) const;
-const std::vector<LayoutPreset>& All() const;
+const docking::LayoutPreset* Find(std::string_view name) const;
+const std::vector<docking::LayoutPreset>& All() const;
 void                SetForFileType(std::string_view extension, std::string name);
-const LayoutPreset* ForFileType(std::string_view extension) const;
+const docking::LayoutPreset* ForFileType(std::string_view extension) const;
 
-// GUIApplication
-std::string SaveDockLayout(const DockingLayout& layout) const;
-bool        ApplyDockLayout(DockingLayout& layout, std::string_view tree,
+// docking::
+std::string SaveDockLayout(const docking::DockingLayout& layout);
+bool        ApplyDockLayout(GUIApplication& app, Context& context, docking::DockingLayout& layout, std::string_view tree,
                             const std::function<std::optional<ID>(std::string_view key)>& makePanel = {});
-void        PersistLayoutPresets(std::string key, LayoutPresets& presets);
+void        PersistLayoutPresets(GUIApplication& app, std::string key, docking::LayoutPresets& presets);
 ```
 
 

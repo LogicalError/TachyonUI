@@ -318,7 +318,7 @@ namespace tachyon
         }
     }
 
-    // One OS window per floating toolbar (like EmitFloatingDockWindows). Closing it
+    // One OS window per floating toolbar (like docking's floating panel windows). Closing it
     // docks the item back on its home side through onDockBack (without one, the
     // entry is erased and its windowID released).
     void GUIApplication::EmitFloatingToolbarWindows(
@@ -492,7 +492,7 @@ namespace tachyon
         }
     }
 
-    // Runs from EndDockingFrame, after layout: caches side rects for next frame's drag hit-tests.
+    // Runs after the frame's input, after layout: caches side rects for next frame's drag hit-tests.
     void GUIApplication::SyncToolbarDockRects()
     {
         for (ToolbarDockState* state : m_toolbarDocksThisFrame)

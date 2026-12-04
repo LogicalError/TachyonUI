@@ -1,1 +1,1 @@
-tachyon_add_example(docking docking.cpp)
+tachyon_add_example(docking docking.cpp LIBS gui_docking)

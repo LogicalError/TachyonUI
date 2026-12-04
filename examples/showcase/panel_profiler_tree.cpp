@@ -7,6 +7,7 @@
 #include <gui_core/style/gui_style.h>
 #include <gui_core/text/gui_text_system.h>
 #include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <array>
@@ -171,10 +172,10 @@ namespace tachyon
         }
     };
 
-    ID Application::CreateProfilerPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateProfilerPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<ProfilerPanel>(idManager);
-        const ID id = CreatePanel(panels, std::move(title), showcase.panelProfilerIcon, [this, panel] { RenderProfilerTreePanel(*panel); }, {},
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelProfilerIcon, [this, panel] { RenderProfilerTreePanel(*panel); }, {},
                                   [] { flameStylesInit = false; frameGraphStylesInit = false; });
         panels[id].cacheSignature = []() -> std::optional<uint64_t> {
             return Diagnostics::IsProfilingEnabled() ? std::nullopt : std::optional<uint64_t>(0); };
@@ -517,7 +518,7 @@ namespace tachyon
             // a row; it's clipped (overflow:hidden), not scaled. Auto-size fits its rows again.
             tachyon::Element flameSizer{};
             flameSizer.id           = p.flameSizerID;
-            flameSizer.styleRef     = theme.dockSizerVertStyleRef;
+            flameSizer.styleRef     = docking::GetStyles(*this, dockingContext).dockSizerVertStyleRef;
             flameSizer.state        = guiStateManager.GetCurrentState(flameSizer.id);
             const int   rowUnits = int(std::ceil(float(rowH) / uiScale));   // rowH is pixels; p.flameHeight CSS px
             flameSizer.eventHandler = tachyon::MakeVerticalSizerHandler(guiStateManager, elementStorage, p.flameHeight,

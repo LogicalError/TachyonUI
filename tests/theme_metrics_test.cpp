@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <gui_views/gui_views.h>
 #include <gui_nodes/gui_nodes.h>
+#include <gui_docking/gui_docking.h>
 
 #include "headless_gui_app.h"
 
@@ -49,14 +50,16 @@ namespace
     TEST(ThemeMetrics, DividersShareOneHoverColor)
     {
         HeadlessGUIApp app;
+        docking::Context dockingContext;
         views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
+        docking::Install(app, dockingContext);
         auto hoverBackground = [&](StyleRef style) {
             const VisualBoxStyle* box = app.styleManager.GetVisualBoxStyle(style.visualBoxStyleIndex, ElementState::Hover);
             return box ? box->backgroundColorIndex : VisualColorStyleIndex{};
         };
-        const auto dock = hoverBackground(app.theme.dockSizerHorzStyleRef);
-        EXPECT_EQ(hoverBackground(app.theme.dockSizerVertStyleRef), dock);
+        const auto dock = hoverBackground(docking::GetStyles(app, dockingContext).dockSizerHorzStyleRef);
+        EXPECT_EQ(hoverBackground(docking::GetStyles(app, dockingContext).dockSizerVertStyleRef), dock);
         EXPECT_EQ(hoverBackground(views::GetStyles(app, viewsContext).tableSizerStyleRef), dock);
         const color4f divider = app.theme.GetColor("--divider-hover");
         EXPECT_GT(divider.a, 0.0f) << "the palette defines --divider-hover";

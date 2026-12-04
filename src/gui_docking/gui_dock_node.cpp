@@ -1,4 +1,4 @@
-#include <gui_controls/gui_dock_node.h>
+#include <gui_docking/gui_dock_node.h>
 
 #include <gui_core/gui_id_manager.h>
 
@@ -7,7 +7,7 @@
 #include <charconv>
 #include <utility>
 
-namespace tachyon
+namespace tachyon::docking
 {
     // ---- Factory helpers ----------------------------------------------------
 

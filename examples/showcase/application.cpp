@@ -14,6 +14,7 @@
 #include <gui_curves/gui_curves.h>
 #include <gui_color/gui_color.h>
 #include <gui_nodes/gui_nodes.h>
+#include <gui_docking/gui_docking.h>
 #endif
 
 #include <algorithm>
@@ -43,6 +44,7 @@ namespace tachyon
         withFallbacks.fallbackFonts = "fonts/Noto-otf";
         if (Result<void> result = GUIApplication::Initialize(withFallbacks); !result)
             return result;
+        docking::Install(*this, dockingContext);
 
         // Application-specific resources and styles
         if (!InitializeShowcaseResources() ||
@@ -66,10 +68,10 @@ namespace tachyon
         PersistThemeVariables("themeVariables");
         PersistShortcuts("shortcuts", commandManager);
         AddBuiltInLayouts();
-        PersistLayoutPresets("layouts", showcase.layoutPresets);
+        docking::PersistLayoutPresets(*this, "layouts", showcase.layoutPresets);
         PersistWindow("main", showcase.windowLayoutID2);
-        PersistDocuments("documents", [this] {
-            std::vector<DocumentWindowRef> windows;
+        docking::PersistDocuments(*this, dockingContext, "documents", [this] {
+            std::vector<docking::DocumentWindowRef> windows;
             if (showcase.mainWindowOpen)
                 windows.push_back({ showcase.windowLayoutID2, &showcase.documents });
             for (const auto& window : showcase.documentWindows)
@@ -168,6 +170,7 @@ namespace tachyon
     {
         dialogs::Cleanup(*this, dialogContext);
         color::Cleanup(*this, colorContext);
+        docking::Cleanup(*this, dockingContext);
         if (pastedImage != nullptr && graphicsContext != nullptr)
         {
             graphicsContext->UnregisterImage(pastedImageIndex);
@@ -176,10 +179,10 @@ namespace tachyon
 
         // The documents close, in every window: their panels are hidden and destroyed (the
         // Hierarchy panels' row IDs with them), and their IDs and trees' go back.
-        CloseAllDocuments(showcase.documents);
+        docking::CloseAllDocuments(*this, dockingContext, showcase.documents);
         for (const auto& window : showcase.documentWindows)
-            CloseAllDocuments(window->documents);
-        ReleaseDockingLayout(m_capture.layout);
+            docking::CloseAllDocuments(*this, dockingContext, window->documents);
+        docking::ReleaseDockingLayout(*this, dockingContext, m_capture.layout);
 
         // The undo history's steps give back the IDs of what only they still hold.
         commandManager.History().Clear();
@@ -1140,7 +1143,7 @@ namespace tachyon
 
             // Register icons from SVG
             {
-                // Document types: drawn in the tab's colors (stroke currentColor).
+                // docking::Document types: drawn in the tab's colors (stroke currentColor).
                 auto documentIcon = [this](const char* name, const char* paths)
                 {
                     const std::string svg = std::string(R"(<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">)")
@@ -1335,14 +1338,14 @@ namespace tachyon
 
     // Title bar with the main menu and the command search. Most items only log;
     // Theme and Zoom reload the theme and Exit ends the run loop.
-    void Application::RenderMainMenu(ID window, ID documentsID, DocumentSet& documents, bool withSearch)
+    void Application::RenderMainMenu(ID window, ID documentsID, docking::DocumentSet& documents, bool withSearch)
     {
         // The title bar: the application's mark, then the documents' tabs.
         BeginTitleBar(idManager.AllocateDynamicID("titleBar"));
         Text(idManager.AllocateDynamicID("appIcon"), "T", appIconStyleRef);
-        DocumentBar(documentsID, documents, theme.titleBarDocumentsStyleRef);
+        docking::DocumentBar(*this, dockingContext, documentsID, documents, docking::GetStyles(*this, dockingContext).titleBarDocumentsStyleRef);
         EndTitleBar();
-        DocumentLine(documents);   // across the window, in the active document's color
+        docking::DocumentLine(*this, dockingContext, documents);   // across the window, in the active document's color
 
         // Under it, the menus, the command search and the layouts: they act on the active
         // document.
@@ -1363,7 +1366,7 @@ namespace tachyon
             EndMenu();
             // The open version again, from disk: asked first, as its changes would go.
             {
-                Document* active = documents.Active();
+                docking::Document* active = documents.Active();
                 const bool modified = active != nullptr && active->dirty;
                 if (!modified) BeginDisabled();
                 MenuItem({ showcase.syncIcon, "Reload from disk" }, [this, active, window] {
@@ -1528,7 +1531,7 @@ namespace tachyon
             showcase.exitWindow = window;
         if (window != showcase.exitWindow) return;
 
-        const std::vector<Document*> unsaved = showcase.exitForTasks ? std::vector<Document*>{} : UnsavedDocuments();
+        const std::vector<docking::Document*> unsaved = showcase.exitForTasks ? std::vector<docking::Document*>{} : UnsavedDocuments();
         int choice = -1;
         if (!unsaved.empty())
         {
@@ -1541,7 +1544,7 @@ namespace tachyon
             std::vector<std::string> names;
             names.reserve(unsaved.size());
             std::vector<dialogs::MessageDialogItem> items;
-            for (const Document* document : unsaved)
+            for (const docking::Document* document : unsaved)
             {
                 names.push_back(document->name + document->extension);
                 const auto checked = showcase.exitSave.try_emplace(document, true).first;
@@ -1555,7 +1558,7 @@ namespace tachyon
                 .icon = dialogs::MessageIcon::Warning, .title = "Save changes before closing?", .message = message, .buttons = kButtons,
                 .defaultButton = 2, .cancelButton = 1, .items = items });
             if (choice == 2)
-                for (Document* document : unsaved)
+                for (docking::Document* document : unsaved)
                     if (showcase.exitSave[document])
                         SaveShowcaseDocument(*document);
             if (choice == 0 || choice == 2) applicationQuit = true;
@@ -1592,10 +1595,10 @@ namespace tachyon
             showcase.exitSave.clear();
         }
     }
-    std::vector<Document*> Application::UnsavedDocuments()
+    std::vector<docking::Document*> Application::UnsavedDocuments()
     {
-        std::vector<Document*> unsaved;
-        auto add = [&unsaved](DocumentSet& set) {
+        std::vector<docking::Document*> unsaved;
+        auto add = [&unsaved](docking::DocumentSet& set) {
             for (const auto& document : set.documents)
                 if (document->dirty) unsaved.push_back(document.get());
         };
@@ -1605,13 +1608,13 @@ namespace tachyon
         return unsaved;
     }
 
-    void Application::SaveShowcaseDocument(Document& document)
+    void Application::SaveShowcaseDocument(docking::Document& document)
     {
         document.dirty = false;
         TACHYON_LOG_INFO(kLogShowcase, "Saved {}{}", document.name, document.extension);
     }
 
-    ID Application::CreateShowcasePanel(DockingLayout& layout, std::string_view title)
+    ID Application::CreateShowcasePanel(docking::DockingLayout& layout, std::string_view title)
     {
         const ID id = MakeShowcasePanel(layout, title);
         const auto panel = layout.panels.find(id);
@@ -1628,12 +1631,12 @@ namespace tachyon
         panel->second.onChanged = [this, data, id, alive] {
             for (const PanelOnData& other : m_panelsOnData)
                 if (other.data == data && other.id != id && !other.alive.expired())
-                    InvalidatePanel(other.id);
+                    docking::InvalidatePanel(*this, dockingContext, other.id);
         };
         return id;
     }
 
-    ID Application::MakeShowcasePanel(DockingLayout& layout, std::string_view title)
+    ID Application::MakeShowcasePanel(docking::DockingLayout& layout, std::string_view title)
     {
         auto& panels = layout.panels;
         const std::string name(title);
@@ -1642,7 +1645,7 @@ namespace tachyon
             return CreateViewportPanel(panels, name);
         if (title == "NodeView")     return CreateNodeGraphPanel(panels, name);
         if (title == "StateMachine") return CreateStateMachinePanel(panels, name);
-        if (title == "BoxTest")   return CreatePanel(panels, name, showcase.panelMiscIcon, [this] { RenderBoxTestPanel(); });
+        if (title == "BoxTest")   return docking::CreatePanel(*this, dockingContext, panels, name, showcase.panelMiscIcon, [this] { RenderBoxTestPanel(); });
         if (title == "Inspector") return CreateInspectorPanel(panels, name);
         if (title == "Hierarchy") return CreateHierarchyPanel(panels, name);
         if (title == "Log")       return CreateLogPanel(panels, name);
@@ -1651,14 +1654,14 @@ namespace tachyon
         if (title == "Table")       return CreateTablePanel(panels, name);
         if (title == "FrozenTable") return CreateFrozenTablePanel(panels, name);
         if (title == "Reorderable") return CreateReorderablePanel(panels, name);
-        if (title == "Build")       return CreatePanel(panels, name, showcase.panelBuildIcon, [this] { RenderBuildPanel(); });
+        if (title == "Build")       return docking::CreatePanel(*this, dockingContext, panels, name, showcase.panelBuildIcon, [this] { RenderBuildPanel(); });
         if (title == "Sketch")      return CreateSketchPanel(panels, name);
         if (title == "Curves")
         {
             // Its playhead moves while the timeline plays: never cached. Its pan and zoom go with
-            // the layout (Panel::saveState).
+            // the layout (docking::Panel::saveState).
             auto view = std::make_shared<curves::CurveViewState>();
-            const ID id = CreatePanel(panels, name, curves::GetStyles(*this, curvesContext).curveBezierIcon, [this, view] { RenderCurvesPanel(*view); });
+            const ID id = docking::CreatePanel(*this, dockingContext, panels, name, curves::GetStyles(*this, curvesContext).curveBezierIcon, [this, view] { RenderCurvesPanel(*view); });
             panels[id].cacheSignature = []() -> std::optional<uint64_t> { return std::nullopt; };
             panels[id].saveState    = [view] { return SaveViewState(*view); };
             panels[id].restoreState = [view](std::string_view state) { (void)RestoreViewState(*view, state); };
@@ -1670,7 +1673,7 @@ namespace tachyon
             // goes with the layout.
             auto view = std::make_shared<app_controls::TimelineViewState>();
             SetUpTimelineView(*view);
-            const ID id = CreatePanel(panels, name, theme.timelinePlayIcon, [this, view] { RenderTimelinePanel(*view); });
+            const ID id = docking::CreatePanel(*this, dockingContext, panels, name, theme.timelinePlayIcon, [this, view] { RenderTimelinePanel(*view); });
             panels[id].cacheSignature = []() -> std::optional<uint64_t> { return std::nullopt; };
             panels[id].saveState    = [view] { return SaveViewState(*view); };
             panels[id].restoreState = [view](std::string_view state) { (void)RestoreViewState(*view, state); };
@@ -1683,7 +1686,7 @@ namespace tachyon
         // Misc is still, so it's kept; while files are dragged over the app it's built every
         // frame, for its Paste image well to show the drag.
         auto view = std::make_shared<MiscView>();
-        const ID id = CreatePanel(panels, name, showcase.panelMiscIcon, [this, view] { RenderMiscPanel(*view); });
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, name, showcase.panelMiscIcon, [this, view] { RenderMiscPanel(*view); });
         panels[id].cacheSignature = [this]() -> std::optional<uint64_t> {
             if (IsFileDragging())
                 return std::nullopt;
@@ -1692,11 +1695,11 @@ namespace tachyon
         return id;
     }
 
-    void Application::FillDocument(Document& document, std::string_view main, std::string_view side)
+    void Application::FillDocument(docking::Document& document, std::string_view main, std::string_view side)
     {
         const ID mainID = CreateShowcasePanel(document.layout, main);
         const ID sideID = CreateShowcasePanel(document.layout, side);
-        document.layout.root = MakeSplit(DockSplitMode::RightPinned, 420, MakeLeaf({ mainID }), MakeLeaf({ sideID }));
+        document.layout.root = docking::MakeSplit(docking::DockSplitMode::RightPinned, 420, docking::MakeLeaf({ mainID }), docking::MakeLeaf({ sideID }));
     }
 
     namespace
@@ -1720,7 +1723,7 @@ namespace tachyon
 
     void Application::AddBuiltInLayouts()
     {
-        LayoutPresets& presets = showcase.layoutPresets;
+        docking::LayoutPresets& presets = showcase.layoutPresets;
         // Every panel: the hierarchy left, the views in the middle, the tools right, the files
         // and the log along the bottom, which keeps its height as the window grows.
         presets.AddBuiltIn("Everything",
@@ -1747,19 +1750,19 @@ namespace tachyon
         presets.SetForFileType(".mat", "Graph");
     }
 
-    bool Application::ApplyLayoutPreset(Document& document, std::string_view name)
+    bool Application::ApplyLayoutPreset(docking::Document& document, std::string_view name)
     {
-        const LayoutPreset* preset = showcase.layoutPresets.Find(name);
+        const docking::LayoutPreset* preset = showcase.layoutPresets.Find(name);
         if (!preset)
             return false;
-        DockingLayout& layout = document.layout;
-        if (!ApplyDockLayout(layout, preset->tree, [this, &layout](std::string_view key) -> std::optional<ID> {
+        docking::DockingLayout& layout = document.layout;
+        if (!docking::ApplyDockLayout(*this, dockingContext, layout, preset->tree, [this, &layout](std::string_view key) -> std::optional<ID> {
                 return CreateShowcasePanel(layout, key); }))
             return false;
         return true;
     }
 
-    Document* Application::FindShowcaseDocument(ID id)
+    docking::Document* Application::FindShowcaseDocument(ID id)
     {
         if (id == ID::Invalid())
             return nullptr;
@@ -1774,21 +1777,21 @@ namespace tachyon
     void Application::ApplyPendingLayout()
     {
         const ID id = std::exchange(showcase.pendingLayoutDocument, ID::Invalid());
-        if (Document* document = FindShowcaseDocument(id); document && !ApplyLayoutPreset(*document, showcase.pendingLayoutName))
+        if (docking::Document* document = FindShowcaseDocument(id); document && !ApplyLayoutPreset(*document, showcase.pendingLayoutName))
             TACHYON_LOG_WARNING(kLogShowcase, "Layout \"{}\" not applied", showcase.pendingLayoutName);
     }
 
-    void Application::RenderLayoutMenu(DocumentSet& documents)
+    void Application::RenderLayoutMenu(docking::DocumentSet& documents)
     {
-        Document* const document = documents.Active();
+        docking::Document* const document = documents.Active();
         if (!document)
             return;
-        LayoutPresets& presets = showcase.layoutPresets;
+        docking::LayoutPresets& presets = showcase.layoutPresets;
         const ID documentID = document->id;
         if (BeginDropdownMenu(idManager.AllocateDynamicID("layoutMenu"), { showcase.layoutsIcon, "Layouts" }))
         {
             // Picked here, given before the documents are built next frame.
-            for (const LayoutPreset& preset : presets.All())
+            for (const docking::LayoutPreset& preset : presets.All())
                 MenuItem(preset.name, [this, documentID, name = preset.name] {
                     showcase.pendingLayoutDocument = documentID;
                     showcase.pendingLayoutName     = name;
@@ -1800,11 +1803,11 @@ namespace tachyon
                 showcase.layoutNameInput.clear();
             });
 
-            const bool anySaved = std::any_of(presets.All().begin(), presets.All().end(), [](const LayoutPreset& p) { return !p.builtIn; });
+            const bool anySaved = std::any_of(presets.All().begin(), presets.All().end(), [](const docking::LayoutPreset& p) { return !p.builtIn; });
             if (!anySaved) BeginDisabled();
             if (BeginMenu(idManager.AllocateDynamicID("layoutMenuDelete"), "Delete layout"))
             {
-                for (const LayoutPreset& preset : presets.All())
+                for (const docking::LayoutPreset& preset : presets.All())
                     if (!preset.builtIn)
                         DestructiveMenuItem({ theme.deleteIcon, preset.name }, [this, name = preset.name] {
                             (void)showcase.layoutPresets.Remove(name);
@@ -1816,9 +1819,9 @@ namespace tachyon
         EndMenu();
     }
 
-    void Application::AskLayoutName(DocumentSet& documents)
+    void Application::AskLayoutName(docking::DocumentSet& documents)
     {
-        Document* const document = FindShowcaseDocument(showcase.namingLayoutDocument);
+        docking::Document* const document = FindShowcaseDocument(showcase.namingLayoutDocument);
         if (!document)
         {
             showcase.namingLayoutDocument = ID::Invalid();
@@ -1830,7 +1833,7 @@ namespace tachyon
         std::string name = showcase.layoutNameInput;
         while (!name.empty() && name.back() == ' ')  name.pop_back();
         while (!name.empty() && name.front() == ' ') name.erase(name.begin());
-        const LayoutPreset* existing = showcase.layoutPresets.Find(name);
+        const docking::LayoutPreset* existing = showcase.layoutPresets.Find(name);
         const std::string_view message = existing && existing->builtIn ? "A built-in layout has that name. Built-in layouts can't be replaced."
                                        : existing                      ? "It replaces the saved layout of that name."
                                                                        : "Saved layouts can be picked for any document.";
@@ -1841,14 +1844,14 @@ namespace tachyon
         const int choice = dialogs::MessageDialog(*this, dialogContext, showcase.layoutNameDialogID, dialogs::MessageDialogDesc{
             .icon = dialogs::MessageIcon::Question, .title = "Save this layout as?", .message = message,
             .buttons = kButtons, .defaultButton = 1, .cancelButton = 0, .input = &showcase.layoutNameInput });
-        if (choice == 1 && !showcase.layoutPresets.Save(name, SaveDockLayout(document->layout)))
+        if (choice == 1 && !showcase.layoutPresets.Save(name, docking::SaveDockLayout(document->layout)))
             dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Warning, .title = "Layout not saved",
                                  .body = name.empty() ? std::string("It needs a name.") : std::format("\"{}\" is a built-in layout.", name) });
         if (choice >= 0)
             showcase.namingLayoutDocument = ID::Invalid();
     }
 
-    DocumentSet& Application::DocumentsOfWindow(ID windowID)
+    docking::DocumentSet& Application::DocumentsOfWindow(ID windowID)
     {
         for (const auto& window : showcase.documentWindows)
             if (window->windowID == windowID)
@@ -1858,7 +1861,7 @@ namespace tachyon
         return showcase.documents;
     }
 
-    void Application::OpenFileAsDocument(DocumentSet& set, std::string_view fileName, IconID icon)
+    void Application::OpenFileAsDocument(docking::DocumentSet& set, std::string_view fileName, IconID icon)
     {
         const size_t dot = fileName.rfind('.');
         const std::string name(fileName.substr(0, dot == 0 ? fileName.size() : dot));
@@ -1876,24 +1879,24 @@ namespace tachyon
                                : extension == ".prefab" ? "prefab"
                                : extension == ".anim"   ? "animation"
                                                         : "";
-        Document& document = CreateShowcaseDocument(set, name, extension, kind);
+        docking::Document& document = CreateShowcaseDocument(set, name, extension, kind);
         if (kind.empty() && icon != IconID::Invalid)
             document.icon = icon;
         document.dirty = false;
         set.active = int(set.documents.size()) - 1;
     }
 
-    Document& Application::CreateShowcaseDocument(DocumentSet& set, std::string name, std::string extension, std::string kind)
+    docking::Document& Application::CreateShowcaseDocument(docking::DocumentSet& set, std::string name, std::string extension, std::string kind)
     {
         const IconID icon = kind == "material"  ? showcase.documentMaterialIcon
                           : kind == "layout"    ? showcase.documentLayoutIcon
                           : kind == "prefab"    ? showcase.documentPrefabIcon
                           : kind == "animation" ? showcase.documentAnimationIcon
                                                 : showcase.documentLevelIcon;
-        Document& document = CreateDocument(set, name, std::move(extension), std::move(kind), icon);
+        docking::Document& document = docking::CreateDocument(*this, dockingContext, set, name, std::move(extension), std::move(kind), icon);
         // Each sample document has its own panels, or its file type's layout; one made with "+" a
         // viewport and an inspector.
-        const LayoutPreset* forType = showcase.layoutPresets.ForFileType(document.extension);
+        const docking::LayoutPreset* forType = showcase.layoutPresets.ForFileType(document.extension);
         if (name == "Forest")        (void)ApplyLayoutPreset(document, "Everything");
         else if (forType && ApplyLayoutPreset(document, forType->name)) {}
         else if (name == "Terrain")  FillDocument(document, "NodeView", "Inspector");
@@ -1909,10 +1912,10 @@ namespace tachyon
     {
         // As they were when the showcase was last closed: each window with its documents, the
         // first in the main window. Else the samples.
-        std::vector<SavedDocumentWindow> saved = TakeSavedDocuments("documents");
+        std::vector<docking::SavedDocumentWindow> saved = docking::TakeSavedDocuments(dockingContext, "documents");
         for (size_t w = 0; w < saved.size(); ++w)
         {
-            DocumentSet* set = &showcase.documents;
+            docking::DocumentSet* set = &showcase.documents;
             if (w > 0)
             {
                 auto window = std::make_unique<DocumentWindow>();
@@ -1921,18 +1924,18 @@ namespace tachyon
                 // Its saved place, else a little in from the main window's corner.
                 window->positioned    = saved[w].rect.w > 0 && saved[w].rect.h > 0;
                 window->spawnPosition = int2{ styleManager.Px(120), styleManager.Px(120) };
-                RestoreWindowPlace(window->windowID, saved[w]);
+                docking::RestoreWindowPlace(*this, window->windowID, saved[w]);
                 SetUpDocuments(window->documents);
                 set = &window->documents;
                 showcase.documentWindows.push_back(std::move(window));
             }
-            for (const SavedDocument& document : saved[w].documents)
+            for (const docking::SavedDocument& document : saved[w].documents)
             {
                 // A panel it was saved with that its kind's layout hasn't (a second Viewport,
                 // say) is made again.
-                Document& made = CreateShowcaseDocument(*set, document.name, document.extension, document.kind);
-                DockingLayout& layout = made.layout;
-                (void)RestoreDocumentLayout(made, document, [this, &layout](std::string_view key) -> std::optional<ID> {
+                docking::Document& made = CreateShowcaseDocument(*set, document.name, document.extension, document.kind);
+                docking::DockingLayout& layout = made.layout;
+                (void)docking::RestoreDocumentLayout(*this, dockingContext, made, document, [this, &layout](std::string_view key) -> std::optional<ID> {
                     return CreateShowcasePanel(layout, key); });
                 if (document.name.starts_with("Untitled "))
                     showcase.untitledCount = std::max(showcase.untitledCount, std::atoi(document.name.c_str() + 9));
@@ -1950,7 +1953,7 @@ namespace tachyon
         }
 
         // --panel and --float: in the Forest document, where it is.
-        Document* forest = nullptr;
+        docking::Document* forest = nullptr;
         for (const auto& document : showcase.documents.documents)
             if (document->name == "Forest") forest = document.get();
         for (const auto& window : showcase.documentWindows)
@@ -1958,10 +1961,10 @@ namespace tachyon
                 if (document->name == "Forest") forest = document.get();
         if (!forest)
             return;
-        DockingLayout& dock = forest->layout;
+        docking::DockingLayout& dock = forest->layout;
 
         // --panel: bring that panel to the front of its tab group.
-        auto selectStartPanel = [this, &dock](auto& self, DockNode* node) -> void {
+        auto selectStartPanel = [this, &dock](auto& self, docking::DockNode* node) -> void {
             if (!node) return;
             for (size_t t = 0; t < node->panelIds.size(); ++t)
             {
@@ -1982,7 +1985,7 @@ namespace tachyon
             for (const auto& [id, panel] : dock.panels)
                 if (panel.title == title)
                 {
-                    (void)FloatPanel(dock, id, floatAt);
+                    (void)docking::FloatPanel(*this, dockingContext, dock, id, floatAt);
                     floatAt += int2{ styleManager.Px(40), styleManager.Px(40) };
                     break;
                 }
@@ -2032,29 +2035,29 @@ namespace tachyon
             RequestRedrawIn(0.2f);   // the next percent, while it uploads
     }
 
-    void Application::SetUpDocuments(DocumentSet& documents)
+    void Application::SetUpDocuments(docking::DocumentSet& documents)
     {
-        DocumentSet* const set = &documents;
+        docking::DocumentSet* const set = &documents;
         // A tab group's "+": every kind of panel, added as a tab there.
-        documents.newTabMenu = [this](DockingLayout& layout, ID leafNodeID) {
+        documents.newTabMenu = [this](docking::DockingLayout& layout, ID leafNodeID) {
             static constexpr std::string_view kPanels[] = {
                 "Hierarchy", "Inspector", "Viewport", "NodeView", "StateMachine", "Files", "Log", "Timeline", "Curves",
                 "Profiler", "Settings", "Build", "Table", "TreeTable", "FrozenTable", "Reorderable", "Sketch", "BoxTest", "Misc" };
             for (const std::string_view title : kPanels)
                 MenuItem(title, [this, &layout, leafNodeID, title] {
-                    (void)AddPanelToLeaf(layout.root.get(), leafNodeID, CreateShowcasePanel(layout, title));
+                    (void)docking::AddPanelToLeaf(layout.root.get(), leafNodeID, CreateShowcasePanel(layout, title));
                 });
         };
         documents.onNew = [this, set] {
-            Document& created = CreateDocument(*set, std::format("Untitled {}", ++showcase.untitledCount),
+            docking::Document& created = docking::CreateDocument(*this, dockingContext, *set, std::format("Untitled {}", ++showcase.untitledCount),
                                                ".level", "level", showcase.documentLevelIcon);
-            const LayoutPreset* forType = showcase.layoutPresets.ForFileType(created.extension);
+            const docking::LayoutPreset* forType = showcase.layoutPresets.ForFileType(created.extension);
             if (!forType || !ApplyLayoutPreset(created, forType->name))
                 FillDocument(created, "Viewport", "Inspector");
             set->active = int(set->documents.size()) - 1;
         };
         // An unsaved document asks first; the dialog closes it (AskBeforeClosingDocument).
-        documents.onClose = [this, set](Document& document) {
+        documents.onClose = [this, set](docking::Document& document) {
             if (!document.dirty)
                 return true;
             showcase.closingDocument = &document;
@@ -2063,7 +2066,7 @@ namespace tachyon
         };
         // Dropped off every bar: a main window of its own, its top left a little up and left
         // of where the tab was dropped, so the tab lands near the cursor.
-        documents.onTearOff = [this](std::unique_ptr<Document> document, int2 at) {
+        documents.onTearOff = [this](std::unique_ptr<docking::Document> document, int2 at) {
             auto window = std::make_unique<DocumentWindow>();
             window->windowID      = idManager.CreateStaticID();
             window->documentsID   = idManager.CreateStaticID();
@@ -2084,7 +2087,7 @@ namespace tachyon
             bool open = !window.documents.documents.empty();
             if (open)
             {
-                const Document* document = window.documents.Active();
+                const docking::Document* document = window.documents.Active();
                 const std::string title = document ? document->name + document->extension + " - Test" : std::string("Test");
                 auto constraints = LayoutOverride::FixedSize(1200, 760);
                 if (!window.positioned)
@@ -2112,9 +2115,9 @@ namespace tachyon
                     TellOpenFailed(window.windowID);
                     AskBeforeDeleting(window.windowID);
                     AskLayoutName(window.documents);
-                    DocumentPanels(window.documents);
+                    docking::DocumentPanels(*this, dockingContext, window.documents);
                     RenderStatusBar();
-                    EmitFloatingDockWindows(window.documents);
+                    docking::EmitFloatingDockWindows(*this, dockingContext, window.documents);
                     if (!showcase.mainWindowOpen)
                         dialogs::Toasts(*this, dialogContext);   // in the first document window while the main one is closed
                 }
@@ -2125,7 +2128,7 @@ namespace tachyon
                 ++i;
                 continue;
             }
-            DocumentSet* target = showcase.mainWindowOpen ? &showcase.documents : nullptr;
+            docking::DocumentSet* target = showcase.mainWindowOpen ? &showcase.documents : nullptr;
             for (size_t j = 0; j < showcase.documentWindows.size() && !target; ++j)
                 if (j != i) target = &showcase.documentWindows[j]->documents;
             while (!window.documents.documents.empty())
@@ -2136,7 +2139,7 @@ namespace tachyon
                     window.documents.documents.erase(window.documents.documents.begin());
                 }
                 else
-                    CloseDocument(window.documents, 0);
+                    docking::CloseDocument(*this, dockingContext, window.documents, 0);
             }
             idManager.ReleaseStaticID(window.windowID);
             idManager.ReleaseStaticID(window.documentsID);
@@ -2146,10 +2149,10 @@ namespace tachyon
 
     void Application::AskBeforeReloading(ID window)
     {
-        Document* const document = showcase.reloadDocument;
+        docking::Document* const document = showcase.reloadDocument;
         if (document == nullptr || window != showcase.reloadWindow)
             return;
-        const std::vector<Document*> unsaved = UnsavedDocuments();
+        const std::vector<docking::Document*> unsaved = UnsavedDocuments();
         if (std::find(unsaved.begin(), unsaved.end(), document) == unsaved.end())
         {
             showcase.reloadDocument = nullptr;   // closed or saved meanwhile
@@ -2193,9 +2196,9 @@ namespace tachyon
             showcase.openErrorFile.clear();
     }
 
-    void Application::AskBeforeClosingDocument(DocumentSet& set)
+    void Application::AskBeforeClosingDocument(docking::DocumentSet& set)
     {
-        Document* const document = showcase.closingDocument;
+        docking::Document* const document = showcase.closingDocument;
         if (!document || showcase.closingSet != &set)
             return;
         auto& documents = set.documents;
@@ -2217,7 +2220,7 @@ namespace tachyon
         if (choice == 2)
             SaveShowcaseDocument(*document);
         if (choice == 0 || choice == 2)
-            CloseDocument(set, int(it - documents.begin()));
+            docking::CloseDocument(*this, dockingContext, set, int(it - documents.begin()));
         if (choice >= 0)
             showcase.closingDocument = nullptr;
     }
@@ -2378,7 +2381,7 @@ namespace tachyon
             if (showcase.mainWindowOpen)
             {
                 // The window's title names the active document.
-                const Document* document = showcase.documents.Active();
+                const docking::Document* document = showcase.documents.Active();
                 const std::string windowTitle = document ? document->name + document->extension + " - Test" : std::string("Test");
                 if (BeginWindow(showcase.windowLayoutID2, windowTitle, theme.mainWindowStyleRef, std::move(sizeConstraints.Centered()),
                                 ElementFlags::WindowUserControlled | ElementFlags::WindowIsCentered | ElementFlags::WindowCustomTitleBar
@@ -2401,14 +2404,14 @@ namespace tachyon
                     TellOpenFailed(showcase.windowLayoutID2);
                     AskBeforeDeleting(showcase.windowLayoutID2);
                     AskLayoutName(showcase.documents);
-                    DocumentPanels(showcase.documents);
+                    docking::DocumentPanels(*this, dockingContext, showcase.documents);
 
                     RenderStatusBar();
 
                     // Must be emitted inside the main window's scope so main becomes
                     // their OS owner; otherwise SDL's hidden helper owns them and they
                     // die when it is torn down. The other windows emit their documents' own.
-                    EmitFloatingDockWindows(showcase.documents);
+                    docking::EmitFloatingDockWindows(*this, dockingContext, showcase.documents);
                     EmitViewportFloatingToolbars();
                     UpdateDemoToasts();
                     dialogs::Toasts(*this, dialogContext);

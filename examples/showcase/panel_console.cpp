@@ -2,6 +2,7 @@
 
 #include <gui_core/diagnostics/gui_logging.h>
 #include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <cctype>
@@ -215,10 +216,10 @@ namespace tachyon
         }
     };
 
-    ID Application::CreateLogPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateLogPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<LogPanel>();
-        return CreatePanel(panels, std::move(title), showcase.panelLogIcon, [this, panel] { RenderLogPanel(*panel); }, {},
+        return docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelLogIcon, [this, panel] { RenderLogPanel(*panel); }, {},
                            [this, panel] { EnableLogPanel(*panel); });
     }
 

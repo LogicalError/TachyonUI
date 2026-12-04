@@ -4,6 +4,7 @@
 
 #if TACHYON_SDL
 #include <gui_core/windows/sdl/gui_window_backend_sdl.h>
+#include <gui_docking/gui_docking.h>
 #endif
 
 #include <algorithm>
@@ -33,7 +34,7 @@ int main(int argc, char* argv[])
     // --files <folder>: the folder the Files panel shows (a copy: it's never written to);
     //                   the workdirectory without it.
     // --capture <folder>: saves every panel, in the dark and the light theme, as
-    //                     <folder>/<theme>/<Panel>.png, and quits.
+    //                     <folder>/<theme>/<docking::Panel>.png, and quits.
     // --bench <frames>: draws every frame with the profiler on, prints each scope's mean
     //                   time per frame over <frames> frames, and quits.
     // --graphics <api>: render with vulkan, d3d12, metal, sdlgpu or none (no GPU); the default backend

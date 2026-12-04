@@ -8,6 +8,7 @@
 
 #include <gui_core/graphics/gui_custom_draw_context.h>
 #include <gui_core/elements/gui_element_storage.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <cmath>
@@ -24,6 +25,7 @@ namespace tachyon::app_controls
         {
         protected:
             HeadlessGUIApp            app;
+            docking::Context dockingContext;
             mutable Context controlsContext;
             TimelineView              view;
             ID                        editorID{};
@@ -38,6 +40,7 @@ namespace tachyon::app_controls
             {
                 app.SetStyleFiles(kStyleFiles);
                 ASSERT_TRUE(app.Initialize());
+                docking::Install(app, dockingContext);
                 editorID = app.idManager.CreateStaticID();
                 auto make = [&] { return app.idManager.CreateStaticID(); };
                 sphere = make(); position = make(); scale = make(); light = make(); intensity = make(); music = make(); events = make();
@@ -209,7 +212,7 @@ namespace tachyon::app_controls
             for (int i = 0; i < 2; ++i)
                 app.Frame([&] {
                     app.BeginRootWindow({ 1600, 900 }, ElementFlags::None, app.theme.mainWindowStyleRef);
-                    app.BeginArea(panel, app.theme.dockContentStyleRef);
+                    app.BeginArea(panel, docking::GetStyles(app, dockingContext).dockContentStyleRef);
                     TimelineEditor(app, controlsContext, editorID, view, LayoutOverride{}.FlexGrow(1));
                     app.EndArea();
                     app.EndRootWindow();

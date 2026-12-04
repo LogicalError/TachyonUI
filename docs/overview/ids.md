@@ -68,7 +68,7 @@ idManager.ReleaseStaticID(windowID);   // when the thing it names is gone for go
 - `IsStaticIDValid(id)` says whether the ID is still current in its slot.
 - A released ID stays invalid even if its slot is reused.
 - The ones the library makes go back by themselves:
-  - a panel's, from `CreatePanel` without an ID, when the panel closes;
+  - a panel's, from `docking::CreatePanel` without an ID, when the panel closes;
   - a document's, and its dock tree's, when it closes (`CloseDocument`,
     `CloseAllDocuments`);
   - a layout's tree's and panels', with `ReleaseDockingLayout`;
@@ -133,7 +133,7 @@ Use your own ID when:
 - **Its state must outlive the call site.**
   - For example, a control drawn from different places, or a panel whose content is
     created and destroyed.
-  - `CreatePanel` panels get static IDs.
+  - `docking::CreatePanel` panels get static IDs.
 - **It's in a list whose items move.**
   - Call-site and ranged IDs follow the position.
   - So when items are reordered, or inserted or removed in the middle, state such as focus

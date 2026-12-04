@@ -2,6 +2,7 @@
 #include <gui_dialogs/gui_dialogs.h>
 #include <gui_views/gui_tree_utils.h>
 #include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <format>
@@ -259,11 +260,11 @@ namespace tachyon
         }
     };
 
-    ID Application::CreateHierarchyPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateHierarchyPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<HierarchyPanel>();
         panel->self = panel;
-        const ID id = CreatePanel(panels, std::move(title), showcase.panelHierarchyIcon,
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelHierarchyIcon,
                                   [this, panel] {
                                       RenderHierarchyPanel(*panel);
                                       if (panel->treeHasFocus) focusedHierarchy = panel;

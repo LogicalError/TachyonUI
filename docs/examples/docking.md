@@ -21,13 +21,20 @@ Full source: [examples/docking/docking.cpp](https://github.com/LogicalError/Tach
 ```cpp
 // Panels are created once; each draws its content in its callback.
 const tachyon::IconID noIcon = tachyon::IconID::Invalid;
-const tachyon::ID scene   = CreatePanel(layout.panels, "Scene",   noIcon, [this] { ScenePanel(); });
-const tachyon::ID details = CreatePanel(layout.panels, "Details", noIcon, [this] { DetailsPanel(); });
-const tachyon::ID log     = CreatePanel(layout.panels, "Log",     noIcon, [this] { Text("Nothing logged yet."); });
-const tachyon::ID help    = CreatePanel(layout.panels, "Help",    noIcon, [this] { Text("Drag the tabs around."); });
+const tachyon::ID scene   = tachyon::docking::CreatePanel(*this, dockingContext, layout.panels, "Scene",   noIcon, [this] { ScenePanel(); });
+const tachyon::ID details = tachyon::docking::CreatePanel(*this, dockingContext, layout.panels, "Details", noIcon, [this] { DetailsPanel(); });
+const tachyon::ID log     = tachyon::docking::CreatePanel(*this, dockingContext, layout.panels, "Log",     noIcon, [this] { Text("Nothing logged yet."); });
+const tachyon::ID help    = tachyon::docking::CreatePanel(*this, dockingContext, layout.panels, "Help",    noIcon, [this] { Text("Drag the tabs around."); });
 ```
 
-- `layout` is a `tachyon::DockingLayout` member of the app.
+- `layout` is a `tachyon::docking::DockingLayout` member of the app.
+- `dockingContext` is a `tachyon::docking::Context` member too: docking's own state, such as
+  the windows of the panels dragged out.
+  - `Initialize` installs docking once, right after `GUIApplication::Initialize`:
+    `tachyon::docking::Install(*this, dockingContext)`. It hooks into the frame where
+    `OnGUI` doesn't reach.
+  - The app's `Cleanup` calls `tachyon::docking::Cleanup(*this, dockingContext)` before
+    `GUIApplication::Cleanup`.
 - It owns the panels and the dock tree.
 
 ## The dock tree
@@ -40,12 +47,11 @@ const tachyon::ID help    = CreatePanel(layout.panels, "Help",    noIcon, [this]
 
 ```cpp
 // Left column of 220 px, the rest split over a 150 px bottom row.
-using tachyon::DockSplitMode;
-layout.root = tachyon::MakeSplit(DockSplitMode::LeftPinned, 220,
-    tachyon::MakeLeaf({ scene }),
-    tachyon::MakeSplit(DockSplitMode::BottomPinned, 150,
-        tachyon::MakeLeaf({ details, help }),
-        tachyon::MakeLeaf({ log })));
+layout.root = tachyon::docking::MakeSplit(tachyon::docking::DockSplitMode::LeftPinned, 220,
+    tachyon::docking::MakeLeaf({ scene }),
+    tachyon::docking::MakeSplit(tachyon::docking::DockSplitMode::BottomPinned, 150,
+        tachyon::docking::MakeLeaf({ details, help }),
+        tachyon::docking::MakeLeaf({ log })));
 ```
 
 ## Building it each frame
@@ -60,10 +66,10 @@ void OnGUI() override
 {
     if (BeginWindow(windowID, "Docking", theme.mainWindowStyleRef, tachyon::LayoutOverride::FixedSize(900, 600).Centered()))
     {
-        BeginDockingContainer(dockID, &layout, tachyon::LayoutOverride::Auto());
-        EndDockingContainer();
+        tachyon::docking::BeginDockingContainer(*this, dockingContext, dockID, &layout, tachyon::LayoutOverride::Auto());
+        tachyon::docking::EndDockingContainer(*this, dockingContext);
         // Panels dragged out of the window get their own OS windows, owned by this one.
-        EmitFloatingDockWindows();
+        tachyon::docking::EmitFloatingDockWindows(*this, dockingContext);
     }
     EndWindow();
 }
@@ -93,7 +99,7 @@ void DetailsPanel()
 
 ```cpp
 // In Initialize, after layout.root is set
-PersistDocking("dock", layout);
+tachyon::docking::PersistDocking(*this, dockingContext, "dock", layout);
 ```
 
 ```cpp

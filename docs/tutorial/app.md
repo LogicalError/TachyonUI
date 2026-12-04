@@ -3,7 +3,8 @@
 ## The app class
 
 The app class owns the panels, the window and the dock layout. The dock layout describes
-how the panels are arranged in the window. At the end of `my_app.h`:
+how the panels are arranged in the window. At the end of `my_app.h`, after
+`#include <gui_docking/gui_docking.h>` at its top:
 
 <!-- snippet: examples/tutorial/my_app.h [app] -->
 ```cpp
@@ -12,6 +13,7 @@ class MyApp : public tachyon::GUIApplication
 public:
     tachyon::Result<void> Initialize(const InitializeOptions& options = {}) override;
     void OnGUI() override;
+    void Cleanup() override;
 
     CounterPanel  counter;
     GreetingPanel greeting;
@@ -19,7 +21,8 @@ public:
 private:
     tachyon::ID            m_windowID = tachyon::ID::Invalid();
     tachyon::ID            m_dockID   = tachyon::ID::Invalid();
-    tachyon::DockingLayout m_layout;
+    tachyon::docking::DockingLayout m_layout;
+    tachyon::docking::Context       m_docking;   // docking's state: the panels' windows, drags
 };
 ```
 
@@ -35,6 +38,7 @@ tachyon::Result<void> MyApp::Initialize(const InitializeOptions& options)
 {
     if (tachyon::Result<void> result = GUIApplication::Initialize(options); !result)
         return result;
+    docking::Install(*this, m_docking);   // docking works at points of the frame OnGUI doesn't reach
 
     // The window and the dock layout keep their state between frames, so they get
     // IDs that stay the same: static IDs, made once.
@@ -42,11 +46,11 @@ tachyon::Result<void> MyApp::Initialize(const InitializeOptions& options)
     m_dockID   = idManager.CreateStaticID();
 
     const tachyon::IconID noIcon = tachyon::IconID::Invalid;
-    const tachyon::ID left  = CreatePanel(m_layout.panels, "Counter",  noIcon, [this] { counter.Draw(*this); });
-    const tachyon::ID right = CreatePanel(m_layout.panels, "Greeting", noIcon, [this] { greeting.Draw(*this); });
-    m_layout.root = tachyon::MakeSplit(tachyon::DockSplitMode::LeftPinned, 240,
-        tachyon::MakeLeaf({ left }),
-        tachyon::MakeLeaf({ right }));
+    const tachyon::ID left  = docking::CreatePanel(*this, m_docking, m_layout.panels, "Counter",  noIcon, [this] { counter.Draw(*this); });
+    const tachyon::ID right = docking::CreatePanel(*this, m_docking, m_layout.panels, "Greeting", noIcon, [this] { greeting.Draw(*this); });
+    m_layout.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 240,
+        docking::MakeLeaf({ left }),
+        docking::MakeLeaf({ right }));
     return {};
 }
 ```
@@ -54,10 +58,27 @@ tachyon::Result<void> MyApp::Initialize(const InitializeOptions& options)
 - The window and the dock layout remember their position, size and arrangement by ID.
   - So they need static IDs: IDs made once, which stay the same.
   - Call-site IDs, made from the file and line of a call, won't do here.
+- Docking is a library of its own (`TachyonUI::gui_docking`, namespace `tachyon::docking`):
+  - its functions take the app, then a `docking::Context` the app owns (`m_docking` here)
+  - `docking::Install` hooks it into the frame, once, after `GUIApplication::Initialize`
+  - `my_app.cpp` shortens its name with `namespace docking = tachyon::docking;`
 - `CreatePanel` registers a dockable panel with a title and a draw callback.
 - The dock tree gives the counter a 240 px left column and the greeting the rest.
 - Users can drag tabs to rearrange the panels, or drag a tab out of the window to float
   its panel.
+
+## Cleaning up
+
+Before the library cleans up, docking closes the windows of the panels that were floated:
+
+<!-- snippet: examples/tutorial/my_app.cpp [app-cleanup] -->
+```cpp
+void MyApp::Cleanup()
+{
+    docking::Cleanup(*this, m_docking);   // the floated panels' windows, before the library's own
+    GUIApplication::Cleanup();
+}
+```
 
 ## Every frame
 
@@ -68,9 +89,9 @@ void MyApp::OnGUI()
     if (BeginWindow(m_windowID, "My app", theme.mainWindowStyleRef,
                     tachyon::LayoutOverride::FixedSize(640, 360).Centered()))
     {
-        BeginDockingContainer(m_dockID, &m_layout, tachyon::LayoutOverride::Auto());
-        EndDockingContainer();
-        EmitFloatingDockWindows();
+        docking::BeginDockingContainer(*this, m_docking, m_dockID, &m_layout, tachyon::LayoutOverride::Auto());
+        docking::EndDockingContainer(*this, m_docking);
+        docking::EmitFloatingDockWindows(*this, m_docking);
     }
     EndWindow();
 }

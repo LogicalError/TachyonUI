@@ -2,6 +2,7 @@
 
 #include <gui_nodes/gui_node_view_helpers.h>
 #include <gui_nodes/gui_nodes.h>
+#include <gui_docking/gui_docking.h>
 #include <gui_core/gui_json.h>   // AddTransitionEdit, SetInitialStateEdit, ...
 
 #include <algorithm>
@@ -117,7 +118,7 @@ namespace tachyon
         bool          combatOpen = false;   // Combat's machine is the one shown
     };
 
-    ID Application::CreateStateMachinePanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateStateMachinePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         if (!showcase.stateMachinesSeeded)
         {
@@ -157,7 +158,7 @@ namespace tachyon
         std::erase_if(m_stateMachinePanels, [](const auto& p) { return p.expired(); });   // closed ones
         m_stateMachinePanels.push_back(panel);
 
-        const ID id = CreatePanel(panels, std::move(title), showcase.panelNodeViewIcon, [this, panel] { RenderStateMachinePanel(*panel); });
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelNodeViewIcon, [this, panel] { RenderStateMachinePanel(*panel); });
         // Both machines' views, and which one is open, kept with the layout.
         panels[id].saveState = [panel] {
             JsonValue state = JsonValue::MakeObject();

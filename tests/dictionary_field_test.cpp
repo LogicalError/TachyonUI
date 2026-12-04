@@ -11,6 +11,7 @@
 #include <gui_core/elements/gui_element_flags.h>
 #include <gui_core/gui_id.h>
 #include <gui_core/gui_id_manager.h>
+#include <gui_docking/gui_docking.h>
 
 #include <functional>
 #include <string>
@@ -27,6 +28,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            docking::Context dockingContext;
             void SetUp()    override { ASSERT_TRUE(app.Initialize()); }
             void TearDown() override { app.Cleanup(); }
 
@@ -188,7 +190,7 @@ namespace tachyon
             std::unordered_map<std::string, int> map = { { "ab", 7 } };
             auto draw = [&] {
                 app.BeginRootWindow({ 800, 600 });
-                if (app.BeginArea(app.theme.dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
+                if (app.BeginArea(docking::GetStyles(app, dockingContext).dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
                 {
                     app.Field(map);
                     app.EndArea();
@@ -229,7 +231,7 @@ namespace tachyon
 
             app.Frame([&] {
                 app.BeginRootWindow({ 800, 600 });
-                if (app.BeginArea(app.theme.dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
+                if (app.BeginArea(docking::GetStyles(app, dockingContext).dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
                 {
                     app.BeginLabelGroup(120, 40, 300);
                     app.Label("Dictionary");
@@ -256,7 +258,7 @@ namespace tachyon
 
             auto frame = [&] {
                 app.BeginRootWindow({ 800, 600 });
-                if (app.BeginArea(app.theme.dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
+                if (app.BeginArea(docking::GetStyles(app, dockingContext).dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
                 {
                     app.BeginLabelGroup(120, 40, 300);
                     app.Label("Dictionary");
@@ -296,7 +298,7 @@ namespace tachyon
 
             app.Frame([&] {
                 app.BeginRootWindow({ 800, 600 });
-                if (app.BeginArea(app.theme.dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
+                if (app.BeginArea(docking::GetStyles(app, dockingContext).dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
                 {
                     app.BeginLabelGroup(120, 40, 300);
 
@@ -411,7 +413,7 @@ namespace tachyon
 
             app.Frame([&] {
                 app.BeginRootWindow({ 800, 600 });
-                if (app.BeginArea(outerID, app.theme.dockContentStyleRef,
+                if (app.BeginArea(outerID, docking::GetStyles(app, dockingContext).dockContentStyleRef,
                                   LayoutOverride::FixedWidth(CssPx(outerWidth)).NoGrow()))
                 {
                     app.Field(dict, tachyon::LayoutOverride{}.FlexGrow(1));
@@ -439,7 +441,7 @@ namespace tachyon
 
             app.Frame([&] {
                 app.BeginRootWindow({ 260, 600 });
-                if (app.BeginArea(app.theme.dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
+                if (app.BeginArea(docking::GetStyles(app, dockingContext).dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
                 {
                     app.BeginLabelGroup(200, 40, 300);
                     app.Label("Dictionary");
@@ -481,7 +483,7 @@ namespace tachyon
 
             app.Frame([&] {
                 app.BeginRootWindow({ 800, 600 });
-                if (app.BeginArea(outerID, app.theme.dockContentStyleRef,
+                if (app.BeginArea(outerID, docking::GetStyles(app, dockingContext).dockContentStyleRef,
                                   LayoutOverride::FixedWidth(CssPx(outerWidth)).NoGrow()))
                 {
                     if (app.BeginArea(app.theme.listAreaStyleRef, LayoutOverride{}.FlexGrow(1)))

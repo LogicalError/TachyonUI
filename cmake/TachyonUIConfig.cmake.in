@@ -12,6 +12,7 @@
 #   TachyonUI::gui_color                             color and gradient fields, their pickers, shadow fields
 #   TachyonUI::gui_views                             list, tree and grid views, tables, the settings panel
 #   TachyonUI::gui_nodes                             the node view and state machines
+#   TachyonUI::gui_docking                             docked and floating panels, documents, layout presets
 #   TachyonUI::gui_backend_default                    the backends the package has, registered
 #                                                        before main (link it directly)
 #   TachyonUI::gui_backend_vulkan, _d3d12, _sdlgpu,   each backend on its own, for an app that

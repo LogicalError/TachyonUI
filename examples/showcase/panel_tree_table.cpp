@@ -1,6 +1,7 @@
 #include "application.h"
 #include <gui_views/gui_tree_utils.h>
 #include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <array>
@@ -57,7 +58,7 @@ namespace tachyon
         }
     };
 
-    ID Application::CreateTreeTablePanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateTreeTablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<TreeTablePanel>();
         TreeTablePanel* const self = panel.get();
@@ -179,7 +180,7 @@ namespace tachyon
                 }
             }
         };
-        return CreatePanel(panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderTreeTablePanel(*panel); });
+        return docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderTreeTablePanel(*panel); });
     }
 
     void Application::RenderTreeTablePanel(TreeTablePanel& panel)

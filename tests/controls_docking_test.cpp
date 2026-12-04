@@ -7,8 +7,9 @@
 
 #include "headless_gui_app.h"
 
-#include <gui_controls/gui_dock_node.h>
+#include <gui_docking/gui_dock_node.h>
 #include <gui_core/elements/gui_element_storage.h>
+#include <gui_docking/gui_docking.h>
 
 namespace tachyon
 {
@@ -20,7 +21,8 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            tachyon::DockingLayout layout;
+            docking::Context dockingContext;
+            tachyon::docking::DockingLayout layout;
             tachyon::ID containerID{};
             tachyon::ID panelA{}, panelB{}, panelC{};
             int drawsA = 0, drawsB = 0, drawsC = 0;
@@ -29,21 +31,22 @@ namespace tachyon
             void SetUp() override
             {
                 ASSERT_TRUE(app.Initialize());
+                docking::Install(app, dockingContext);
                 containerID = app.idManager.CreateStaticID();
-                panelA = app.CreatePanel(layout.panels, "A", IconID::Invalid,
+                panelA = docking::CreatePanel(app, dockingContext, layout.panels, "A", IconID::Invalid,
                                          [this] { drawsA++; }, {},
                                          [this] { enables[0]++; }, [this] { disables[0]++; });
-                panelB = app.CreatePanel(layout.panels, "B", IconID::Invalid,
+                panelB = docking::CreatePanel(app, dockingContext, layout.panels, "B", IconID::Invalid,
                                          [this] { drawsB++; }, {},
                                          [this] { enables[1]++; }, [this] { disables[1]++; });
-                panelC = app.CreatePanel(layout.panels, "C", IconID::Invalid,
+                panelC = docking::CreatePanel(app, dockingContext, layout.panels, "C", IconID::Invalid,
                                          [this] { drawsC++; }, {},
                                          [this] { enables[2]++; }, [this] { disables[2]++; });
 
                 // [A] | [B, C] - left pane pinned at 250px.
-                layout.root = MakeSplit(DockSplitMode::LeftPinned, 250,
-                                        MakeLeaf({ panelA }),
-                                        MakeLeaf({ panelB, panelC }));
+                layout.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 250,
+                                        docking::MakeLeaf({ panelA }),
+                                        docking::MakeLeaf({ panelB, panelC }));
             }
 
             void TearDown() override { app.Cleanup(); }
@@ -51,16 +54,16 @@ namespace tachyon
             void EmitDock()
             {
                 app.BeginRootWindow();
-                app.BeginDockingContainer(containerID, &layout,
+                docking::BeginDockingContainer(app, dockingContext, containerID, &layout,
                                           tachyon::LayoutOverride{}.Size(800, 600));
-                app.EndDockingContainer();
+                docking::EndDockingContainer(app, dockingContext);
                 app.EndRootWindow();
             }
 
             void Frame() { app.Frame([&] { EmitDock(); }); }
 
             // The content element of a leaf, as registered during construction.
-            tachyon::IntRect ContentRect(const DockNode* leaf) const
+            tachyon::IntRect ContentRect(const docking::DockNode* leaf) const
             {
                 return app.GetElementRect(leaf->lastContentID);
             }
@@ -89,7 +92,7 @@ namespace tachyon
         TEST_F(DockingTest, ATabWhosePanelIsGoneIsDropped)
         {
             const ID gone = app.idManager.CreateStaticID();
-            DockNode& right = *layout.root->second;
+            docking::DockNode& right = *layout.root->second;
             right.panelIds = { gone, panelB, panelC };
             right.selectedTab = 2;   // C
             Frame();
@@ -159,19 +162,19 @@ namespace tachyon
         {
             Frame();
             Frame();
-            DockNode* right = layout.root->second.get();
+            docking::DockNode* right = layout.root->second.get();
             const IntRect bar = app.GetElementRect(right->tabBarID);
             ASSERT_GT(bar.w, 0);
 
-            const DockLeafResult onBar = app.FindDockLeafAtScreenPos({ bar.x + bar.w / 2, bar.y + bar.h / 2 });
+            const docking::DockLeafResult onBar = docking::FindDockLeafAtScreenPos(app, dockingContext, { bar.x + bar.w / 2, bar.y + bar.h / 2 });
             EXPECT_EQ(onBar.leaf, right);
             EXPECT_EQ(onBar.layout, &layout);
 
             const IntRect content = ContentRect(right);
-            const DockLeafResult inContent = app.FindDockLeafAtScreenPos({ content.x + content.w / 2, content.y + content.h / 2 });
+            const docking::DockLeafResult inContent = docking::FindDockLeafAtScreenPos(app, dockingContext, { content.x + content.w / 2, content.y + content.h / 2 });
             EXPECT_EQ(inContent.leaf, nullptr) << "a leaf's content isn't its tab bar";
             EXPECT_EQ(inContent.layout, nullptr);
-            EXPECT_EQ(app.FindDockLeafAtScreenPos({ 5000, 5000 }).leaf, nullptr);
+            EXPECT_EQ(docking::FindDockLeafAtScreenPos(app, dockingContext, { 5000, 5000 }).leaf, nullptr);
         }
 
         // A point in a leaf's content finds that leaf and the part of it: an edge to split it
@@ -180,29 +183,29 @@ namespace tachyon
         {
             Frame();
             Frame();
-            DockNode* left  = layout.root->first.get();
-            DockNode* right = layout.root->second.get();
+            docking::DockNode* left  = layout.root->first.get();
+            docking::DockNode* right = layout.root->second.get();
             const IntRect c = right->cachedContentRect;
             ASSERT_GT(c.w, 0);
             ASSERT_GT(c.h, 0);
 
-            const DockDropResult middle = app.FindDockDropTargetAtScreenPos({ c.x + c.w / 2, c.y + c.h / 2 });
+            const docking::DockDropResult middle = docking::FindDockDropTargetAtScreenPos(app, dockingContext, { c.x + c.w / 2, c.y + c.h / 2 });
             EXPECT_EQ(middle.target.leaf, right);
-            EXPECT_EQ(middle.target.zone, DockDropZone::Center);
+            EXPECT_EQ(middle.target.zone, docking::DockDropZone::Center);
             EXPECT_EQ(middle.layout, &layout);
 
-            EXPECT_EQ(app.FindDockDropTargetAtScreenPos({ c.x + 2, c.y + c.h / 2 }).target.zone, DockDropZone::Left);
-            EXPECT_EQ(app.FindDockDropTargetAtScreenPos({ c.x + c.w - 3, c.y + c.h / 2 }).target.zone, DockDropZone::Right);
-            EXPECT_EQ(app.FindDockDropTargetAtScreenPos({ c.x + c.w / 2, c.y + 2 }).target.zone, DockDropZone::Top);
-            EXPECT_EQ(app.FindDockDropTargetAtScreenPos({ c.x + c.w / 2, c.y + c.h - 3 }).target.zone, DockDropZone::Bottom);
+            EXPECT_EQ(docking::FindDockDropTargetAtScreenPos(app, dockingContext, { c.x + 2, c.y + c.h / 2 }).target.zone, docking::DockDropZone::Left);
+            EXPECT_EQ(docking::FindDockDropTargetAtScreenPos(app, dockingContext, { c.x + c.w - 3, c.y + c.h / 2 }).target.zone, docking::DockDropZone::Right);
+            EXPECT_EQ(docking::FindDockDropTargetAtScreenPos(app, dockingContext, { c.x + c.w / 2, c.y + 2 }).target.zone, docking::DockDropZone::Top);
+            EXPECT_EQ(docking::FindDockDropTargetAtScreenPos(app, dockingContext, { c.x + c.w / 2, c.y + c.h - 3 }).target.zone, docking::DockDropZone::Bottom);
 
             const IntRect l = left->cachedContentRect;
-            EXPECT_EQ(app.FindDockDropTargetAtScreenPos({ l.x + l.w / 2, l.y + l.h / 2 }).target.leaf, left);
+            EXPECT_EQ(docking::FindDockDropTargetAtScreenPos(app, dockingContext, { l.x + l.w / 2, l.y + l.h / 2 }).target.leaf, left);
 
             const IntRect bar = app.GetElementRect(right->tabBarID);
-            EXPECT_EQ(app.FindDockDropTargetAtScreenPos({ bar.x + bar.w / 2, bar.y + bar.h / 2 }).target.leaf, nullptr)
+            EXPECT_EQ(docking::FindDockDropTargetAtScreenPos(app, dockingContext, { bar.x + bar.w / 2, bar.y + bar.h / 2 }).target.leaf, nullptr)
                 << "tab bars are FindDockLeafAtScreenPos's";
-            const DockDropResult outside = app.FindDockDropTargetAtScreenPos({ 5000, 5000 });
+            const docking::DockDropResult outside = docking::FindDockDropTargetAtScreenPos(app, dockingContext, { 5000, 5000 });
             EXPECT_EQ(outside.target.leaf, nullptr);
             EXPECT_EQ(outside.layout, nullptr);
         }
@@ -211,10 +214,10 @@ namespace tachyon
         // next to it), and between layouts the panel goes with it.
         TEST_F(DockingTest, TransferPanelKeepsTheSelectedTabAndMovesThePanel)
         {
-            DockNode& right = *layout.root->second;
+            docking::DockNode& right = *layout.root->second;
             right.selectedTab = 1;   // C
-            DockingLayout other;
-            GUIApplication::TransferPanel(panelB, &right, &layout, &other);
+            docking::DockingLayout other;
+            docking::TransferPanel(panelB, &right, &layout, &other);
             EXPECT_EQ(right.panelIds, (std::vector<ID>{ panelC }));
             EXPECT_EQ(right.selectedTab, 0) << "C still, now first";
             EXPECT_EQ(layout.panels.count(panelB), 0u);
@@ -224,20 +227,20 @@ namespace tachyon
             // The selected, last tab moved within the layout: the one before it shows.
             right.panelIds = { panelC, panelA };
             right.selectedTab = 1;
-            GUIApplication::TransferPanel(panelA, &right, &layout, &layout);
+            docking::TransferPanel(panelA, &right, &layout, &layout);
             EXPECT_EQ(right.panelIds, (std::vector<ID>{ panelC }));
             EXPECT_EQ(right.selectedTab, 0);
             EXPECT_EQ(layout.panels.count(panelA), 1u) << "the same layout keeps it";
 
             // The leaf's last panel: an empty leaf.
-            GUIApplication::TransferPanel(panelC, &right, &layout, nullptr);
+            docking::TransferPanel(panelC, &right, &layout, nullptr);
             EXPECT_TRUE(right.panelIds.empty());
             EXPECT_EQ(right.selectedTab, 0);
             EXPECT_EQ(layout.panels.count(panelC), 1u) << "no target layout: the panel stays";
 
             // A panel the leaf doesn't hold leaves it as it is.
             right.panelIds = { panelC };
-            GUIApplication::TransferPanel(panelA, &right, &layout, &layout);
+            docking::TransferPanel(panelA, &right, &layout, &layout);
             EXPECT_EQ(right.panelIds, (std::vector<ID>{ panelC }));
             layout.panels[panelB] = std::move(other.panels[panelB]);   // back, for the fixture to close
         }
@@ -249,7 +252,7 @@ namespace tachyon
             app.SetUIScale(2.0f);
             Frame();
             Frame();
-            const DockNode* pinned = layout.root->first.get();
+            const docking::DockNode* pinned = layout.root->first.get();
             EXPECT_EQ(app.GetElementRect(pinned->nodeID).w, 500);
 
             const auto a0 = ContentRect(layout.root->first.get());
@@ -271,7 +274,7 @@ namespace tachyon
 
         TEST_F(DockingTest, SingleLeafFillsContainer)
         {
-            layout.root = MakeLeaf({ panelA });
+            layout.root = docking::MakeLeaf({ panelA });
             Frame();
             const auto a = ContentRect(layout.root.get());
             ASSERT_GT(a.w, 0);
@@ -283,7 +286,7 @@ namespace tachyon
         // ---- Floating dock windows ----
 
         // Static IDs a dock tree holds (node + tab-bar IDs, assigned on emit).
-        static size_t CountTreeStaticIDs(const DockNode* n)
+        static size_t CountTreeStaticIDs(const docking::DockNode* n)
         {
             if (!n) return 0;
             size_t c = 0;
@@ -297,14 +300,14 @@ namespace tachyon
         // releases every static ID it held, its dock tree's included.
         TEST_F(DockingTest, EmptiedFloatingWindowReleasesItsTreeIDs)
         {
-            auto fw = std::make_unique<FloatingDockWindow>();
+            auto fw = std::make_unique<docking::FloatingDockWindow>();
             fw->windowID = app.idManager.CreateStaticID();
-            const ID floating = app.CreatePanel(fw->layout.panels, "F", IconID::Invalid, [] {}, {}, {}, {});
-            fw->layout.root = MakeLeaf({ floating });
-            FloatingDockWindow* window = fw.get();
-            app.m_floatingDockWindows.push_back(std::move(fw));
+            const ID floating = docking::CreatePanel(app, dockingContext, fw->layout.panels, "F", IconID::Invalid, [] {}, {}, {}, {});
+            fw->layout.root = docking::MakeLeaf({ floating });
+            docking::FloatingDockWindow* window = fw.get();
+            dockingContext.floatingDockWindows.push_back(std::move(fw));
 
-            auto frame = [&] { app.Frame([&] { EmitDock(); app.EmitFloatingDockWindows(); }); };
+            auto frame = [&] { app.Frame([&] { EmitDock(); docking::EmitFloatingDockWindows(app, dockingContext); }); };
             frame();
             frame();
             const size_t treeIDs = CountTreeStaticIDs(window->layout.root.get());
@@ -312,13 +315,13 @@ namespace tachyon
             const size_t before = app.idManager.GetStaticIDCount();
 
             // Its last tab dragged out: the panel goes to another layout, as TransferPanel moves it.
-            DockingLayout elsewhere;
+            docking::DockingLayout elsewhere;
             elsewhere.panels[floating] = std::move(window->layout.panels.at(floating));
             window->layout.panels.erase(floating);
             window->layout.root->panelIds.clear();
             frame();
 
-            ASSERT_TRUE(app.m_floatingDockWindows.empty());
+            ASSERT_TRUE(dockingContext.floatingDockWindows.empty());
             EXPECT_EQ(app.idManager.GetStaticIDCount(), before - 1 - treeIDs) << "the window's and its tree's (its panel moved out)";
             EXPECT_TRUE(app.idManager.IsStaticIDValid(floating)) << "the panel keeps its own where it went";
         }
@@ -328,15 +331,15 @@ namespace tachyon
         TEST_F(DockingTest, ClosingAFloatingWindowClosesItsPanels)
         {
             int enabled = 0, disabled = 0;
-            auto fw = std::make_unique<FloatingDockWindow>();
+            auto fw = std::make_unique<docking::FloatingDockWindow>();
             fw->windowID = app.idManager.CreateStaticID();
-            const ID floating = app.CreatePanel(fw->layout.panels, "F", IconID::Invalid, [] {}, {},
+            const ID floating = docking::CreatePanel(app, dockingContext, fw->layout.panels, "F", IconID::Invalid, [] {}, {},
                                                 [&] { enabled++; }, [&] { disabled++; });
-            fw->layout.root = MakeLeaf({ floating });
-            FloatingDockWindow* window = fw.get();
-            app.m_floatingDockWindows.push_back(std::move(fw));
+            fw->layout.root = docking::MakeLeaf({ floating });
+            docking::FloatingDockWindow* window = fw.get();
+            dockingContext.floatingDockWindows.push_back(std::move(fw));
 
-            auto frame = [&] { app.Frame([&] { EmitDock(); app.EmitFloatingDockWindows(); }); };
+            auto frame = [&] { app.Frame([&] { EmitDock(); docking::EmitFloatingDockWindows(app, dockingContext); }); };
             frame();
             frame();
             ASSERT_EQ(enabled, 1) << "test setup: the floating panel is shown";
@@ -345,10 +348,10 @@ namespace tachyon
 
             // A user close (the OS reports the window gone) ends here; the
             // headless harness has no OS windows, so call it directly.
-            app.CloseFloatingDockWindow(0);
+            docking::CloseFloatingDockWindow(app, dockingContext, 0);
             frame();
 
-            EXPECT_TRUE(app.m_floatingDockWindows.empty());
+            EXPECT_TRUE(dockingContext.floatingDockWindows.empty());
             EXPECT_EQ(disabled, 1) << "the panel is closed (onDisable), like closing its tab";
             EXPECT_EQ(app.idManager.GetStaticIDCount(), before - 2 - treeIDs) << "the window's, its panel's and its tree's";
         }
@@ -358,24 +361,24 @@ namespace tachyon
         TEST_F(DockingTest, DockReturnsTheTornOffPanelsToTheirLeaf)
         {
             Frame();
-            DockNode* home = layout.root->second.get();
-            auto fw = std::make_unique<FloatingDockWindow>();
+            docking::DockNode* home = layout.root->second.get();
+            auto fw = std::make_unique<docking::FloatingDockWindow>();
             fw->windowID   = app.idManager.CreateStaticID();
             fw->home       = &layout;
             fw->homeLeafID = home->nodeID;
-            const ID floating = app.CreatePanel(fw->layout.panels, "F", IconID::Invalid, [] {}, {}, {}, {});
-            fw->layout.root = MakeLeaf({ floating });
-            FloatingDockWindow* window = fw.get();
-            app.m_floatingDockWindows.push_back(std::move(fw));
+            const ID floating = docking::CreatePanel(app, dockingContext, fw->layout.panels, "F", IconID::Invalid, [] {}, {}, {}, {});
+            fw->layout.root = docking::MakeLeaf({ floating });
+            docking::FloatingDockWindow* window = fw.get();
+            dockingContext.floatingDockWindows.push_back(std::move(fw));
 
-            auto frame = [&] { app.Frame([&] { EmitDock(); app.EmitFloatingDockWindows(); }); };
+            auto frame = [&] { app.Frame([&] { EmitDock(); docking::EmitFloatingDockWindows(app, dockingContext); }); };
             frame();
             ASSERT_TRUE(window->layout.onDock) << "a window with a home gets a Dock button";
             window->layout.onDock();
             frame();
             frame();
 
-            EXPECT_TRUE(app.m_floatingDockWindows.empty());
+            EXPECT_TRUE(dockingContext.floatingDockWindows.empty());
             ASSERT_EQ(home->panelIds.size(), 3u);
             EXPECT_EQ(home->panelIds.back(), floating);
             EXPECT_EQ(home->selectedTab, 2) << "the returned panel is the one shown";
@@ -386,19 +389,19 @@ namespace tachyon
         // its panels with it) though the app declares it again the next frame.
         TEST_F(DockingTest, ClosingATornOffWindowFromItsTitleBarKeepsItClosed)
         {
-            auto fw = std::make_unique<FloatingDockWindow>();
+            auto fw = std::make_unique<docking::FloatingDockWindow>();
             fw->windowID = app.idManager.CreateStaticID();
-            const ID floating = app.CreatePanel(fw->layout.panels, "F", IconID::Invalid, [] {}, {}, {}, {});
-            fw->layout.root = MakeLeaf({ floating });
+            const ID floating = docking::CreatePanel(app, dockingContext, fw->layout.panels, "F", IconID::Invalid, [] {}, {}, {}, {});
+            fw->layout.root = docking::MakeLeaf({ floating });
             const ID windowID = fw->windowID;
-            app.m_floatingDockWindows.push_back(std::move(fw));
+            dockingContext.floatingDockWindows.push_back(std::move(fw));
 
-            auto frame = [&] { app.Frame([&] { EmitDock(); app.EmitFloatingDockWindows(); }); };
+            auto frame = [&] { app.Frame([&] { EmitDock(); docking::EmitFloatingDockWindows(app, dockingContext); }); };
             frame();
-            app.Frame([&] { (void)app.windowManager->RequestUserClose(windowID); EmitDock(); app.EmitFloatingDockWindows(); });
+            app.Frame([&] { (void)app.windowManager->RequestUserClose(windowID); EmitDock(); docking::EmitFloatingDockWindows(app, dockingContext); });
             frame();
 
-            EXPECT_TRUE(app.m_floatingDockWindows.empty());
+            EXPECT_TRUE(dockingContext.floatingDockWindows.empty());
         }
 
         // A torn-off window's tab takes the title bar's tab style (in the light theme it joins
@@ -439,13 +442,13 @@ namespace tachyon
 
         TEST_F(DockingTest, TornOffTabsUseTheTitleBarTabStyle)
         {
-            auto fw = std::make_unique<FloatingDockWindow>();
+            auto fw = std::make_unique<docking::FloatingDockWindow>();
             fw->windowID = app.idManager.CreateStaticID();
-            const ID floating = app.CreatePanel(fw->layout.panels, "F", IconID::Invalid, [] {}, {}, {}, {});
-            fw->layout.root = MakeLeaf({ floating });
-            app.m_floatingDockWindows.push_back(std::move(fw));
+            const ID floating = docking::CreatePanel(app, dockingContext, fw->layout.panels, "F", IconID::Invalid, [] {}, {}, {}, {});
+            fw->layout.root = docking::MakeLeaf({ floating });
+            dockingContext.floatingDockWindows.push_back(std::move(fw));
 
-            auto frame = [&] { app.Frame([&] { EmitDock(); app.EmitFloatingDockWindows(); }); };
+            auto frame = [&] { app.Frame([&] { EmitDock(); docking::EmitFloatingDockWindows(app, dockingContext); }); };
             frame();
             frame();
 
@@ -467,14 +470,14 @@ namespace tachyon
         // drags the window, the tabs themselves stay the GUI's.
         TEST_F(DockingTest, TornOffTabsSitInTheTitleBar)
         {
-            auto fw = std::make_unique<FloatingDockWindow>();
+            auto fw = std::make_unique<docking::FloatingDockWindow>();
             fw->windowID = app.idManager.CreateStaticID();
-            const ID floating = app.CreatePanel(fw->layout.panels, "F", IconID::Invalid, [] {}, {}, {}, {});
-            fw->layout.root = MakeLeaf({ floating });
-            FloatingDockWindow* window = fw.get();
-            app.m_floatingDockWindows.push_back(std::move(fw));
+            const ID floating = docking::CreatePanel(app, dockingContext, fw->layout.panels, "F", IconID::Invalid, [] {}, {}, {}, {});
+            fw->layout.root = docking::MakeLeaf({ floating });
+            docking::FloatingDockWindow* window = fw.get();
+            dockingContext.floatingDockWindows.push_back(std::move(fw));
 
-            auto frame = [&] { app.Frame([&] { EmitDock(); app.EmitFloatingDockWindows(); }); };
+            auto frame = [&] { app.Frame([&] { EmitDock(); docking::EmitFloatingDockWindows(app, dockingContext); }); };
             frame();
             frame();
             const IntRect strip = app.GetElementRect(window->layout.root->tabBarID);
@@ -486,14 +489,14 @@ namespace tachyon
         }
 
         // Closing a docked tab closes its panel for good: onDisable fires and the
-        // Panel (and its state) is gone; a new panel can be created later.
+        // docking::Panel (and its state) is gone; a new panel can be created later.
         TEST_F(DockingTest, ClosingADockedTabDestroysItsPanel)
         {
             Frame();
             ASSERT_EQ(enables[1], 1) << "test setup: B is the visible tab";
-            DockNode* right = layout.root->second.get();
+            docking::DockNode* right = layout.root->second.get();
 
-            app.CloseDockedPanel(layout, *right, 0);   // close B
+            docking::CloseDockedPanel(app, dockingContext, layout, *right, 0);   // close B
             Frame();
 
             EXPECT_EQ(disables[1], 1);
@@ -532,7 +535,7 @@ namespace tachyon
         TEST_F(DockingTest, ATabGroupsPlusAddsATab)
         {
             // The "+" buttons in a leaf's tab bar: what draws there in the icon-menu-button style.
-            auto PlusButtons = [this](const DockNode* leaf) {
+            auto PlusButtons = [this](const docking::DockNode* leaf) {
                 std::vector<ID> found;
                 const IntRect bar = app.GetElementRect(leaf->tabBarID);
                 const auto& storage = app.elementStorage;
@@ -550,14 +553,14 @@ namespace tachyon
             };
             Frame();
             Frame();
-            DockNode* right = layout.root->second.get();
+            docking::DockNode* right = layout.root->second.get();
             EXPECT_TRUE(PlusButtons(right).empty()) << "no new-tab menu, no +";
 
             ID added = ID::Invalid();
-            layout.newTabMenu = [this, &added](DockingLayout& in, ID leafNodeID) {
+            layout.newTabMenu = [this, &added](docking::DockingLayout& in, ID leafNodeID) {
                 app.MenuItem("Notes", [this, &in, leafNodeID, &added] {
-                    added = app.CreatePanel(in.panels, "Notes", IconID::Invalid, [] {});
-                    EXPECT_TRUE(AddPanelToLeaf(in.root.get(), leafNodeID, added));
+                    added = docking::CreatePanel(app, dockingContext, in.panels, "Notes", IconID::Invalid, [] {});
+                    EXPECT_TRUE(docking::AddPanelToLeaf(in.root.get(), leafNodeID, added));
                 });
             };
             Frame();
@@ -594,24 +597,26 @@ namespace tachyon
         TEST(PanelCloseTest, AClosedPanelLivesUntilTheNextFrame)
         {
             HeadlessGUIApp app;
+            docking::Context dockingContext;
             ASSERT_TRUE(app.Initialize());
-            DockingLayout layout;
+            docking::Install(app, dockingContext);
+            docking::DockingLayout layout;
             const ID container = app.idManager.CreateStaticID(), closeButton = app.idManager.CreateStaticID();
             auto held = std::make_shared<int>(0);
             const std::weak_ptr<int> watch = held;
             ID closing = ID::Invalid();
-            closing = app.CreatePanel(layout.panels, "Closing", IconID::Invalid, [&app, &layout, &closing, closeButton, held] {
-                app.Button(closeButton, "Close", [&app, &layout, &closing] { app.ClosePanel(layout, closing); });
+            closing = docking::CreatePanel(app, dockingContext, layout.panels, "Closing", IconID::Invalid, [&app, &layout, &closing, closeButton, held, &dockingContext] {
+                app.Button(closeButton, "Close", [&app, &layout, &closing, &dockingContext] { docking::ClosePanel(app, dockingContext, layout, closing); });
             });
             layout.panels[closing].cacheSignature = [] { return std::optional<uint64_t>{}; };   // built each frame
-            const ID other = app.CreatePanel(layout.panels, "Other", IconID::Invalid, [] {});
-            layout.root = MakeSplit(DockSplitMode::LeftPinned, 400, MakeLeaf({ closing }), MakeLeaf({ other }));
+            const ID other = docking::CreatePanel(app, dockingContext, layout.panels, "Other", IconID::Invalid, [] {});
+            layout.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 400, docking::MakeLeaf({ closing }), docking::MakeLeaf({ other }));
             held.reset();
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    app.BeginDockingContainer(container, &layout, LayoutOverride{}.Size(800, 600));
-                    app.EndDockingContainer();
+                    docking::BeginDockingContainer(app, dockingContext, container, &layout, LayoutOverride{}.Size(800, 600));
+                    docking::EndDockingContainer(app, dockingContext);
                     app.EndRootWindow();
                 });
             };
@@ -627,6 +632,7 @@ namespace tachyon
             EXPECT_FALSE(watch.expired()) << "what it holds lives through the frame it was closed in";
             frame();
             EXPECT_TRUE(watch.expired()) << "and goes when the next one starts";
+            docking::Cleanup(app, dockingContext);
             app.Cleanup();
         }
     } // namespace

@@ -9,6 +9,7 @@
 #include <gui_color/gui_color.h>
 #include <gui_views/gui_views.h>
 #include <gui_nodes/gui_nodes.h>
+#include <gui_docking/gui_docking.h>
 
 #include "scene.h"
 #if TACHYON_VULKAN || TACHYON_D3D12 || TACHYON_SDLGPU || TACHYON_METAL
@@ -91,7 +92,7 @@ namespace tachyon
     {
         ID          windowID    = ID::Invalid();
         ID          documentsID = ID::Invalid();
-        DocumentSet documents;
+        docking::DocumentSet documents;
         int2        spawnPosition {};      // screen pixels, used on the first frame only
         bool        positioned = false;    // once true, the OS manages the position
     };
@@ -480,7 +481,7 @@ namespace tachyon
             bool exitRequested = false;   // Exit with unsaved documents, or with work running: asking
             ID   exitWindow    = ID::Invalid();   // the window asking
             ID   exitDialogID  = ID::Invalid();
-            std::unordered_map<const Document*, bool> exitSave;   // the unsaved documents: saved on Save all, checked
+            std::unordered_map<const docking::Document*, bool> exitSave;   // the unsaved documents: saved on Save all, checked
             bool quitDontAsk   = false;   // quitting with work running doesn't ask again
             bool exitForTasks  = false;   // captures: the question about the work running, though documents are unsaved
             // Deleting several hierarchy objects: asking, about these, in that panel.
@@ -496,7 +497,7 @@ namespace tachyon
             std::string openErrorDetails;
             ID   openErrorWindow = ID::Invalid();
             ID   reloadDialogID = ID::Invalid();
-            Document* reloadDocument = nullptr;
+            docking::Document* reloadDocument = nullptr;
             ID   reloadWindow = ID::Invalid();
 
             // Values bound by the node properties' renderBody lambdas.
@@ -684,9 +685,9 @@ namespace tachyon
 
             // Documents, each with its own panels; the first holds the full DockingContainer demo
             ID            documentsID { ID::Invalid() };
-            DocumentSet   documents;
-            Document*     closingDocument = nullptr; // asked about its unsaved changes
-            DocumentSet*  closingSet      = nullptr; // the set it's in
+            docking::DocumentSet   documents;
+            docking::Document*     closingDocument = nullptr; // asked about its unsaved changes
+            docking::DocumentSet*  closingSet      = nullptr; // the set it's in
             std::vector<std::unique_ptr<DocumentWindow>> documentWindows;   // documents dragged out
             bool          mainWindowOpen = true;
             dialogs::ToastID       uploadToast = 0;          // the demo upload, its progress moving
@@ -703,7 +704,7 @@ namespace tachyon
 
             // The title bar's layout picker: the built-in layouts, the saved ones, and the file
             // types' ones (kept in the saved UI state).
-            LayoutPresets layoutPresets;
+            docking::LayoutPresets layoutPresets;
             ID            pendingLayoutDocument { ID::Invalid() };   // given pendingLayoutName next frame
             std::string   pendingLayoutName;
             ID            namingLayoutDocument { ID::Invalid() };    // "Save layout as...": asking for a name
@@ -757,6 +758,8 @@ namespace tachyon
         views::Context viewsContext;
         /// The node views' state.
         nodes::Context nodesContext;
+        /// Docking's state: the panels' floating windows, tab and document drags.
+        docking::Context dockingContext;
         /// The curves' state: curve fields, the curve editor, plots.
         curves::Context curvesContext;
         /// The app-level controls' state: the timeline and the viewport.
@@ -765,7 +768,7 @@ namespace tachyon
     private:
         // Settings pages (panel_settings.cpp). InitSettingsPages() runs once after
         // icon registration. Appearance mutates global state (theme, font scale).
-        ID   CreateSettingsPanel(std::unordered_map<ID, Panel>& panels, std::string title);
+        ID   CreateSettingsPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
         /// A Settings panel's pages, with static IDs of its own.
         void InitSettingsPages(SettingsView& view);
         void RenderSettingsAppearance(SettingsView& view);
@@ -823,12 +826,12 @@ namespace tachyon
         /// Deletes `nodes` from `panel`'s tree; several, it asks first (unless told not to this session).
         void RequestHierarchyDelete(HierarchyPanel& panel, std::vector<ID> nodes);
         void AskBeforeDeleting(ID window);
-        ID   CreateNodeGraphPanel(std::unordered_map<ID, Panel>& panels, std::string title);
+        ID   CreateNodeGraphPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
         void RenderNodeViewPanel(NodeGraphPanel& panel);
         /// A nodes::NodeView panel's view of the graph: its menus, what its selection shows, its shortcuts.
         void SetUpNodeGraphView(nodes::NodeViewState& view);
         /// The StateMachine panel: the enemy's machine, or Combat's once opened; Step and Restart.
-        ID   CreateStateMachinePanel(std::unordered_map<ID, Panel>& panels, std::string title);
+        ID   CreateStateMachinePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
         void RenderStateMachinePanel(StateMachinePanel& panel);
         void SeedStateMachines();
         /// Removes the machine's selected states (in `view`), their transitions with them, and
@@ -899,26 +902,26 @@ namespace tachyon
         /// The title bar of `window`, with the tabs of `documents` (their bar is `documentsID`),
         /// and under it the menus for the active document; `withSearch` adds the command search
         /// (one window has it).
-        void RenderMainMenu(ID window, ID documentsID, DocumentSet& documents, bool withSearch = true);
+        void RenderMainMenu(ID window, ID documentsID, docking::DocumentSet& documents, bool withSearch = true);
         /// The title bar's layout picker for the active document of `documents`.
-        void RenderLayoutMenu(DocumentSet& documents);
+        void RenderLayoutMenu(docking::DocumentSet& documents);
         /// While "Save layout as..." waits, in the window asking: the name to save it as.
-        void AskLayoutName(DocumentSet& documents);
+        void AskLayoutName(docking::DocumentSet& documents);
         /// The layouts a document can be given; the file types' ones are set here, and may be
         /// changed by the saved UI state.
         void AddBuiltInLayouts();
         /// Gives a document the layout of that name, making the panels it lacks. False when
         /// there's none of that name or it can't be applied.
-        bool ApplyLayoutPreset(Document& document, std::string_view name);
+        bool ApplyLayoutPreset(docking::Document& document, std::string_view name);
         /// The layout picked last frame, given to its document before the documents are built.
         void ApplyPendingLayout();
         /// The document with that ID, in any window; null when it's gone.
-        Document* FindShowcaseDocument(ID id);
+        docking::Document* FindShowcaseDocument(ID id);
         /// The documents of the main window `windowID` is; the first open one's for another.
-        DocumentSet& DocumentsOfWindow(ID windowID);
+        docking::DocumentSet& DocumentsOfWindow(ID windowID);
         /// A file opened in `set` as a document (its type's layout, if it has one), or brought to
         /// the front when it's open already; `icon` for a type the showcase has none for.
-        void OpenFileAsDocument(DocumentSet& set, std::string_view fileName, IconID icon);
+        void OpenFileAsDocument(docking::DocumentSet& set, std::string_view fileName, IconID icon);
         /// State on the left, the active document in `documents`, frame time on the right.
         void RenderStatusBar();
         /// The frame timings the status bar and the Profiler show, and whether they take new
@@ -939,27 +942,27 @@ namespace tachyon
         void AskBeforeReloading(ID window);
         void TellOpenFailed(ID window);
         /// The documents with unsaved changes, in every window.
-        std::vector<Document*> UnsavedDocuments();
+        std::vector<docking::Document*> UnsavedDocuments();
         /// Saves a document (the showcase only marks it saved).
-        void SaveShowcaseDocument(Document& document);
+        void SaveShowcaseDocument(docking::Document& document);
 
         /// A panel the showcase knows by its title ("Viewport", "Inspector", ...), added to
         /// `layout`. A change made in it rebuilds the other panels showing the same data.
-        ID   CreateShowcasePanel(DockingLayout& layout, std::string_view title);
+        ID   CreateShowcasePanel(docking::DockingLayout& layout, std::string_view title);
         /// Help > Show Notifications: a toast of each kind.
         void ShowDemoToasts();
         /// Moves the demo upload's progress bar along.
         void UpdateDemoToasts();
         /// A document of `kind` with its panels (the samples by name), added to `set`.
-        Document& CreateShowcaseDocument(DocumentSet& set, std::string name, std::string extension, std::string kind);
+        docking::Document& CreateShowcaseDocument(docking::DocumentSet& set, std::string name, std::string extension, std::string kind);
         /// On the first frame: the documents as they were saved, else the samples.
         void MakeShowcaseDocuments();
         /// A document's panels: `main`, and `side` docked to its right.
-        void FillDocument(Document& document, std::string_view main, std::string_view side);
+        void FillDocument(docking::Document& document, std::string_view main, std::string_view side);
         /// While an unsaved document of `set` waits to close: asks whether to save or discard its changes.
-        void AskBeforeClosingDocument(DocumentSet& set);
+        void AskBeforeClosingDocument(docking::DocumentSet& set);
         /// A set's "+", its unsaved-changes question and its tear-off into a window of its own.
-        void SetUpDocuments(DocumentSet& documents);
+        void SetUpDocuments(docking::DocumentSet& documents);
         /// The windows documents were dragged out to, each with the main window's chrome.
         void RenderDocumentWindows();
         /// `window` into `fullscreen` (Fullscreen or ExclusiveFullscreen), or out of fullscreen when in it.
@@ -968,17 +971,17 @@ namespace tachyon
         ID FullscreenTarget() const;
 
         /// The panels with data of their own, each made with its own (and added to `panels`).
-        ID CreateFilesPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateHierarchyPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateInspectorPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateLogPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateViewportPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateTablePanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateFrozenTablePanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateTreeTablePanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateSketchPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateProfilerPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateReorderablePanel(std::unordered_map<ID, Panel>& panels, std::string title);
+        ID CreateFilesPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateHierarchyPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateInspectorPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateLogPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateViewportPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateTablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateFrozenTablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateTreeTablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateSketchPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateProfilerPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateReorderablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
 
         void EnableFilesPanel(FilesPanel& panel);
         void DisableFilesPanel(FilesPanel& panel);
@@ -1022,7 +1025,7 @@ namespace tachyon
         };
         std::vector<PanelOnData> m_panelsOnData;
         /// The panel of `title`, made by its own Create...Panel.
-        ID   MakeShowcasePanel(DockingLayout& layout, std::string_view title);
+        ID   MakeShowcasePanel(docking::DockingLayout& layout, std::string_view title);
         std::vector<std::string> m_startPanels;
         std::vector<std::string> m_floatPanels;   // --float: start in their own windows
         std::filesystem::path    m_filesRoot;     // --files
@@ -1055,7 +1058,7 @@ namespace tachyon
             ID            windowID    = ID::Invalid();
             ID            areaID      = ID::Invalid();  // the area the panel is in
             ID            scrollID    = ID::Invalid();  // the area paged through: the panel's that hides the most
-            DockingLayout layout;                       // holds the panel being captured
+            docking::DockingLayout layout;                       // holds the panel being captured
             ID            panelID     = ID::Invalid();
             size_t        theme       = 0;
             size_t        loadedTheme = size_t(-1);
@@ -1068,7 +1071,7 @@ namespace tachyon
             ID            targetID    = ID::Invalid();
             ID            targetWindowID = ID::Invalid();   // the window it's in: the capture's, or one opened in it
             // A document window's documents, its own, made on first use.
-            DocumentSet   documents;
+            docking::DocumentSet   documents;
             ID            documentsID = ID::Invalid();
             // The States board's text fields and dropdowns, one per cell.
             std::vector<std::string> stateTexts;

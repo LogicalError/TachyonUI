@@ -1358,13 +1358,6 @@ namespace tachyon
         }
     }
 
-    void GUIApplication::InvalidatePanel(ID panelId)
-    {
-        if (const ID* contentID = m_panelContentIDs.Find(panelId))
-            Invalidate(*contentID);
-    }
-
-
     // ---------------------------------------------------------------------------
     // Horizontal / Vertical flex containers (BeginArea with a direction/wrap style)
     // ---------------------------------------------------------------------------

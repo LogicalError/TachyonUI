@@ -7,6 +7,7 @@
 #include <gui_core/diagnostics/gui_profiler.h>
 #include <gui_core/gui_version.h>
 #include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <cmath>
@@ -50,12 +51,12 @@ namespace tachyon
         view.settings.treeWidth = 160; // narrower than the default page list
     }
 
-    ID Application::CreateSettingsPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateSettingsPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto view = std::make_shared<SettingsView>();
         view->ids = &idManager;
         InitSettingsPages(*view);
-        const ID id = CreatePanel(panels, std::move(title), showcase.panelSettingsIcon, [this, view] { views::RenderSettingsPanel(*this, viewsContext, view->settings); });
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelSettingsIcon, [this, view] { views::RenderSettingsPanel(*this, viewsContext, view->settings); });
         // The page it shows, kept with the layout.
         panels[id].saveState    = [view] { return SaveViewState(view->settings); };
         panels[id].restoreState = [view](std::string_view state) { (void)RestoreViewState(view->settings, state); };

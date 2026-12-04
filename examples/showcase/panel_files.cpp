@@ -1,6 +1,7 @@
 #include "application.h"
 #include <gui_dialogs/gui_dialogs.h>
 #include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 #include <app_controls/gui_file_icons.h>
 #include <app_controls/gui_file_system.h>
 #include <app_controls/gui_file_thumbnails.h>
@@ -310,12 +311,12 @@ namespace tachyon
         }
     };
 
-    ID Application::CreateFilesPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateFilesPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<FilesPanel>();
         std::erase_if(m_filesPanels, [](const auto& p) { return p.expired(); });   // closed ones
         m_filesPanels.push_back(panel);
-        const ID id = CreatePanel(panels, std::move(title), showcase.panelFilesIcon, [this, panel] { RenderFilesPanel(*panel); }, {},
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelFilesIcon, [this, panel] { RenderFilesPanel(*panel); }, {},
                                   [this, panel] { EnableFilesPanel(*panel); }, [this, panel] { DisableFilesPanel(*panel); });
         // Rebuilt as an import goes on: its bar and its tile's ring show how far.
         panels[id].cacheSignature = [this]() -> std::optional<uint64_t> { return ProgressLook(); };

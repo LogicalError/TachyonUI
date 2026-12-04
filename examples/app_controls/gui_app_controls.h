@@ -10,6 +10,7 @@
 //     app_controls::Timeline(*this, controlsContext, playback, options);
 
 #include <gui_controls/gui_application.h>
+#include <gui_docking/gui_docking.h>
 #include <app_controls/gui_timeline_types.h>
 #include <app_controls/gui_viewport_types.h>
 
@@ -180,8 +181,8 @@ namespace tachyon::app_controls
     /// As above, with the call site as the ID.
     inline bool Viewport(GUIApplication& app, Context& context,        ViewportView& view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Viewport(app, context, app.idManager.AllocateDynamicID(site), view, std::move(constraints)); }
 
-    /// A view's own state as text, for a panel to keep with its layout, and back (Panel::saveState and
-    /// Panel::restoreState).
+    /// A view's own state as text, for a panel to keep with its layout, and back (docking::Panel::saveState and
+    /// docking::Panel::restoreState).
     /// The part of a timeline in view and its zoom slider.
     std::string SaveViewState(const TimelineViewState& view);
     bool        RestoreViewState(TimelineViewState& view, std::string_view state);

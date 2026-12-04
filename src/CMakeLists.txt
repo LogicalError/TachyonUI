@@ -476,7 +476,6 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/gui_application.cpp
   gui_controls/gui_content.h
   gui_controls/gui_widget_state_types.h
-  gui_controls/gui_docking_types.h
   gui_controls/gui_menu_manager.h
   gui_controls/gui_menu_manager.cpp
 
@@ -497,8 +496,6 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/subsystems/gui_ui_cache_subsystem.h
   gui_controls/subsystems/gui_ui_cache_subsystem.cpp
 
-  gui_controls/gui_dock_node.h
-  gui_controls/gui_dock_node.cpp
 
 
   gui_controls/gui_theme.h
@@ -529,12 +526,9 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/controls_reorderable.cpp
   gui_controls/controls_scrollbar.cpp
   gui_controls/controls_tabs.cpp
-  gui_controls/controls_documents.cpp
-  gui_controls/controls_docking.cpp
   gui_controls/gui_ui_state.cpp
-  gui_controls/gui_layout_presets.h
-  gui_controls/gui_layout_presets.cpp
   gui_controls/controls_toolbar_dock.h
+  gui_controls/gui_tab_types.h
   gui_controls/controls_toolbar_dock.cpp
 )
 
@@ -626,6 +620,25 @@ add_library(TachyonUI::gui_nodes ALIAS gui_nodes)
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_NODES_FILES})
 target_link_libraries(gui_nodes PUBLIC gui_controls)
 
+# Docking: docked and floating panels, documents and layout presets. An extension on
+# gui_controls; it hooks into the frame (GUIApplication::OnFrameStage).
+set(GUI_DOCKING_FILES
+  gui_docking/gui_docking.h
+  gui_docking/gui_docking.cpp
+  gui_docking/gui_docking_internal.h
+  gui_docking/gui_docking_types.h
+  gui_docking/gui_dock_node.h
+  gui_docking/gui_dock_node.cpp
+  gui_docking/gui_layout_presets.h
+  gui_docking/gui_layout_presets.cpp
+  gui_docking/gui_docking_state.cpp
+  gui_docking/controls_docking.cpp
+  gui_docking/controls_documents.cpp)
+add_library(gui_docking STATIC ${GUI_DOCKING_FILES})
+add_library(TachyonUI::gui_docking ALIAS gui_docking)
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_DOCKING_FILES})
+target_link_libraries(gui_docking PUBLIC gui_controls)
+
 # Where GUIApplication::SetResourceRoot finds the resources in this build; the
 # installed package defines it for its own folder.
 target_compile_definitions(gui_controls INTERFACE
@@ -646,9 +659,10 @@ tachyon_apply_compile_options(gui_curves)
 tachyon_apply_compile_options(gui_color)
 tachyon_apply_compile_options(gui_views)
 tachyon_apply_compile_options(gui_nodes)
+tachyon_apply_compile_options(gui_docking)
 tachyon_precompile_headers(gui_core <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector>)
 tachyon_precompile_headers(gui_controls <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector> <gui_controls/gui_application.h>)
-set_target_properties(gui_core gui_controls gui_dialogs gui_curves gui_color gui_views gui_nodes PROPERTIES FOLDER "Core")
+set_target_properties(gui_core gui_controls gui_dialogs gui_curves gui_color gui_views gui_nodes gui_docking PROPERTIES FOLDER "Core")
 
 # For the install rules and the package.
 set(TACHYON_BACKEND_TARGETS ${TACHYON_BACKEND_TARGETS} PARENT_SCOPE)

@@ -1,6 +1,6 @@
-#include <gui_controls/gui_application_internal.h>
+#include <gui_docking/gui_docking_internal.h>
 
-#include <gui_controls/gui_dock_node.h>
+#include <gui_docking/gui_dock_node.h>
 
 #include <gui_core/state/gui_scroll_management.h>
 
@@ -9,7 +9,7 @@
 #include <cmath>
 #include <unordered_set>
 
-namespace tachyon
+namespace tachyon::docking
 {
 
     // ---------------------------------------------------------------------------
@@ -154,16 +154,16 @@ namespace tachyon
             return static_cast<int16_t>(mousePos.x - grabOffset - estimatedX);
         }
 
-        void EmitDockNode(GUIApplication& app, tachyon::DockingLayout* layout, DockNode* node);
+        void EmitDockNode(GUIApplication& app, Context& context, tachyon::docking::DockingLayout* layout, DockNode* node);
 
         // Ghost panel at the cursor previewing the floating window a drop would create:
         // a dock-leaf box with the dragged tab and an empty content area.
-        void EmitGhostTab(GUIApplication& app, const tachyon::Panel& panel, tachyon::int2 mousePos)
+        void EmitGhostTab(GUIApplication& app, Context& context, const tachyon::docking::Panel& panel, tachyon::int2 mousePos)
         {
             // Smaller than the real 400x300 spawn so it doesn't swamp the cursor.
             const tachyon::int2 kGhostSize { app.styleManager.Px(220), app.styleManager.Px(150) };
-            if (app.BeginCursorGhostWindow(GUIApplicationInternals::TabDragGhostWindowID(app), mousePos, kGhostSize,
-                                           app.theme.dockLeafStyleRef))
+            if (app.BeginCursorGhostWindow(app.DragGhostWindowID(), mousePos, kGhostSize,
+                                           GetStyles(app, context).dockLeafStyleRef))
             {
                 // Tab bar across the top, holding the single dragged tab.
                 tachyon::ID barID = app.idManager.AllocateDynamicID("dock_ghost_bar");
@@ -207,7 +207,7 @@ namespace tachyon
                 tachyon::ID contentID = app.idManager.AllocateDynamicID("dock_ghost_content");
                 tachyon::Element content{};
                 content.id       = contentID;
-                content.styleRef = app.theme.dockContentStyleRef;
+                content.styleRef = GetStyles(app, context).dockContentStyleRef;
                 content.state    = app.guiStateManager.GetCurrentState(contentID);
                 app.RegisterElement(std::move(content), tachyon::LayoutOverride{}.FlexGrow(1));
             }
@@ -218,7 +218,7 @@ namespace tachyon
         void EmitDropZoneOverlayRect(GUIApplication& app, IntRect overlay)
         {
             if (overlay.w <= 0 || overlay.h <= 0) return;
-            app.BeginGhostWindow(GUIApplicationInternals::TabDragGhostWindowID(app),
+            app.BeginGhostWindow(app.DragGhostWindowID(),
                                  { overlay.x, overlay.y },
                                  { overlay.w, overlay.h }, app.theme.panelDropVisualizationStyleRef);   // the window itself is the overlay
             app.EndGhostWindow();
@@ -248,25 +248,25 @@ namespace tachyon
         }
 
         // Its end: Dock, then the window buttons (EndTitleBar adds those).
-        void EndDockTitleBar(GUIApplication& app, const tachyon::DockingLayout* layout)
+        void EndDockTitleBar(GUIApplication& app, Context& context, const tachyon::docking::DockingLayout* layout)
         {
             if (layout->onDock)
             {
-                app.Button(app.idManager.AllocateDynamicID("dock_back"), { app.theme.dockIcon, "Dock" }, layout->onDock,
+                app.Button(app.idManager.AllocateDynamicID("dock_back"), { GetStyles(app, context).dockIcon, "Dock" }, layout->onDock,
                            app.theme.titleBarTextButtonStyleRef);
                 app.SetTooltip("Dock back into the main window");
             }
             app.EndTitleBar();
         }
 
-        void EmitDockLeaf(GUIApplication& app, tachyon::DockingLayout* layout, DockNode* node)
+        void EmitDockLeaf(GUIApplication& app, Context& context, tachyon::docking::DockingLayout* layout, DockNode* node)
         {
             // A torn-off window's only leaf: its tabs go in the title bar, the panel inset under it.
             const bool inTitleBar = layout->tabsInTitleBar && node == layout->root.get();
 
             tachyon::Element leafElem{};
             leafElem.id       = node->nodeID;
-            leafElem.styleRef = inTitleBar ? app.theme.dockWindowLeafStyleRef : app.theme.dockLeafStyleRef;
+            leafElem.styleRef = inTitleBar ? GetStyles(app, context).dockWindowLeafStyleRef : GetStyles(app, context).dockLeafStyleRef;
             leafElem.state    = app.guiStateManager.GetCurrentState(node->nodeID);
             const tachyon::ElementRef leafRef = app.RegisterElement(std::move(leafElem), {});
             VERIFY(app.elementStorage.BeginChildren());
@@ -283,22 +283,22 @@ namespace tachyon
                 (void)layout;
                 ReorderLeafTabs(*node, from, to);
             };
-            auto onClose = [&app, layout, node](int tabIndex) {
-                app.CloseDockedPanel(*layout, *node, tabIndex);
+            auto onClose = [&app, layout, node, &context](int tabIndex) {
+                CloseDockedPanel(app, context, *layout, *node, tabIndex);
             };
 
             // Snapshot the selection to restore on drag-out (MouseDown selected the dragged tab).
-            if (!GUIApplicationInternals::Reorderable(app).Drag().IsPressed() || GUIApplicationInternals::Reorderable(app).Drag().groupID != node->tabBarID)
+            if (!app.ReorderDrag().IsPressed() || app.ReorderDrag().groupID != node->tabBarID)
                 node->selectedTabBeforeDrag = node->selectedTab;
 
             // Publish cross-container drag info when this leaf is the drag source
-            // (reset in BeginDockingFrame when no drag is active).
+            // (reset in BeginFrame when no drag is active).
             {
-                auto& drag = GUIApplicationInternals::Reorderable(app).Drag();
+                auto& drag = app.ReorderDrag();
                 if (drag.IsDragging() && drag.groupID == node->tabBarID
                     && drag.draggedIndex >= 0 && drag.draggedIndex < (int)node->panelIds.size())
                 {
-                    auto& info = GUIApplicationInternals::DockTabDrag(app).Info();
+                    auto& info = context.tabDrag.Info();
                     tachyon::ID pid = node->panelIds[drag.draggedIndex];
                     auto panelIt = layout->panels.find(pid);
                     if (panelIt != layout->panels.end())
@@ -314,10 +314,10 @@ namespace tachyon
 
             // ----- onDragOut: full priority chain -----
             // Fires end-of-frame when a tab is released outside the bar bounds.
-            auto onDragOut = [&app, layout, node](int tabIndex, tachyon::int2 mousePos)
+            auto onDragOut = [&app, layout, node, &context](int tabIndex, tachyon::int2 mousePos)
             {
-                GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().hasTarget = false;
-                app.windowManager->RequestCloseAllowReopen(GUIApplicationInternals::TabDragGhostWindowID(app));
+                context.tabDrag.DropZoneAnim().hasTarget = false;
+                app.windowManager->RequestCloseAllowReopen(app.DragGhostWindowID());
 
                 if (tabIndex < 0 || tabIndex >= (int)node->panelIds.size()) return;
 
@@ -327,12 +327,12 @@ namespace tachyon
 
                 // 1. Tab-bar drop - insert as tab at the hovered position.
                 //    TransferPanel moves the Panel object too when crossing layouts.
-                auto tabResult = app.FindDockLeafAtScreenPos(mousePos);
+                auto tabResult = FindDockLeafAtScreenPos(app, context, mousePos);
                 if (tabResult.leaf && tabResult.leaf != node)
                 {
                     int insertIdx = TabInsertionIndex(*tabResult.leaf, mousePos);
                     insertIdx = std::clamp(insertIdx, 0, (int)tabResult.leaf->panelIds.size());
-                    GUIApplication::TransferPanel(panelID, node, layout, tabResult.layout);
+                    TransferPanel(panelID, node, layout, tabResult.layout);
                     tabResult.leaf->panelIds.insert(tabResult.leaf->panelIds.begin() + insertIdx, panelID);
                     tabResult.leaf->selectedTab = insertIdx;
                     // Raise the destination, or the OS may focus an unrelated window
@@ -344,7 +344,7 @@ namespace tachyon
 
                 // 2. Content-area edge drop -> split the target leaf.
                 //    Center is not a target, so a floating window can always be made.
-                auto dropResult = app.FindDockDropTargetAtScreenPos(mousePos);
+                auto dropResult = FindDockDropTargetAtScreenPos(app, context, mousePos);
                 if (dropResult.target.leaf
                     && dropResult.target.zone != DockDropZone::None
                     && dropResult.target.zone != DockDropZone::Center)
@@ -352,7 +352,7 @@ namespace tachyon
                     auto* ownerPtr = FindNodeOwner(dropResult.layout->root, dropResult.target.leaf);
                     if (ownerPtr)
                     {
-                        GUIApplication::TransferPanel(panelID, node, layout, dropResult.layout);
+                        TransferPanel(panelID, node, layout, dropResult.layout);
                         SplitLeafAtZone(*ownerPtr, panelID, dropResult.target.zone);
                         if (dropResult.layout->hostWindowID != tachyon::ID::Invalid())
                             app.windowManager->BringToFront(dropResult.layout->hostWindowID);
@@ -361,13 +361,13 @@ namespace tachyon
                 }
 
                 // 3. No valid target -> tear off into a floating window
-                app.FloatPanel(*layout, panelID, mousePos);
+                FloatPanel(app, context, *layout, panelID, mousePos);
             };
 
             // ----- dragVisualizer: drop-zone overlay OR ghost tab -----
             // Animated overlay over an edge drop zone, otherwise a ghost panel at the
             // cursor. Both share the ghost window ID; only one renders per frame.
-            auto dragVisualizer = [&app, layout, node](int tabIndex, tachyon::int2 mousePos)
+            auto dragVisualizer = [&app, layout, node, &context](int tabIndex, tachyon::int2 mousePos)
             {
                 if (tabIndex < 0 || tabIndex >= (int)node->panelIds.size()) return;
                 tachyon::ID panelID = node->panelIds[tabIndex];
@@ -375,15 +375,15 @@ namespace tachyon
                 if (panelIt == layout->panels.end()) return;
 
                 // 1. Tab-bar hover -> the target bar's phantom tab is the visual.
-                DockNode* tabTarget = GUIApplicationInternals::FindDockLeafTabBarCachedAtScreenPos(app, mousePos);
+                DockNode* tabTarget = FindDockLeafTabBarCachedAtScreenPos(app, context, mousePos);
                 if (tabTarget && tabTarget != node && !tabTarget->cachedTabRects.empty())
                 {
-                    GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().hasTarget = false;
+                    context.tabDrag.DropZoneAnim().hasTarget = false;
                     return;
                 }
 
                 // 2. Content-area edge drop zone -> animated overlay
-                auto dropResult = app.FindDockDropTargetAtScreenPos(mousePos);
+                auto dropResult = FindDockDropTargetAtScreenPos(app, context, mousePos);
                 if (dropResult.target.leaf
                     && dropResult.target.zone != DockDropZone::None
                     && dropResult.target.zone != DockDropZone::Center)
@@ -392,29 +392,29 @@ namespace tachyon
                     if (targetRect.w <= 0 || targetRect.h <= 0) return;
 
                     auto now = std::chrono::steady_clock::now();
-                    if (GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().hasTarget)
+                    if (context.tabDrag.DropZoneAnim().hasTarget)
                     {
                         // Animate from current position toward target
-                        float dt = std::chrono::duration<float>(now - GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().lastTime).count();
+                        float dt = std::chrono::duration<float>(now - context.tabDrag.DropZoneAnim().lastTime).count();
                         float t = 1.0f - std::exp(-dt / kRectAnimationTimeSecs);
-                        GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().currentRect = LerpRect(GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().currentRect, targetRect, t);
+                        context.tabDrag.DropZoneAnim().currentRect = LerpRect(context.tabDrag.DropZoneAnim().currentRect, targetRect, t);
                     }
                     else
                     {
                         // First frame with a drop zone - snap immediately
-                        GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().currentRect = targetRect;
+                        context.tabDrag.DropZoneAnim().currentRect = targetRect;
                     }
-                    GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().targetRect = targetRect;
-                    GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().hasTarget  = true;
-                    GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().lastTime   = now;
+                    context.tabDrag.DropZoneAnim().targetRect = targetRect;
+                    context.tabDrag.DropZoneAnim().hasTarget  = true;
+                    context.tabDrag.DropZoneAnim().lastTime   = now;
 
-                    EmitDropZoneOverlayRect(app, GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().currentRect);
+                    EmitDropZoneOverlayRect(app, context.tabDrag.DropZoneAnim().currentRect);
                 }
                 else
                 {
                     // Center zone or no target -> ghost panel (drop makes a floating window)
-                    GUIApplicationInternals::DockTabDrag(app).DropZoneAnim().hasTarget = false;
-                    EmitGhostTab(app, panelIt->second, mousePos);
+                    context.tabDrag.DropZoneAnim().hasTarget = false;
+                    EmitGhostTab(app, context, panelIt->second, mousePos);
                 }
             };
 
@@ -425,7 +425,7 @@ namespace tachyon
                                 LayoutOverride{}, &node->tabLayout))
             {
                 // Between the tabs, the strip drags the window.
-                if (inTitleBar) GUIApplicationInternals::TitleBarCaption(app, node->tabBarID);
+                if (inTitleBar) app.TitleBarCaption(node->tabBarID);
                 const int count = static_cast<int>(node->panelIds.size());
                 if (count > 0 && (node->selectedTab < 0 || node->selectedTab >= count))
                     node->selectedTab = std::clamp(node->selectedTab, 0, count - 1);
@@ -433,8 +433,8 @@ namespace tachyon
                 // ----- Cross-container phantom tab detection -----
                 // A tab dragged from another bar over this one gets a phantom at the
                 // insertion point so the real tabs shift apart, like within-bar reorder.
-                auto& drag = GUIApplicationInternals::Reorderable(app).Drag();
-                const auto& dragInfo = GUIApplicationInternals::DockTabDrag(app).Info();
+                auto& drag = app.ReorderDrag();
+                const auto& dragInfo = context.tabDrag.Info();
                 tachyon::int2 mousePos = drag.cursorScreen;
                 bool emitPhantom = false;
                 int phantomIdx = 0;
@@ -507,9 +507,9 @@ namespace tachyon
             if (inTitleBar)
             {
                 (void)app.idManager.PushParent(node->nodeID);
-                EndDockTitleBar(app, layout);
+                EndDockTitleBar(app, context, layout);
                 (void)app.idManager.PopParent();
-                app.BeginArea(app.theme.dockWindowPanelStyleRef, tachyon::LayoutOverride{}.FlexGrow(1));
+                app.BeginArea(GetStyles(app, context).dockWindowPanelStyleRef, tachyon::LayoutOverride{}.FlexGrow(1));
             }
 
             // ----- Content area -----
@@ -524,8 +524,8 @@ namespace tachyon
                 (void)app.idManager.PopParent();
                 node->lastContentID      = contentID;
                 node->lastContentPanelID = selectedPanelID;
-                // Record panel->content so InvalidatePanel(panelId) can resolve it.
-                GUIApplicationInternals::NotePanelContentID(app, selectedPanelID, contentID);
+                // Record panel->content so InvalidatePanel(app, context, panelId) can resolve it.
+                NotePanelContentID(app, context, selectedPanelID, contentID);
 
                 auto panelIt = layout->panels.find(selectedPanelID);
                 if (panelIt != layout->panels.end())
@@ -549,14 +549,14 @@ namespace tachyon
                 {
                     // BeginCached is the content container: it scopes the panel's
                     // dynamic IDs under contentID and skips onPanelGUI on a cache hit.
-                    if (app.BeginCached(contentID, app.theme.dockContentStyleRef, *cacheKey, {}))
+                    if (app.BeginCached(contentID, GetStyles(app, context).dockContentStyleRef, *cacheKey, {}))
                     {
                         if (panelIt != layout->panels.end() && panelIt->second.onPanelGUI)
                             panelIt->second.onPanelGUI();
                     }
                     app.EndCached();
                 }
-                else if (app.BeginArea(contentID, app.theme.dockContentStyleRef, {}))
+                else if (app.BeginArea(contentID, GetStyles(app, context).dockContentStyleRef, {}))
                 {
                     // Opted out (or no panel): scope the panel's dynamic IDs under
                     // its content area so they can't leak their counter into the
@@ -574,19 +574,19 @@ namespace tachyon
             VERIFY(app.elementStorage.EndChildren());
         }
 
-        void EmitDockSplit(GUIApplication& app, tachyon::DockingLayout* layout, DockNode* node)
+        void EmitDockSplit(GUIApplication& app, Context& context, tachyon::docking::DockingLayout* layout, DockNode* node)
         {
             const bool horizontal = IsHorizontalSplit(node->mode);
             const bool pinSecond  = PinsSecondChild(node->mode);
 
             tachyon::Element container{};
             container.id       = node->nodeID;
-            container.styleRef = horizontal ? app.theme.dockSplitHorzStyleRef : app.theme.dockSplitVertStyleRef;
+            container.styleRef = horizontal ? GetStyles(app, context).dockSplitHorzStyleRef : GetStyles(app, context).dockSplitVertStyleRef;
             container.state    = app.guiStateManager.GetCurrentState(node->nodeID);
             app.RegisterElement(std::move(container), {});
             VERIFY(app.elementStorage.BeginChildren());
 
-            EmitDockNode(app, layout, node->first.get());
+            EmitDockNode(app, context, layout, node->first.get());
 
             // Pin the sized child: first by default, second when pinSecond.
             if (!pinSecond)
@@ -605,7 +605,7 @@ namespace tachyon
                 tachyon::ID sizerID = app.idManager.AllocateDynamicID("dock_sizer");
                 tachyon::Element sizer{};
                 sizer.id       = sizerID;
-                sizer.styleRef = horizontal ? app.theme.dockSizerHorzStyleRef : app.theme.dockSizerVertStyleRef;
+                sizer.styleRef = horizontal ? GetStyles(app, context).dockSizerHorzStyleRef : GetStyles(app, context).dockSizerVertStyleRef;
                 sizer.state    = app.guiStateManager.GetCurrentState(sizerID);
                 // Last frame's laid-out extent bounds the split so a shrunken window or a long
                 // drag can't squeeze the other child below its minimum. No extent yet: unbounded.
@@ -634,7 +634,7 @@ namespace tachyon
                 }
             }
 
-            EmitDockNode(app, layout, node->second.get());
+            EmitDockNode(app, context, layout, node->second.get());
 
             // When pinSecond, pin the second child after it's been emitted.
             if (pinSecond)
@@ -652,11 +652,11 @@ namespace tachyon
             VERIFY(app.elementStorage.EndChildren());
         }
 
-        void EmitDockNode(GUIApplication& app, tachyon::DockingLayout* layout, DockNode* node)
+        void EmitDockNode(GUIApplication& app, Context& context, tachyon::docking::DockingLayout* layout, DockNode* node)
         {
             if (!node) return;
-            if (node->isLeaf) EmitDockLeaf(app, layout, node);
-            else              EmitDockSplit(app, layout, node);
+            if (node->isLeaf) EmitDockLeaf(app, context, layout, node);
+            else              EmitDockSplit(app, context, layout, node);
         }
     } // namespace
 
@@ -664,26 +664,23 @@ namespace tachyon
     // Per-frame docking bookkeeping
     // ---------------------------------------------------------------------------
 
-    bool GUIApplication::BeginDockingFrame()
+    void BeginFrame(GUIApplication& app, Context& context)
     {
-        m_closedPanels.clear();   // the last frame that could point into them is drawn
-        m_dockingLayoutsThisFrame.clear();
-        m_toolbarDocksThisFrame.clear();
-        if (!m_reorderable->Drag().IsPressed())
+        context.closedPanels.clear();   // the last frame that could point into them is drawn
+        context.layoutsThisFrame.clear();
+        if (!app.ReorderDrag().IsPressed())
         {
-            m_dockTabDragSub->Info() = {};
-            m_documentDrag = {};
+            context.tabDrag.Info() = {};
+            context.documentDrag = {};
         }
-        ApplyDocumentMove();   // last frame's sets are still alive: nothing has been built yet
-        m_documentSetsThisFrame.clear();
-        return true;
+        ApplyDocumentMove(app, context);   // last frame's sets are still alive: nothing has been built yet
+        context.documentSetsThisFrame.clear();
     }
 
-    void GUIApplication::EndDockingFrame()
+    void EndFrame(GUIApplication& app, Context& context)
     {
-        SyncDockingScrollOffsets();
-        SyncDocumentRects();
-        SyncToolbarDockRects();
+        SyncDockingScrollOffsets(app, context);
+        SyncDocumentRects(app, context);
     }
 
     // ---------------------------------------------------------------------------
@@ -711,7 +708,7 @@ namespace tachyon
         }
     }
 
-    void GUIApplication::DisableAllPanels(DockingLayout& layout)
+    void DisableAllPanels(GUIApplication&, Context&, DockingLayout& layout)
     {
         for (auto& [id, panel] : layout.panels)
         {
@@ -721,7 +718,7 @@ namespace tachyon
         }
     }
 
-    void GUIApplication::EnableVisiblePanels(DockingLayout& layout)
+    void EnableVisiblePanels(GUIApplication&, Context&, DockingLayout& layout)
     {
         // Mark visible panels first so we can do the disable pass with a
         // single tree walk instead of one walk per panel.
@@ -771,53 +768,53 @@ namespace tachyon
                 CloseLeafTab(*node, i);
     }
 
-    bool GUIApplication::BeginDockingContainer(ID id, DockingLayout* layout, StyleRef style, LayoutOverride&& constraints)
+    bool BeginDockingContainer(GUIApplication& app, Context& context, ID id, DockingLayout* layout, StyleRef style, LayoutOverride&& constraints)
     {
-        m_dockingState = {};
-        m_dockingState.containerID = id;
-        m_dockingState.layout      = layout;
+        context.dockingState = {};
+        context.dockingState.containerID = id;
+        context.dockingState.layout      = layout;
 
         if (layout)
         {
-            m_dockingLayoutsThisFrame.push_back(layout);
+            context.layoutsThisFrame.push_back(layout);
             // Stamp the hosting OS window so cross-window drops can raise
             // the destination after the source window is destroyed.
-            layout->hostWindowID = activeWindowID;
+            layout->hostWindowID = app.CurrentWindowID();
         }
 
         tachyon::Element container{};
         container.id       = id;
         container.styleRef = style;
-        container.state    = guiStateManager.GetCurrentState(id);
-        RegisterElement(std::move(container), std::move(constraints));
-        VERIFY(elementStorage.BeginChildren());
+        container.state    = app.guiStateManager.GetCurrentState(id);
+        app.RegisterElement(std::move(container), std::move(constraints));
+        VERIFY(app.elementStorage.BeginChildren());
 
         if (!layout) return true;
 
         DropMissingPanels(layout->root.get(), *layout);
-        CollapseEmptyLeaves(layout->root, &idManager);
-        AssignMissingNodeIDs(layout->root.get(), idManager);
+        CollapseEmptyLeaves(layout->root, &app.idManager);
+        AssignMissingNodeIDs(layout->root.get(), app.idManager);
 
         // Fire onEnable/onDisable transitions before any panel's onPanelGUI
         // runs, so a freshly-visible panel's resources are ready by emit time.
-        EnableVisiblePanels(*layout);
+        EnableVisiblePanels(app, context, *layout);
 
         if (layout->root && !(layout->root->isLeaf && layout->root->panelIds.empty()))
-            EmitDockNode(*this, layout, layout->root.get());
+            EmitDockNode(app, context, layout, layout->root.get());
         return true;
     }
 
-    void GUIApplication::EndDockingContainer()
+    void EndDockingContainer(GUIApplication& app, Context& context)
     {
-        VERIFY(elementStorage.EndChildren());
-        m_dockingState = {};
+        VERIFY(app.elementStorage.EndChildren());
+        context.dockingState = {};
     }
 
     // ---------------------------------------------------------------------------
     // Panel transfer helper
     // ---------------------------------------------------------------------------
 
-    void GUIApplication::TransferPanel(tachyon::ID panelID, DockNode* sourceNode,
+    void TransferPanel(tachyon::ID panelID, DockNode* sourceNode,
                                     DockingLayout* sourceLayout,
                                     DockingLayout* targetLayout)
     {
@@ -855,16 +852,16 @@ namespace tachyon
     // Hit-testing
     // ---------------------------------------------------------------------------
 
-    tachyon::DockLeafResult GUIApplication::FindDockLeafAtScreenPos(int2 screenPos)
+    tachyon::docking::DockLeafResult FindDockLeafAtScreenPos(GUIApplication& app, Context& context, int2 screenPos)
     {
         DockLeafResult found {};
-        auto walk = [this, screenPos, &found](auto& self, DockNode* node, DockingLayout* layout) -> void
+        auto walk = [&app, screenPos, &found](auto& self, DockNode* node, DockingLayout* layout) -> void
         {
             if (!node || found.leaf) return;
             if (node->isLeaf)
             {
-                auto ref = elementStorage.FindElementRefByID(node->tabBarID);
-                if (const auto* rectPtr = elementStorage.GetElementRectPtr(ref))
+                auto ref = app.elementStorage.FindElementRefByID(node->tabBarID);
+                if (const auto* rectPtr = app.elementStorage.GetElementRectPtr(ref))
                     if (rectPtr->rect.Contains(screenPos))
                         found = { node, layout };
                 return;
@@ -873,7 +870,7 @@ namespace tachyon
             if (!found.leaf) self(self, node->second.get(), layout);
         };
 
-        for (DockingLayout* layout : m_dockingLayoutsThisFrame)
+        for (DockingLayout* layout : context.layoutsThisFrame)
         {
             if (!layout || found.leaf) break;
             walk(walk, layout->root.get(), layout);
@@ -881,7 +878,7 @@ namespace tachyon
         return found;
     }
 
-    DockNode* GUIApplication::FindDockLeafTabBarCachedAtScreenPos(int2 screenPos)
+    DockNode* FindDockLeafTabBarCachedAtScreenPos(GUIApplication&, Context& context, int2 screenPos)
     {
         DockNode* found = nullptr;
         auto walk = [screenPos, &found](auto& self, DockNode* node) -> void
@@ -898,7 +895,7 @@ namespace tachyon
             if (!found) self(self, node->second.get());
         };
 
-        for (DockingLayout* layout : m_dockingLayoutsThisFrame)
+        for (DockingLayout* layout : context.layoutsThisFrame)
         {
             if (!layout || found) break;
             walk(walk, layout->root.get());
@@ -906,7 +903,7 @@ namespace tachyon
         return found;
     }
 
-    tachyon::DockDropResult GUIApplication::FindDockDropTargetAtScreenPos(int2 screenPos)
+    tachyon::docking::DockDropResult FindDockDropTargetAtScreenPos(GUIApplication&, Context& context, int2 screenPos)
     {
         // Uses last frame's cachedContentRect; called during construction, before layout.
         DockDropResult result {};
@@ -930,7 +927,7 @@ namespace tachyon
             if (!result.target.leaf) self(self, node->second.get(), layout);
         };
 
-        for (DockingLayout* layout : m_dockingLayoutsThisFrame)
+        for (DockingLayout* layout : context.layoutsThisFrame)
         {
             if (!layout || result.target.leaf) break;
             walk(walk, layout->root.get(), layout);
@@ -942,7 +939,7 @@ namespace tachyon
     // Floating dock windows
     // ---------------------------------------------------------------------------
 
-    void GUIApplication::CloseDockedPanel(DockingLayout& layout, DockNode& leaf, int tabIndex)
+    void CloseDockedPanel(GUIApplication& app, Context& context, DockingLayout& layout, DockNode& leaf, int tabIndex)
     {
         if (!leaf.isLeaf || tabIndex < 0 || tabIndex >= int(leaf.panelIds.size())) return;
         const tachyon::ID panelID = leaf.panelIds[size_t(tabIndex)];
@@ -950,50 +947,50 @@ namespace tachyon
 
         // Closing is permanent: the panel and its state are destroyed (a new
         // panel can be created later), after its onDisable if it was shown.
-        ClosePanel(layout, panelID);
+        ClosePanel(app, context, layout, panelID);
     }
 
-    void GUIApplication::ClosePanel(DockingLayout& layout, ID panelID)
+    void ClosePanel(GUIApplication& app, Context& context, DockingLayout& layout, ID panelID)
     {
         if (layout.root)
-            (void)RemovePanel(layout.root, panelID, &idManager);
+            (void)RemovePanel(layout.root, panelID, &app.idManager);
         auto it = layout.panels.find(panelID);
         if (it == layout.panels.end()) return;
         if (it->second.internal.enabled && it->second.onDisable) it->second.onDisable();
-        if (it->second.internal.ownsID) idManager.ReleaseStaticID(panelID);
+        if (it->second.internal.ownsID) app.idManager.ReleaseStaticID(panelID);
         // Out of the layout now; destroyed when the next frame starts. Closed while input is
         // handled, this frame's drawing, recorded after, may still point into what it holds
         // (a viewport's scene, a custom draw).
-        m_closedPanels.push_back(std::move(it->second));
+        context.closedPanels.push_back(std::move(it->second));
         layout.panels.erase(it);
     }
 
-    void GUIApplication::ErasePanels(DockingLayout& layout)
+    void ErasePanels(GUIApplication& app, Context& context, DockingLayout& layout)
     {
-        DisableAllPanels(layout);
+        DisableAllPanels(app, context, layout);
         for (auto& [id, panel] : layout.panels)
         {
             if (panel.internal.ownsID)
-                idManager.ReleaseStaticID(id);
-            m_closedPanels.push_back(std::move(panel));   // as ClosePanel: gone next frame
+                app.idManager.ReleaseStaticID(id);
+            context.closedPanels.push_back(std::move(panel));   // as ClosePanel: gone next frame
         }
         layout.panels.clear();
     }
 
-    void GUIApplication::CloseFloatingDockWindow(size_t index)
+    void CloseFloatingDockWindow(GUIApplication& app, Context& context, size_t index)
     {
-        if (index >= m_floatingDockWindows.size()) return;
-        auto& fw = *m_floatingDockWindows[index];
+        if (index >= context.floatingDockWindows.size()) return;
+        auto& fw = *context.floatingDockWindows[index];
         // Closing the window closes its panels for good: they're disabled and
         // destroyed with the window's layout, and every ID it held is released.
-        ErasePanels(fw.layout);
-        ReleaseDockTreeIDs(fw.layout.root.get(), &idManager);
+        ErasePanels(app, context, fw.layout);
+        ReleaseDockTreeIDs(fw.layout.root.get(), &app.idManager);
         fw.layout.root.reset();
-        idManager.ReleaseStaticID(fw.windowID);
-        m_floatingDockWindows.erase(m_floatingDockWindows.begin() + (ptrdiff_t)index);
+        app.idManager.ReleaseStaticID(fw.windowID);
+        context.floatingDockWindows.erase(context.floatingDockWindows.begin() + (ptrdiff_t)index);
     }
 
-    bool GUIApplication::FloatPanel(DockingLayout& layout, ID panelID, int2 screenPos)
+    bool FloatPanel(GUIApplication& app, Context& context, DockingLayout& layout, ID panelID, int2 screenPos)
     {
         DockNode* leaf = nullptr;
         auto find = [&](auto& self, DockNode* node) -> void
@@ -1013,7 +1010,7 @@ namespace tachyon
 
         TransferPanel(panelID, leaf, &layout, nullptr);
         auto fw = std::make_unique<FloatingDockWindow>();
-        fw->windowID      = idManager.CreateStaticID();
+        fw->windowID      = app.idManager.CreateStaticID();
         fw->spawnPosition = screenPos;
         fw->layout.root   = MakeLeaf({ panelID });
         fw->layout.panels[panelID] = std::move(panelIt->second);
@@ -1021,23 +1018,23 @@ namespace tachyon
         // Dock returns it here; floated from another torn-off window, to that one's home.
         fw->home       = &layout;
         fw->homeLeafID = leaf->nodeID;
-        for (const auto& other : m_floatingDockWindows)
+        for (const auto& other : context.floatingDockWindows)
             if (&other->layout == &layout) { fw->home = other->home; fw->homeLeafID = other->homeLeafID; }
-        m_floatingDockWindows.push_back(std::move(fw));
+        context.floatingDockWindows.push_back(std::move(fw));
         return true;
     }
 
-    void GUIApplication::DockFloatingWindow(FloatingDockWindow& fw)
+    void DockFloatingWindow(GUIApplication& app, Context& context, FloatingDockWindow& fw)
     {
         fw.dockRequested = false;
         // Its home must still be docked this frame (not a closed window's layout).
         DockingLayout* home = fw.home;
         if (home == &fw.layout)
             return;
-        if (std::find(m_dockingLayoutsThisFrame.begin(), m_dockingLayoutsThisFrame.end(), home) == m_dockingLayoutsThisFrame.end())
+        if (std::find(context.layoutsThisFrame.begin(), context.layoutsThisFrame.end(), home) == context.layoutsThisFrame.end())
         {
             // A document that's open but not shown: show it, and dock once it's built.
-            if (ActivateDocumentOf(home))
+            if (ActivateDocumentOf(app, context, home))
                 fw.dockRequested = true;
             return;
         }
@@ -1077,23 +1074,24 @@ namespace tachyon
         }
         if (!moves.empty())
             target->selectedTab = int(target->panelIds.size()) - 1;
-        CollapseEmptyLeaves(fw.layout.root, &idManager);
+        CollapseEmptyLeaves(fw.layout.root, &app.idManager);
         if (home->hostWindowID != ID::Invalid())
-            windowManager->BringToFront(home->hostWindowID);
+            app.windowManager->BringToFront(home->hostWindowID);
     }
 
-    void GUIApplication::EmitFloatingDockWindows()
+    void EmitFloatingDockWindows(GUIApplication& app, Context& context)
     {
-        EmitFloatingDockWindowsOf(nullptr);
+        EmitFloatingDockWindowsOf(app, context, nullptr);
     }
 
-    void GUIApplication::EmitFloatingDockWindows(const DocumentSet& documents)
+    void EmitFloatingDockWindows(GUIApplication& app, Context& context, const DocumentSet& documents)
     {
-        EmitFloatingDockWindowsOf(&documents);
+        EmitFloatingDockWindowsOf(app, context, &documents);
     }
 
-    void GUIApplication::EmitFloatingDockWindowsOf(const DocumentSet* documents)
+    void EmitFloatingDockWindowsOf(GUIApplication& app, Context& context, const DocumentSet* documents)
     {
+        const Styles& styles = GetStyles(app, context);
         // A set's: those torn from its documents, wherever they were torn from since.
         auto ofSet = [documents](const FloatingDockWindow& fw)
         {
@@ -1104,23 +1102,23 @@ namespace tachyon
                     return true;
             return false;
         };
-        for (size_t i = 0; i < m_floatingDockWindows.size(); )
+        for (size_t i = 0; i < context.floatingDockWindows.size(); )
         {
-            auto& fw = *m_floatingDockWindows[i];
+            auto& fw = *context.floatingDockWindows[i];
             if (!ofSet(fw))
             {
                 ++i;
                 continue;
             }
             if (fw.dockRequested)
-                DockFloatingWindow(fw);
+                DockFloatingWindow(app, context, fw);
 
             // Check if layout is empty (all panels were dragged out)
             bool isEmpty = !fw.layout.root
                         || (fw.layout.root->isLeaf && fw.layout.root->panelIds.empty());
             if (isEmpty)
             {
-                CloseFloatingDockWindow(i);
+                CloseFloatingDockWindow(app, context, i);
                 continue;
             }
 
@@ -1147,7 +1145,7 @@ namespace tachyon
                     static_cast<int16_t>(fw.spawnPosition.y));
                 fw.positioned = true;
             }
-            const bool open = BeginWindow(fw.windowID, title, theme.dockWindowStyleRef, std::move(constraints),
+            const bool open = app.BeginWindow(fw.windowID, title, styles.dockWindowStyleRef, std::move(constraints),
                                           ElementFlags::WindowUserControlled | ElementFlags::WindowCustomTitleBar | ElementFlags::WindowCloseWithParent);
             if (open)
             {
@@ -1157,25 +1155,25 @@ namespace tachyon
                 fw.layout.onDock = fw.home ? std::function<void()>([&fw] { fw.dockRequested = true; }) : std::function<void()>{};
                 if (fw.home)
                     fw.layout.newTabMenu = fw.home->newTabMenu;
-                tachyon::ID containerID = idManager.AllocateDynamicID("floating_dock_container");
+                tachyon::ID containerID = app.idManager.AllocateDynamicID("floating_dock_container");
                 if (fw.layout.tabsInTitleBar)
-                    BeginDockingContainer(containerID, &fw.layout);
+                    BeginDockingContainer(app, context, containerID, &fw.layout);
                 else
                 {
-                    (void)idManager.PushParent(fw.windowID);
-                    BeginDockTitleBar(*this, idManager.AllocateDynamicID("dock_title_bar"));
-                    Text(idManager.AllocateDynamicID("dock_title"), title, theme.titleBarTitleStyleRef, LayoutOverride{}.FlexGrow(1));
-                    EndDockTitleBar(*this, &fw.layout);
-                    (void)idManager.PopParent();
-                    BeginDockingContainer(containerID, &fw.layout, theme.dockWindowBodyStyleRef);
+                    (void)app.idManager.PushParent(fw.windowID);
+                    BeginDockTitleBar(app, app.idManager.AllocateDynamicID("dock_title_bar"));
+                    app.Text(app.idManager.AllocateDynamicID("dock_title"), title, app.theme.titleBarTitleStyleRef, LayoutOverride{}.FlexGrow(1));
+                    EndDockTitleBar(app, context, &fw.layout);
+                    (void)app.idManager.PopParent();
+                    BeginDockingContainer(app, context, containerID, &fw.layout, styles.dockWindowBodyStyleRef);
                 }
-                EndDockingContainer();
+                EndDockingContainer(app, context);
             }
-            EndWindow();
+            app.EndWindow();
             if (open)
                 ++i;
             else
-                CloseFloatingDockWindow(i);   // closed by the user
+                CloseFloatingDockWindow(app, context, i);   // closed by the user
         }
     }
 
@@ -1183,9 +1181,9 @@ namespace tachyon
     // Scroll offset sync
     // ---------------------------------------------------------------------------
 
-    void GUIApplication::SyncDockingScrollOffsets()
+    void SyncDockingScrollOffsets(GUIApplication& app, Context& context)
     {
-        auto walk = [this](auto& self, DockNode* node, DockingLayout* layout) -> void
+        auto walk = [&app](auto& self, DockNode* node, DockingLayout* layout) -> void
         {
             if (!node || !layout) return;
             if (node->isLeaf)
@@ -1195,162 +1193,70 @@ namespace tachyon
                 auto panelIt = layout->panels.find(node->lastContentPanelID);
                 if (panelIt == layout->panels.end()) return;
 
-                auto& scrollManagement = guiStateManager.GetScrollManagement();
+                auto& scrollManagement = app.guiStateManager.GetScrollManagement();
                 auto handle = scrollManagement.GetScrollOffsetHandle(node->lastContentID);
                 if (handle != ScrollOffsetHandle::Invalid)
                     panelIt->second.scrollOffset = scrollManagement.GetScrollOffset(handle);
 
                 // Cache rects for next frame's construction-time hit-testing and overlays.
-                auto contentRef = elementStorage.FindElementRefByID(node->lastContentID);
-                if (const auto* rectPtr = elementStorage.GetElementRectPtr(contentRef))
+                auto contentRef = app.elementStorage.FindElementRefByID(node->lastContentID);
+                if (const auto* rectPtr = app.elementStorage.GetElementRectPtr(contentRef))
                     node->cachedContentRect = rectPtr->rect;
-                auto leafRef = elementStorage.FindElementRefByID(node->nodeID);
-                if (const auto* leafRectPtr = elementStorage.GetElementRectPtr(leafRef))
+                auto leafRef = app.elementStorage.FindElementRefByID(node->nodeID);
+                if (const auto* leafRectPtr = app.elementStorage.GetElementRectPtr(leafRef))
                     node->cachedLeafRect = leafRectPtr->rect;
 
                 // Cache tab bar and tab rects for cross-container insertion. Tabs are looked
                 // up by panel ID so the phantom is excluded (avoids feedback oscillation).
                 node->cachedTabRects.clear();
-                auto tabBarRef = elementStorage.FindElementRefByID(node->tabBarID);
-                if (const auto* tabBarRectPtr = elementStorage.GetElementRectPtr(tabBarRef))
+                auto tabBarRef = app.elementStorage.FindElementRefByID(node->tabBarID);
+                if (const auto* tabBarRectPtr = app.elementStorage.GetElementRectPtr(tabBarRef))
                     node->cachedTabBarRect = tabBarRectPtr->rect;
                 // One per panel, so the index is the panel's; an empty rect for a tab that's in
                 // the overflow list rather than the bar.
                 for (const auto& panelId : node->panelIds)
                 {
-                    auto tabRef = elementStorage.FindElementRefByID(panelId);
-                    const auto* r = elementStorage.GetElementRectPtr(tabRef);
+                    auto tabRef = app.elementStorage.FindElementRefByID(panelId);
+                    const auto* r = app.elementStorage.GetElementRectPtr(tabRef);
                     node->cachedTabRects.push_back(r ? r->rect : IntRect{});
                 }
                 return;
             }
-            auto splitRef = elementStorage.FindElementRefByID(node->nodeID);
-            if (const auto* splitRectPtr = elementStorage.GetElementRectPtr(splitRef))
+            auto splitRef = app.elementStorage.FindElementRefByID(node->nodeID);
+            if (const auto* splitRectPtr = app.elementStorage.GetElementRectPtr(splitRef))
                 node->cachedSplitRect = splitRectPtr->rect;
             self(self, node->first.get(),  layout);
             self(self, node->second.get(), layout);
         };
 
-        for (DockingLayout* layout : m_dockingLayoutsThisFrame)
+        for (DockingLayout* layout : context.layoutsThisFrame)
         {
             if (!layout) continue;
             walk(walk, layout->root.get(), layout);
         }
-        // m_dockingLayoutsThisFrame stays: onDragOut, run during input dispatch, reads it.
-        // BeginDockingFrame clears it.
+        // context.layoutsThisFrame stays: onDragOut, run during input dispatch, reads it.
+        // BeginFrame clears it.
     }
-    void GUIApplication::ClaimCommandMode(ID owner, CommandMode mode)
+    void ReportChangedPanels(GUIApplication& app, Context& context, std::span<const ID> actedOn)
     {
-        if (owner == ID::Invalid() || mode == CommandMode::Default)
-            return;
-        m_commandModeClaims[owner] = { mode, m_commandModeFrame };
-    }
-
-    void GUIApplication::ApplyClaimedCommandMode()
-    {
-        // The claim the focus is in: the focused element's own, else one around it.
-        const InteractionState& interaction = guiStateManager.Interaction();
-        const ID focused = interaction.GetFocusedID();
-        std::optional<CommandMode> mode;
-        for (auto it = m_commandModeClaims.begin(); it != m_commandModeClaims.end(); )
-        {
-            const bool within = interaction.IsFocusWithin(it->first);
-            if (within && (!mode || it->first == focused))
-                mode = it->second.mode;
-            // Not built this frame, and not where the focus is: gone (a closed panel's).
-            if (!within && it->second.frame != m_commandModeFrame)
-                it = m_commandModeClaims.erase(it);
-            else
-                ++it;
-        }
-        ++m_commandModeFrame;
-
-        if (mode)
-        {
-            if (commandManager.GetMode() != *mode)
-                commandManager.SetMode(*mode);
-            m_claimedCommandMode = *mode;
-        }
-        else if (m_claimedCommandMode != CommandMode::Default)
-        {
-            // The focus left: Default again, unless the app set a mode of its own since.
-            if (commandManager.GetMode() == m_claimedCommandMode)
-                commandManager.SetMode(CommandMode::Default);
-            m_claimedCommandMode = CommandMode::Default;
-        }
-    }
-
-    void GUIApplication::DispatchInput(ID overID)
-    {
-        ApplyClaimedCommandMode();
-        // What the user acts on, taken before the handlers move the focus or the capture.
-        std::vector<ID> actedOn = ActedOnIDs(overID);
-        if (inputManager)
-            inputManager->Process(guiStateManager, elementStorage, tabChainManager, textSystem, overID);
-        ReportChangedPanels(std::move(actedOn));
-    }
-
-    std::vector<ID> GUIApplication::ActedOnIDs(ID overID) const
-    {
-        std::vector<ID> ids;
-        if (!inputManager)
-            return ids;
-        bool pointer = false, keys = false;
-        for (const RecordedInputEvent& e : inputManager->GetRecordedEvents())
-            switch (e.type)
-            {
-                case EventType::MouseDown:
-                case EventType::MouseUp:
-                case EventType::MouseScroll:
-                    pointer = true;
-                    break;
-                case EventType::MouseMove:
-                    pointer |= e.state.buttons != MouseButtons::None;   // a drag, not a pass over
-                    break;
-                case EventType::KeyDown:
-                case EventType::KeyUp:
-                case EventType::TextInput:
-                    keys = true;
-                    break;
-                default:
-                    break;
-            }
-        const InteractionState& interaction = guiStateManager.Interaction();
-        auto add = [&ids](ID id) {
-            if (id != ID::Invalid() && std::find(ids.begin(), ids.end(), id) == ids.end())
-                ids.push_back(id);
-        };
-        if (pointer)
-        {
-            add(overID);
-            add(interaction.GetCaptureID());
-            add(interaction.GetActiveID());
-        }
-        if (keys)
-            add(interaction.GetFocusedID());
-        return ids;
-    }
-
-    void GUIApplication::ReportChangedPanels(std::vector<ID> actedOn)
-    {
-        if (actedOn.empty() || m_dockingLayoutsThisFrame.empty())
+        if (actedOn.empty() || context.layoutsThisFrame.empty())
             return;
         // Each element's ancestors: a panel holds it when its content area is one of them.
         std::vector<ID> ancestors;
         for (const ID id : actedOn)
-            for (ElementRef r = elementStorage.FindElementRefByID(id); r != ElementRef::Invalid(); r = elementStorage.GetParentRef(r))
-                if (const Element* e = elementStorage.GetElementPtr(r))
+            for (ElementRef r = app.elementStorage.FindElementRefByID(id); r != ElementRef::Invalid(); r = app.elementStorage.GetParentRef(r))
+                if (const Element* e = app.elementStorage.GetElementPtr(r))
                     ancestors.push_back(e->id);
         if (ancestors.empty())
             return;
         // Gathered first: an onChanged may change the layouts.
         std::vector<std::function<void()>> calls;
-        for (DockingLayout* layout : m_dockingLayoutsThisFrame)
+        for (DockingLayout* layout : context.layoutsThisFrame)
             for (auto& [panelID, panel] : layout->panels)
             {
                 if (!panel.onChanged)
                     continue;
-                const ID* content = m_panelContentIDs.Find(panelID);
+                const ID* content = context.panelContentIDs.Find(panelID);
                 if (content && std::find(ancestors.begin(), ancestors.end(), *content) != ancestors.end())
                     calls.push_back(panel.onChanged);
             }

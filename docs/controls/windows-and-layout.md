@@ -254,7 +254,7 @@ saves the work of building the content every frame.
 bool BeginCached(ID id, StyleRef style, uint64_t signature = 0, LayoutOverride&& constraints = {});
 void EndCached();
 void Invalidate(ID id);          // safe from event handlers
-void InvalidatePanel(ID panelId);
+void InvalidatePanel(GUIApplication& app, Context& context, ID panelId);   // docking::
 void SetDrawCacheEnabled(bool enabled);
 ```
 
@@ -262,7 +262,7 @@ void SetDrawCacheEnabled(bool enabled);
   [When an ID has to be stable](../overview/ids.md#when-an-id-has-to-be-stable).
 - The default CSS class is `collection`.
 - Docked panels are already cached (see [Docking](tabs-docking-toolbars.md#docking)).
-  `InvalidatePanel` rebuilds one.
+  `docking::InvalidatePanel` rebuilds one.
 - The output stays on the GPU. Drawing it again uploads nothing, even if it moved.
 - Output not drawn for 240 frames is dropped, and rebuilt when it's next shown.
 

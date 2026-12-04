@@ -5,8 +5,9 @@
 
 #include "headless_gui_app.h"
 
-#include <gui_controls/gui_dock_node.h>
-#include <gui_controls/gui_layout_presets.h>
+#include <gui_docking/gui_dock_node.h>
+#include <gui_docking/gui_layout_presets.h>
+#include <gui_docking/gui_docking.h>
 
 #include <string>
 #include <vector>
@@ -16,10 +17,10 @@ namespace
     using namespace tachyon;
     using GUITest::HeadlessGUIApp;
 
-    std::vector<std::string> NamesOf(const LayoutPresets& presets)
+    std::vector<std::string> NamesOf(const docking::LayoutPresets& presets)
     {
         std::vector<std::string> names;
-        for (const LayoutPreset& preset : presets.All())
+        for (const docking::LayoutPreset& preset : presets.All())
             names.push_back(preset.name);
         return names;
     }
@@ -28,7 +29,7 @@ namespace
 
     TEST(LayoutPresetsTest, BuiltInOnesComeFirstAndStay)
     {
-        LayoutPresets presets;
+        docking::LayoutPresets presets;
         presets.AddBuiltIn("Scene", "a");
         EXPECT_TRUE(presets.Save("Mine", "m"));
         presets.AddBuiltIn("Graph", "b");
@@ -48,7 +49,7 @@ namespace
 
     TEST(LayoutPresetsTest, SavingANameAgainReplacesIt)
     {
-        LayoutPresets presets;
+        docking::LayoutPresets presets;
         EXPECT_FALSE(presets.Save("", "t")) << "it needs a name";
         EXPECT_TRUE(presets.All().empty());
         EXPECT_TRUE(presets.Save("Mine", "one"));
@@ -69,7 +70,7 @@ namespace
 
     TEST(LayoutPresetsTest, AFileTypeOpensWithItsLayout)
     {
-        LayoutPresets presets;
+        docking::LayoutPresets presets;
         presets.AddBuiltIn("Graph", "g");
         EXPECT_TRUE(presets.Save("Mine", "m"));
         presets.SetForFileType(".MAT", "Graph");
@@ -96,14 +97,14 @@ namespace
 
     TEST(LayoutPresetsTest, JsonKeepsTheSavedOnesAndTheFileTypes)
     {
-        LayoutPresets presets;
+        docking::LayoutPresets presets;
         presets.AddBuiltIn("Graph", "g");
         EXPECT_TRUE(presets.Save("Mine", "{\"tabs\":[\"A\"],\"selected\":0}"));
         presets.SetForFileType(".mat", "Mine");
         const std::string json = presets.ToJson();
         EXPECT_EQ(json.find("Graph"), std::string::npos) << "built-in ones aren't in it";
 
-        LayoutPresets again;
+        docking::LayoutPresets again;
         again.AddBuiltIn("Graph", "g2");
         EXPECT_TRUE(again.Save("Stale", "s"));
         again.SetForFileType(".level", "Stale");
@@ -131,21 +132,22 @@ namespace
     {
     protected:
         HeadlessGUIApp app;
+        docking::Context dockingContext;
         void SetUp() override { ASSERT_TRUE(app.Initialize()); }
         void TearDown() override { app.Cleanup(); }
 
-        ID AddPanel(DockingLayout& layout, const char* title)
+        ID AddPanel(docking::DockingLayout& layout, const char* title)
         {
-            return app.CreatePanel(layout.panels, title, IconID::Invalid, [] {});
+            return docking::CreatePanel(app, dockingContext, layout.panels, title, IconID::Invalid, [] {});
         }
         // A panel of that title in the layout; Invalid when there's none.
-        static ID PanelNamed(const DockingLayout& layout, std::string_view title)
+        static ID PanelNamed(const docking::DockingLayout& layout, std::string_view title)
         {
             for (const auto& [id, panel] : layout.panels)
                 if (panel.title == title) return id;
             return ID::Invalid();
         }
-        static std::vector<std::string> Titles(const DockingLayout& layout, const DockNode* leaf)
+        static std::vector<std::string> Titles(const docking::DockingLayout& layout, const docking::DockNode* leaf)
         {
             std::vector<std::string> titles;
             for (const ID id : leaf->panelIds)
@@ -158,18 +160,18 @@ namespace
     // their place in it, the ones it hasn't are made, and the rest are closed.
     TEST_F(ApplyDockLayoutTest, ThePanelsAreLaidOutAsTheTreeSays)
     {
-        DockingLayout saved;
+        docking::DockingLayout saved;
         const ID scene = AddPanel(saved, "Scene"), details = AddPanel(saved, "Details"), log = AddPanel(saved, "Log");
-        saved.root = MakeSplit(DockSplitMode::LeftPinned, 250, MakeLeaf({ scene }), MakeLeaf({ details, log }));
+        saved.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 250, docking::MakeLeaf({ scene }), docking::MakeLeaf({ details, log }));
         saved.root->second->selectedTab = 1;
-        const std::string tree = app.SaveDockLayout(saved);
+        const std::string tree = docking::SaveDockLayout(saved);
         ASSERT_FALSE(tree.empty());
 
-        DockingLayout layout;
+        docking::DockingLayout layout;
         const ID ownLog = AddPanel(layout, "Log"), help = AddPanel(layout, "Help");
-        layout.root = MakeLeaf({ ownLog, help });
+        layout.root = docking::MakeLeaf({ ownLog, help });
         std::vector<std::string> made;
-        ASSERT_TRUE(app.ApplyDockLayout(layout, tree, [&](std::string_view key) -> std::optional<ID> {
+        ASSERT_TRUE(docking::ApplyDockLayout(app, dockingContext, layout, tree, [&](std::string_view key) -> std::optional<ID> {
             made.emplace_back(key);
             return AddPanel(layout, std::string(key).c_str());
         }));
@@ -184,23 +186,23 @@ namespace
         EXPECT_EQ(PanelNamed(layout, "Help"), ID::Invalid()) << "closed";
         EXPECT_FALSE(app.idManager.IsStaticIDValid(help)) << "and its ID given back";
         EXPECT_EQ(layout.panels.size(), 3u);
-        EXPECT_EQ(app.SaveDockLayout(layout), tree) << "laid out as saved";
+        EXPECT_EQ(docking::SaveDockLayout(layout), tree) << "laid out as saved";
     }
 
     // A tree with two panels of one kind: the layout's own goes in the first place, and a
     // second is made for the other.
     TEST_F(ApplyDockLayoutTest, TwoPanelsOfOneKindBothComeBack)
     {
-        DockingLayout saved;
+        docking::DockingLayout saved;
         const ID left = AddPanel(saved, "Timeline"), right = AddPanel(saved, "Timeline");
-        saved.root = MakeSplit(DockSplitMode::LeftPinned, 400, MakeLeaf({ left }), MakeLeaf({ right }));
-        const std::string tree = app.SaveDockLayout(saved);
+        saved.root = docking::MakeSplit(docking::DockSplitMode::LeftPinned, 400, docking::MakeLeaf({ left }), docking::MakeLeaf({ right }));
+        const std::string tree = docking::SaveDockLayout(saved);
 
-        DockingLayout layout;
+        docking::DockingLayout layout;
         const ID own = AddPanel(layout, "Timeline");
-        layout.root = MakeLeaf({ own });
+        layout.root = docking::MakeLeaf({ own });
         int made = 0;
-        ASSERT_TRUE(app.ApplyDockLayout(layout, tree, [&](std::string_view key) -> std::optional<ID> {
+        ASSERT_TRUE(docking::ApplyDockLayout(app, dockingContext, layout, tree, [&](std::string_view key) -> std::optional<ID> {
             ++made;
             return AddPanel(layout, std::string(key).c_str());
         }));
@@ -211,25 +213,25 @@ namespace
         EXPECT_EQ(layout.root->first->panelIds[0], own);
         EXPECT_NE(layout.root->second->panelIds[0], own) << "a panel of its own";
         EXPECT_EQ(layout.panels.size(), 2u);
-        EXPECT_EQ(app.SaveDockLayout(layout), tree) << "laid out as saved";
+        EXPECT_EQ(docking::SaveDockLayout(layout), tree) << "laid out as saved";
     }
 
     // Without a way to make them, the panels it lacks are left out, and the tree closes up.
     TEST_F(ApplyDockLayoutTest, PanelsItCantMakeAreLeftOut)
     {
-        DockingLayout layout;
+        docking::DockingLayout layout;
         const ID details = AddPanel(layout, "Details");
-        layout.root = MakeLeaf({ details });
+        layout.root = docking::MakeLeaf({ details });
         const std::string tree = R"({"split":"LeftPinned","size":250,"minFirst":80,"minSecond":80,)"
                                  R"("first":{"tabs":["Scene"],"selected":0},"second":{"tabs":["Details"],"selected":0}})";
-        ASSERT_TRUE(app.ApplyDockLayout(layout, tree));
+        ASSERT_TRUE(docking::ApplyDockLayout(app, dockingContext, layout, tree));
         ASSERT_TRUE(layout.root->isLeaf);
         EXPECT_EQ(layout.root->panelIds, (std::vector<ID>{ details }));
 
         // nullopt from makePanel, or an ID it made no panel for: left out too.
-        ASSERT_TRUE(app.ApplyDockLayout(layout, tree, [](std::string_view) -> std::optional<ID> { return std::nullopt; }));
+        ASSERT_TRUE(docking::ApplyDockLayout(app, dockingContext, layout, tree, [](std::string_view) -> std::optional<ID> { return std::nullopt; }));
         EXPECT_EQ(layout.root->panelIds, (std::vector<ID>{ details }));
-        ASSERT_TRUE(app.ApplyDockLayout(layout, tree, [this](std::string_view) -> std::optional<ID> { return app.idManager.CreateStaticID(); }));
+        ASSERT_TRUE(docking::ApplyDockLayout(app, dockingContext, layout, tree, [this](std::string_view) -> std::optional<ID> { return app.idManager.CreateStaticID(); }));
         ASSERT_TRUE(layout.root->isLeaf);
         EXPECT_EQ(layout.root->panelIds, (std::vector<ID>{ details }));
         EXPECT_EQ(layout.panels.size(), 1u);
@@ -238,19 +240,19 @@ namespace
     // A tree that can't be read, or leaves no panel, changes nothing; panels made for it go.
     TEST_F(ApplyDockLayoutTest, ATreeThatCantBeUsedLeavesTheLayout)
     {
-        DockingLayout layout;
+        docking::DockingLayout layout;
         const ID details = AddPanel(layout, "Details");
-        layout.root = MakeLeaf({ details });
-        const DockNode* before = layout.root.get();
+        layout.root = docking::MakeLeaf({ details });
+        const docking::DockNode* before = layout.root.get();
         int made = 0;
         auto makePanel = [&](std::string_view key) -> std::optional<ID> { ++made; return AddPanel(layout, std::string(key).c_str()); };
 
-        EXPECT_FALSE(app.ApplyDockLayout(layout, "not a tree", makePanel));
-        EXPECT_FALSE(app.ApplyDockLayout(layout, "", makePanel));
+        EXPECT_FALSE(docking::ApplyDockLayout(app, dockingContext, layout, "not a tree", makePanel));
+        EXPECT_FALSE(docking::ApplyDockLayout(app, dockingContext, layout, "", makePanel));
         // Read as far as its first tab group, which made a panel, then cut off.
-        EXPECT_FALSE(app.ApplyDockLayout(layout, R"({"split":"LeftPinned","size":100,"minFirst":80,"minSecond":80,"first":{"tabs":["New"],"selected":0},"second":)", makePanel));
+        EXPECT_FALSE(docking::ApplyDockLayout(app, dockingContext, layout, R"({"split":"LeftPinned","size":100,"minFirst":80,"minSecond":80,"first":{"tabs":["New"],"selected":0},"second":)", makePanel));
         EXPECT_EQ(made, 1) << "test setup: a panel was made before it failed";
-        EXPECT_FALSE(app.ApplyDockLayout(layout, R"({"tabs":["Gone"],"selected":0})", [](std::string_view) -> std::optional<ID> { return std::nullopt; }))
+        EXPECT_FALSE(docking::ApplyDockLayout(app, dockingContext, layout, R"({"tabs":["Gone"],"selected":0})", [](std::string_view) -> std::optional<ID> { return std::nullopt; }))
             << "no panel left";
 
         EXPECT_EQ(layout.root.get(), before);
@@ -261,16 +263,16 @@ namespace
     // Saved UI state: the saved layouts and the file types' layouts.
     TEST_F(ApplyDockLayoutTest, SavedPresetsAndFileTypesComeBack)
     {
-        LayoutPresets presets;
+        docking::LayoutPresets presets;
         presets.AddBuiltIn("Graph", "g");
         ASSERT_TRUE(presets.Save("Mine", R"({"tabs":["Scene"],"selected":0})"));
         presets.SetForFileType(".level", "Mine");
-        app.PersistLayoutPresets("layouts", presets);
+        docking::PersistLayoutPresets(app, "layouts", presets);
         const std::string saved = app.SaveUIState();
 
-        LayoutPresets fresh;   // a new run: the app's own again
+        docking::LayoutPresets fresh;   // a new run: the app's own again
         fresh.AddBuiltIn("Graph", "g");
-        app.PersistLayoutPresets("layouts", fresh);
+        docking::PersistLayoutPresets(app, "layouts", fresh);
         ASSERT_TRUE(app.RestoreUIState(saved));
         EXPECT_EQ(NamesOf(fresh), (std::vector<std::string>{ "Graph", "Mine" }));
         EXPECT_EQ(fresh.Find("Mine")->tree, presets.Find("Mine")->tree);

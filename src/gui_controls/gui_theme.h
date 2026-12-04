@@ -220,10 +220,6 @@ namespace tachyon
         StyleRef itemStyleRef {};           ///< an item in it
         StyleRef mainWindowStyleRef{};  ///< a window without padding, its content in a column
         StyleRef windowStyleRef {};     ///< BeginWindow's default
-        StyleRef dockWindowStyleRef {}; ///< floating dock window - no internal padding
-        StyleRef dockWindowLeafStyleRef {};     ///< a torn-off window's root leaf: the title bar over the panel
-        StyleRef dockWindowPanelStyleRef {};    ///< the panel inset under a torn-off window's title bar
-        StyleRef dockWindowBodyStyleRef {};     ///< a torn-off window's split layout, inset the same
         StyleRef titleBarTabBarStyleRef {};     ///< the tab strip in a torn-off window's title bar
         StyleRef titleBarTabStyleRef {};        ///< a tab in it
         StyleRef titleBarTabPanelFocusedStyleRef {};   ///< a tab in it while the window holds the focus
@@ -371,30 +367,8 @@ namespace tachyon
         /// their colors from its type's classes (.document-tab-level, ...); these are the plain
         /// ones, for a type the theme has none for.
         ///@{
-        StyleRef documentsStyleRef {};          ///< the bar and the active document's panels, a column
-        StyleRef documentBarStyleRef {};        ///< the bar: its row over the line
-        StyleRef documentRowStyleRef {};        ///< the tabs, "+" and the list
-        StyleRef documentTabBarStyleRef {};     ///< the tabs and "+"
-        StyleRef documentTabStyleRef {};
-        StyleRef documentNameStyleRef {};       ///< a tab's icon and name
-        StyleRef documentExtensionStyleRef {};  ///< ".level", after the name
-        StyleRef documentMarkStyleRef {};       ///< the slot for the close button or the unsaved dot
-        StyleRef documentCloseStyleRef {};
-        StyleRef documentDirtyStyleRef {};      ///< the unsaved-changes dot
-        StyleRef documentLineStyleRef {};       ///< under the bar, in the active document's color
-        StyleRef documentNewStyleRef {};        ///< "+"
-        StyleRef documentListStyleRef {};       ///< "N open", listing every document
-        StyleRef titleBarDocumentsStyleRef {};  ///< a document bar in a title bar (DocumentBar)
         ///@}
 
-        StyleRef dockContainerStyleRef {};       ///< a docking container
-        StyleRef dockContainerMainStyleRef {};   ///< a main window's docking area, with a side gutter
-        StyleRef dockSplitHorzStyleRef {};   ///< horizontal flex row (split into left / right)
-        StyleRef dockSplitVertStyleRef {};   ///< vertical flex column (split into top / bottom)
-        StyleRef dockSizerHorzStyleRef {};   ///< vertical bar between left / right panes
-        StyleRef dockSizerVertStyleRef {};   ///< horizontal bar between top / bottom panes
-        StyleRef dockLeafStyleRef {};        ///< vertical flex: [tab bar][content]
-        StyleRef dockContentStyleRef {};     ///< content area holding the selected panel's draw()
 
         StyleRef shortcutButtonStyleRef   {};   ///< ShortcutButton: a flat row of keycaps
         StyleRef keycapStyleRef           {};   ///< a key in a ShortcutButton
@@ -424,7 +398,6 @@ namespace tachyon
         IconID removeIcon = IconID::Invalid; ///< list / dictionary Field(): remove a row
 
         IconID dragHandleIcon = IconID::Invalid;  ///< three-bar grip of a reorderable list / tree row
-        IconID dockIcon = IconID::Invalid;        ///< returns a torn-off panel to its dock
         IconID eyedropperIcon = IconID::Invalid;  ///< picks a color from the screen
         IconID alertIcon      = IconID::Invalid;  ///< message severity: warning
         IconID powerIcon      = IconID::Invalid;  ///< message severity: quitting

@@ -3,6 +3,7 @@
 // start at the same x.
 
 #include <gtest/gtest.h>
+#include <gui_docking/gui_docking.h>
 
 #include "headless_gui_app.h"
 
@@ -16,7 +17,9 @@ namespace
     TEST(LabelGroupAlignment, LabelAndDragLabelRowsLineUp)
     {
         HeadlessGUIApp app;
+        docking::Context dockingContext;
         ASSERT_TRUE(app.Initialize());
+        docking::Install(app, dockingContext);
         const ID labelID = app.idManager.CreateStaticID(), textID  = app.idManager.CreateStaticID();
         const ID dragID  = app.idManager.CreateStaticID(), floatID = app.idManager.CreateStaticID();
         std::string text = "Editable";
@@ -24,7 +27,7 @@ namespace
 
         app.Frame([&] {
             app.BeginRootWindow({ 800, 600 });
-            if (app.BeginArea(app.theme.dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
+            if (app.BeginArea(docking::GetStyles(app, dockingContext).dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
             {
                 app.BeginLabelGroup(120, 40, 300);
                 app.Label(labelID, "Text Box", app.theme.labelStyleRef);

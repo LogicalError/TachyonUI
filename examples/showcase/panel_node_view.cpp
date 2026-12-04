@@ -1,5 +1,6 @@
 #include "application.h"
 #include <gui_nodes/gui_nodes.h>
+#include <gui_docking/gui_docking.h>
 
 #include <gui_nodes/gui_node_view_helpers.h>   // AddNodeEdit, RemoveNodesEdit, GridLineNearest
 
@@ -22,13 +23,13 @@ namespace tachyon
         nodes::NodeViewState view;
     };
 
-    ID Application::CreateNodeGraphPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateNodeGraphPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<NodeGraphPanel>();
         SetUpNodeGraphView(panel->view);
         std::erase_if(m_nodeGraphPanels, [](const auto& p) { return p.expired(); });   // closed ones
         m_nodeGraphPanels.push_back(panel);
-        const ID id = CreatePanel(panels, std::move(title), showcase.panelNodeViewIcon, [this, panel] { RenderNodeViewPanel(*panel); });
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelNodeViewIcon, [this, panel] { RenderNodeViewPanel(*panel); });
         // Its pan and zoom, kept with the layout.
         panels[id].saveState    = [panel] { return SaveViewState(panel->view); };
         panels[id].restoreState = [panel](std::string_view state) { (void)RestoreViewState(panel->view, state); };

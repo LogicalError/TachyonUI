@@ -84,7 +84,6 @@ tachyon::Result<void> HeadlessGUIApp::Initialize(const InitializeOptions& option
     m_labelGroup        = std::make_unique<tachyon::LabelGroupSubsystem>(m_frame, elementStorage, guiStateManager, theme);
     m_buttonGroup       = std::make_unique<tachyon::ButtonGroupSubsystem>(m_frame, elementStorage, styleManager);
     m_reorderable       = std::make_unique<tachyon::ReorderableSubsystem>(m_frame);
-    m_dockTabDragSub    = std::make_unique<tachyon::DockTabDragSubsystem>();
     m_uiCache           = std::make_unique<tachyon::UICacheManager>(m_frame, elementStorage, guiStateManager);
 
     RegisterFrameBalanceChecks();
@@ -148,7 +147,7 @@ void HeadlessGUIApp::Frame(std::function<void()> onGuiFn)
         .elapsedTimeSecs   = static_cast<float>(m_timeMs) / 1000.0f,
     };
 
-    m_frame.RunStage(tachyon::FrameStage::PreFrame, ctx);
+    RunStage(tachyon::FrameStage::PreFrame, ctx);
     TickFrameClock(*this, int64_t(m_timeMs) * 1000000);   // AdvanceTime moves it
     ApplyPendingStyleReload();
 
@@ -159,7 +158,7 @@ void HeadlessGUIApp::Frame(std::function<void()> onGuiFn)
     [[maybe_unused]] bool wm = windowManager->BeginFrame();
     guiStateManager.BeginFrame();
     guiStateManager.Interaction().SetFrameTime(static_cast<float>(m_timeMs) / 1000.0f);
-    BeginDockingFrame();
+    m_toolbarDocksThisFrame.clear();   // the docks built this frame register again
     tabChainManager.BeginFrame(guiStateManager);
     menuManager.BeginFrame(guiStateManager, *windowManager);
     // Hover delays only fire when a test injects a MouseMove + AdvanceTime.
@@ -187,12 +186,12 @@ void HeadlessGUIApp::Frame(std::function<void()> onGuiFn)
     windowRegistry.Clear();
     guiStateManager.Cursor().Clear();
 
-    m_frame.RunStage(tachyon::FrameStage::PreConstruct, ctx);
+    RunStage(tachyon::FrameStage::PreConstruct, ctx);
 
     // -- User construction.
     if (onGuiFn) onGuiFn();
 
-    m_frame.RunStage(tachyon::FrameStage::PostConstruct, ctx);
+    RunStage(tachyon::FrameStage::PostConstruct, ctx);
     ShowCutShortText();   // as OnFrame: after OnGUI, while the tree is open
 
     // As OnFrame: a drag's visual (a ghost window following the cursor) is declared now.
@@ -214,7 +213,7 @@ void HeadlessGUIApp::Frame(std::function<void()> onGuiFn)
 
     textSystem->Update();
 
-    m_frame.RunStage(tachyon::FrameStage::PreLayout, ctx);
+    RunStage(tachyon::FrameStage::PreLayout, ctx);
 
     // -- Layout. SyncWindowsBeforeLayout is skipped (no live OS windows).
     layoutEngine->Layout(*windowManager, elementStorage);
@@ -230,11 +229,11 @@ void HeadlessGUIApp::Frame(std::function<void()> onGuiFn)
                                           er->rect, er->innerRect, er->contentTransform };
         entry.callback(plCtx);
     }
-    m_frame.RunStage(tachyon::FrameStage::PostLayout, ctx);
+    RunStage(tachyon::FrameStage::PostLayout, ctx);
 
     windowRegistry.BuildRenderSkipLinks();
 
-    m_frame.RunStage(tachyon::FrameStage::PreInput, ctx);
+    RunStage(tachyon::FrameStage::PreInput, ctx);
 
     // -- EndFrame hit-tests the one root window and commits the hover/active
     // targets for Process(), which runs after it.
@@ -264,17 +263,17 @@ void HeadlessGUIApp::Frame(std::function<void()> onGuiFn)
     RunPressOutsideWatches();
     InvalidateCachedScopesForInput(overID);
 
-    // -- Dispatch the queued input events to element handlers, and report the panels acted in.
+    // -- Dispatch the queued input events to element handlers (and the OnInputDispatched hooks).
     DispatchInput(overID);
     DispatchFileDrops(frameInput);
 
-    m_frame.RunStage(tachyon::FrameStage::PostInput, ctx);
+    RunStage(tachyon::FrameStage::PostInput, ctx);
 
-    EndDockingFrame();
+    SyncToolbarDockRects();
 
     // No render pass, but fire PreRender/PostRender for subsystems that hook them.
-    m_frame.RunStage(tachyon::FrameStage::PreRender,  ctx);
-    m_frame.RunStage(tachyon::FrameStage::PostRender, ctx);
+    RunStage(tachyon::FrameStage::PreRender,  ctx);
+    RunStage(tachyon::FrameStage::PostRender, ctx);
     transitionManager.Purge(static_cast<float>(m_timeMs) / 1000.0f);
 
     guiStateManager.GetScrollManagement().EndFrame(idManager);
@@ -283,7 +282,7 @@ void HeadlessGUIApp::Frame(std::function<void()> onGuiFn)
     menuManager.EndFrame(elementStorage, guiStateManager);
     [[maybe_unused]] bool wmEnd = windowManager->EndFrame();
 
-    m_frame.RunStage(tachyon::FrameStage::EndFrame, ctx);
+    RunStage(tachyon::FrameStage::EndFrame, ctx);
 
     idManager.EndFrame();
 }

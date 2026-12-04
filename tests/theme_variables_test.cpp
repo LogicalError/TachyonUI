@@ -10,6 +10,7 @@
 #include <gui_core/style/gui_style_manager.h>
 #include <gui_core/style/gui_style_sheet.h>
 #include <gui_core/diagnostics/gui_logging.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <string>

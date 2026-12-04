@@ -4,6 +4,7 @@
 #include <gui_core/diagnostics/gui_logging.h>
 #include <gui_curves/gui_curves.h>
 #include <gui_color/gui_color.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <memory>
@@ -60,10 +61,10 @@ namespace tachyon
         }
     };
 
-    ID Application::CreateInspectorPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateInspectorPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<InspectorPanel>(idManager);
-        return CreatePanel(panels, std::move(title), showcase.panelInspectorIcon, [this, panel] { RenderInspectorPanel(*panel); }, {},
+        return docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelInspectorIcon, [this, panel] { RenderInspectorPanel(*panel); }, {},
                            [this, panel] { EnableInspectorPanel(*panel); }, [this, panel] { DisableInspectorPanel(*panel); });
     }
 

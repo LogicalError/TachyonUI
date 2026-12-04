@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-namespace tachyon
+namespace tachyon::docking
 {
     /// @addtogroup controls_docking
     /// @{

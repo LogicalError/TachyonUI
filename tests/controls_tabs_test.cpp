@@ -8,6 +8,7 @@
 #include <gui_core/gui_id.h>
 #include <gui_core/gui_id_manager.h>
 #include <gui_core/state/gui_state_manager.h>
+#include <gui_docking/gui_docking.h>
 
 namespace tachyon
 {

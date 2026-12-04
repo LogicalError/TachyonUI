@@ -326,7 +326,7 @@ const int answer = dialogs::MessageDialog(*this, dialogContext, dialogs::Message
     .icon = dialogs::MessageIcon::Question, .title = "Save this layout as?",
     .message = "Saved layouts can be picked for any document.",
     .buttons = kNameButtons, .defaultButton = 1, .cancelButton = 0, .input = &layoutName });
-if (answer == 1) presets.Save(layoutName, SaveDockLayout(document.layout));
+if (answer == 1) presets.Save(layoutName, docking::SaveDockLayout(document.layout));
 if (answer >= 0) naming = false;
 ```
 

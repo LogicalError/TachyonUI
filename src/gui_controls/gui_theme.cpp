@@ -151,7 +151,6 @@ namespace tachyon
             chevronRightIcon = registerIcon("chevron-right", R"(<path d="m9 18 6-6-6-6"/>)");
             retryIcon       = registerIcon("retry", R"(<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>)");
             eyedropperIcon  = registerIcon("eyedropper", R"(<path d="m2 22 1-1h3l9-9M3 21v-3l9-9M15 6l3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3Z"/>)");
-            dockIcon        = registerIcon("dock", R"(<path d="M3 5h18v14H3ZM15 5v14M8 12h4M10 10l2 2-2 2"/>)");
             dragHandleIcon  = registerIcon("drag-handle",
                 R"(<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/>)"
                 R"(<circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>)");
@@ -705,30 +704,8 @@ namespace tachyon
         timelineRowButtonStyleRef         = registerCSS("timeline-row-button");
 
 
-        documentsStyleRef                 = registerCSS("documents");
-        documentBarStyleRef               = registerCSS("document-bar");
-        documentRowStyleRef               = registerCSS("document-row");
-        documentTabBarStyleRef            = registerCSS("document-tab-bar");
-        documentTabStyleRef               = registerCSS("document-tab");
-        documentNameStyleRef              = registerCSS("document-name");
-        documentExtensionStyleRef         = registerCSS("document-extension");
-        documentMarkStyleRef              = registerCSS("document-mark");
-        documentCloseStyleRef             = registerCSS("document-close");
-        documentDirtyStyleRef             = registerCSS("document-dirty");
-        documentLineStyleRef              = registerCSS("document-line");
-        documentNewStyleRef               = registerCSS("document-new");
-        documentListStyleRef              = registerCSS("document-list");
-        titleBarDocumentsStyleRef         = registerCSS("title-bar-documents");
 
         // Docking container styles
-        dockContainerStyleRef             = registerCSS("dock-container");
-        dockContainerMainStyleRef         = registerCSS("dock-container-main");
-        dockSplitHorzStyleRef             = registerCSS("dock-split-horz");
-        dockSplitVertStyleRef             = registerCSS("dock-split-vert");
-        dockSizerHorzStyleRef             = registerCSS("dock-sizer-horz");
-        dockSizerVertStyleRef             = registerCSS("dock-sizer-vert");
-        dockLeafStyleRef                  = registerCSS("dock-leaf");
-        dockContentStyleRef               = registerCSS("dock-content");
 
         firstIconStyleRef                 = registerCSS("first-icon");
         iconLeftStyleRef                  = registerCSS("icon-left");
@@ -746,10 +723,6 @@ namespace tachyon
         // -------------------------------------------------------------------------
         windowStyleRef                    = registerCSS("window");
         mainWindowStyleRef                = registerCSS("main-window");
-        dockWindowStyleRef                = registerCSS("dock-window");
-        dockWindowLeafStyleRef            = registerCSS("dock-window-leaf");
-        dockWindowPanelStyleRef           = registerCSS("dock-window-panel");
-        dockWindowBodyStyleRef            = registerCSS("dock-window-body");
         titleBarTabBarStyleRef            = registerCSS("title-bar-tab-bar");
         titleBarTabStyleRef               = registerCSS("title-bar-tab");
         titleBarTabPanelFocusedStyleRef   = registerCSS("title-bar-tab-panel-focused");
@@ -774,7 +747,6 @@ namespace tachyon
                 { regularControls.menuTrigger, partsOf("menu-trigger") },
                 { toolbarControls.menuTrigger, partsOf("toolbar-menu-trigger") },
                 { menuBarDropdownStyleRef,     partsOf("menu-bar-dropdown") },
-                { documentListStyleRef,        partsOf("document-list") },
                 { tabOverflowStyleRef,         partsOf("tab-overflow") },
                 { iconMenuButtonStyleRef,      DropdownParts{ registerCSS("icon-menu-button-text"), StyleRef::Invalid() } },
             };
