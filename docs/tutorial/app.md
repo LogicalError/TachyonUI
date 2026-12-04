@@ -3,8 +3,7 @@
 ## The app class
 
 The app class owns the panels, the window and the dock layout. The dock layout describes
-how the panels are arranged in the window. At the end of `my_app.h`, after
-`#include <gui_docking/gui_docking.h>` at its top:
+how the panels are arranged in the window. At the end of `my_app.h`:
 
 <!-- snippet: examples/tutorial/my_app.h [app] -->
 ```cpp

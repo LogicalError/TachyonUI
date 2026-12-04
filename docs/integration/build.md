@@ -7,6 +7,11 @@ TachyonUI is a set of static libraries:
 - the extensions, more controls on top of `gui_controls`, each a library of its own that an
   app links only when it uses it:
   - `gui_dialogs`: message dialogs, toasts, banners and progress (bars, spinners, tasks)
+  - `gui_views`: list views, tree views, grid views, tables and the settings panel
+  - `gui_docking`: docked and floating panels, documents and layout presets
+  - `gui_nodes`: the node view and state machines
+  - `gui_color`: color and gradient fields and their pickers, shadow fields
+  - `gui_curves`: curve fields, the curve editor and plots
 - the backends, each a library of its own:
   - `gui_backend_vulkan`, `gui_backend_d3d12`, `gui_backend_metal` and `gui_backend_sdlgpu`:
     the graphics backends, the part that draws
@@ -20,6 +25,9 @@ target_link_libraries(my_app PRIVATE TachyonUI::gui_controls TachyonUI::gui_back
 ```
 
 - `gui_controls` brings in `gui_core`.
+- Add the extensions the app uses, for example
+  `target_link_libraries(my_app PRIVATE TachyonUI::gui_docking TachyonUI::gui_views)`.
+  - Each brings in `gui_controls`.
 - `gui_backend_default` brings in the backends the build has (see the options below).
   - Link it to the program itself, not to a library of yours that the program links.
   - It's an object library: CMake adds its object file only to the targets that link it

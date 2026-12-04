@@ -972,8 +972,8 @@ A pen on a tablet or pen display drives the pointer as a mouse does.
 
 ## Controls outside GUIApplication
 
-A library of controls on top of `gui_controls` (such as `gui_dialogs`), or an app's own,
-can't add members to `GUIApplication`. Its controls are free functions in a namespace of its
+A library of controls on top of `gui_controls` (such as `gui_views` or `gui_dialogs`), or an
+app's own, can't add members to `GUIApplication`. Its controls are free functions in a namespace of its
 own, and they take the app.
 
 - The app comes first, then the library's context; the rest is as a member control's
@@ -1016,6 +1016,29 @@ own, and they take the app.
 
 - A lambda that runs later (an event handler, a post-layout callback) holds a pointer to
   the context, which lives as long as the app.
+  - `std::function` keeps what a lambda holds inline up to 48 bytes (MSVC); beyond that, it
+    allocates. For a handler made for every row or node each frame, keep its captures small:
+    a reference to the context, and values, rather than a reference to each part of it.
+- Work at points of the frame `OnGUI` doesn't reach (before the frame is built, after its
+  input, before a theme reload clears the styles) is registered once, after `Initialize`,
+  with the hooks the app offers. `docking::Install` does it this way:
+
+  ```cpp
+  app.OnFrameStage(FrameStage::PreConstruct, [&app, &context] { BeginFrame(app, context); });
+  app.OnInputDispatched([&app, &context](std::span<const ID> actedOn) { ReportChangedPanels(app, context, actedOn); });
+  app.OnBeforeStylesCleared([&app, &context] {
+      for (DockingLayout* layout : context.layoutsThisFrame)
+          if (layout) DisableAllPanels(app, context, *layout);
+  });
+  ```
+
+  - A hook holds the context by reference, so the context can't move: delete its copy
+    constructor.
+  - Cleanup stays a function the app calls: `GUIApplication`'s destructor may run its
+    `Cleanup` after the app's own members are gone.
+- What it keeps in the saved UI state goes through `PersistJson`: what its `save` function
+  gives is kept under a section and a key, and `RestoreUIState` hands it to its `restore`
+  function. `views::PersistTable` is built on it.
 - What a control inside `GUIApplication` uses that isn't otherwise public is in the
   "For controls outside GUIApplication" group of `gui_application.h`:
   - `ScheduleFrameAt`: a frame at a later time, for a control that changes by itself
@@ -1025,6 +1048,24 @@ own, and they take the app.
   - `ButtonGroupItemStyle` and `NoteButtonGroupItem`: a button of its own inside
     `BeginButtonGroup`
   - `LastStatusBar`: where a window's status bar is
+  - `StylesGeneration`: when to look the styles up again
+  - `ReportMisuse`: an End without its Begin, and the like
+  - `RegisterTabStop`: a control in the Tab order
+  - `TitleBarCaption`: a strip in the title bar that drags the window
+  - `ClaimCommandMode`: the command mode while the focus is in the control
+  - `RebuildCachedScopesAbove`: a cached scope around the control built again
+  - `ContextMenuScreenPos`: where the context menu opening was asked for
+  - `PendingLabelText`: the label just before the control, for a popup's title
+  - `BeginFieldBox` and `EndFieldBox`: a field with a caption or a unit
+  - `SetFieldRowFill`: fields that fill their row (a node's property row)
+  - `ClaimSwatchStyle`, `NoteSwatchClaim` and `ReplayedSwatches`: color swatches
+  - `CollectPropagatedAncestors`: the elements around one that show its state
+  - `ReorderDrag`, `CurrentTabBar`, `CurrentTab` and `CurrentWindowID`: the drag and the
+    tab bar, tab and window being built
+  - `OnFrameStage`, `OnInputDispatched` and `OnBeforeStylesCleared`: the hooks above
+  - `PersistJson`, `SaveWindowPlace`, `ReadWindowPlace` and `RestoreWindowPlace`: saved UI state
+- In `GUITheme`: `VariableColor`, a theme color looked up again after each load, and
+  `RegisterDropdownParts`, a dropdown trigger's text and arrow parts.
 
 ## Decide for each control
 

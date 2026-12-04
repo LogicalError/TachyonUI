@@ -4,7 +4,6 @@
 #pragma once
 
 #include <gui_controls/gui_application.h>
-#include <gui_docking/gui_dock_node.h>
 #include <gui_docking/gui_docking.h>
 
 #include <string>

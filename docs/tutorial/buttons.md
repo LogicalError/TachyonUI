@@ -6,10 +6,11 @@ Each panel is a class:
 
 - It holds the panel's values.
 - Its `Draw` function builds the panel's controls.
-- Controls are members of `tachyon::GUIApplication`, so `Draw` takes the app.
+- The basic controls, such as buttons and fields, are members of `tachyon::GUIApplication`,
+  so `Draw` takes the app.
 
 In `my_app.h`, after `#include <gui_controls/gui_application.h>`,
-`#include <gui_docking/gui_dock_node.h>` and `#include <string>`:
+`#include <gui_docking/gui_docking.h>` and `#include <string>`:
 
 ```cpp
 namespace my_app

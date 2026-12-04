@@ -178,7 +178,9 @@ target_link_libraries(my_app PRIVATE TachyonUI::gui_controls TachyonUI::gui_back
 ```
 
 `gui_backend_default` brings in the graphics and window backends; an app with backends of its
-own leaves it out. The shaders, default themes and fonts are built into the libraries and SDL
+own leaves it out. The controls beyond the basic ones are libraries of their own, linked when
+used: `gui_views` (lists, trees, grids, tables), `gui_docking` (docked panels and documents),
+`gui_nodes` (the node view), `gui_color`, `gui_curves` and `gui_dialogs`. The shaders, default themes and fonts are built into the libraries and SDL
 is linked statically, so there are no extra files or DLLs to ship. Packaging, subprojects, your own
 themes and system libraries are covered in [docs/integration.md](docs/integration.md).
 
