@@ -245,8 +245,11 @@ number style.
 
 A shadow's color, and under it its offsets, blur and spread.
 
+- It's in the color library, with the color field it's built on: `color::ShadowField`, with
+  the app and a `color::Context` first. See [Color and gradient fields](color-and-gradient.md).
+
 ```cpp
-bool ShadowField(ID id, BoxShadow& value, LayoutOverride&& constraints = {});
+bool ShadowField(GUIApplication& app, Context& context, ID id, BoxShadow& value, LayoutOverride&& constraints = {});
 ```
 
 - The color is a `ColorField`. A transparent color is no shadow.
@@ -257,7 +260,7 @@ bool ShadowField(ID id, BoxShadow& value, LayoutOverride&& constraints = {});
 ```cpp
 BoxShadow shadow{ .y = 4, .blur = 12, .color = { 0, 0, 0, 90 } };   // a member
 Label("Shadow");
-ShadowField(idManager.AllocateDynamicID("shadow"), shadow);
+color::ShadowField(*this, colorContext, idManager.AllocateDynamicID("shadow"), shadow);
 ```
 
 ## TypedField

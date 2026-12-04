@@ -1230,8 +1230,8 @@ namespace tachyon
         {
             for (ID swatchID : scope.claimedSwatches)
             {
-                m_colorPickerSub->KeepSwatchAlive(swatchID);
-                m_gradientEditorSub->KeepSwatchAlive(swatchID);
+                m_swatchSlots.KeepAlive(swatchID);
+                m_replayedSwatches.push_back(swatchID);
             }
 
             // Hit: leave the container empty; OnRender blits the cached primitives in its place.
@@ -1257,14 +1257,15 @@ namespace tachyon
 
     VisualColorStyleIndex GUIApplication::AppColorStyle(ID owner, color4f color)
     {
-        NoteSwatchClaim(owner);
-        VisualColorStyleIndex& slot = m_colorPickerSub->ClaimSwatchStyle(owner);
-        const ColorStyle style = ColorStyle::Create(color);
-        if (slot == VisualColorStyleIndex::Invalid)
-            slot = styleManager.CreateColorStyle(style);
-        else
-            styleManager.UpdateColorStyle(slot, style);
+        VisualColorStyleIndex& slot = ClaimSwatchStyle(owner);
+        SetColorStyle(styleManager, slot, color);
         return slot;
+    }
+
+    VisualColorStyleIndex& GUIApplication::ClaimSwatchStyle(ID owner)
+    {
+        NoteSwatchClaim(owner);
+        return m_swatchSlots.Claim(owner).index;
     }
 
     // Called for every BeginCached, hit or miss.

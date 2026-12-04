@@ -1,5 +1,6 @@
 // Controls overview: the common controls, laid out as label/value rows.
 #include <gui_controls/gui_application.h>
+#include <gui_color/gui_color.h>
 
 #include <cstdio>
 
@@ -18,6 +19,19 @@ public:
     }
 
     void OnGUI() override
+    {
+        BuildWindow();
+        tachyon::color::EndGUI(*this, colorContext);   // last, every frame
+    }
+
+    void Cleanup() override
+    {
+        tachyon::color::Cleanup(*this, colorContext);
+        GUIApplication::Cleanup();
+    }
+
+private:
+    void BuildWindow()
     {
         // The scope ends the window when it leaves, open or not.
         auto window = Window(windowID, "Controls", tachyon::LayoutOverride{}.Size(480, 560));
@@ -64,7 +78,7 @@ public:
         SliderField(volume, 0.0f, 100.0f, "Volume");
 
         Label("Color");
-        ColorField(color);
+        tachyon::color::ColorField(*this, colorContext, color);
 
         Label("Menu");
         if (BeginMenu(menuID, "Choose...", tachyon::LayoutOverride{}.NoGrow().NoShrink()))
@@ -89,7 +103,7 @@ public:
         EndVertical();
     }
 
-private:
+    tachyon::color::Context colorContext;   // the color field's picker
     tachyon::ID      windowID = tachyon::ID::Invalid();
     tachyon::ID      menuID   = tachyon::ID::Invalid();
     int              clicks   = 0;

@@ -2,6 +2,7 @@
 // them, and the ranges they keep to.
 
 #include <gtest/gtest.h>
+#include <gui_color/gui_color.h>
 
 #include "headless_gui_app.h"
 
@@ -17,6 +18,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            color::Context colorContext;
             ID fieldID {};
 
             void SetUp() override
@@ -182,7 +184,7 @@ namespace tachyon
         TEST_F(BoxFieldsTest, AShadowsParts)
         {
             BoxShadow value{ .x = 0, .y = 4, .blur = 0, .spread = 0, .color = { 0, 0, 0, 90 } };
-            auto field = [&] { return app.ShadowField(fieldID, value); };
+            auto field = [&] { return color::ShadowField(app, colorContext, fieldID, value); };
             Emit(field);
             const auto children = Children(fieldID);
             ASSERT_EQ(children.size(), 2u) << "the color, and the sizes";
@@ -208,7 +210,7 @@ namespace tachyon
         TEST_F(BoxFieldsTest, AShadowsSizesAreHeld)
         {
             BoxShadow value{ .x = -300, .y = 300, .blur = 400, .spread = -5, .color = { 0, 0, 0, 90 } };
-            auto field = [&] { return app.ShadowField(fieldID, value); };
+            auto field = [&] { return color::ShadowField(app, colorContext, fieldID, value); };
             Emit(field);
             EXPECT_EQ(value.x, -256);
             EXPECT_EQ(value.y, 256);

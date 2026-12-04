@@ -288,4 +288,15 @@ namespace tachyon
         std::vector<VisualColorStyleIndex> m_freeColorStyleSlots;
     };
     /// @}
+
+    /// Makes `index` a color style of `color`: a new one while it's Invalid, else the one it
+    /// is, changed in place. For a color the app gives and may change any frame.
+    inline void SetColorStyle(StyleManager& styleManager, VisualColorStyleIndex& index, color4f color)
+    {
+        const ColorStyle style = ColorStyle::Create(color);
+        if (index == VisualColorStyleIndex::Invalid)
+            index = styleManager.CreateColorStyle(style);
+        else
+            styleManager.UpdateColorStyle(index, style);
+    }
 }

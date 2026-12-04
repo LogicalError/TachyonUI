@@ -164,18 +164,9 @@ namespace tachyon
         StyleRef scrollbarHorizontalThumbStyleRef {};
         ///@}
         int      scrollbarThickness = 12;         ///< .scrollbar-vertical width (read from CSS, at the UI scale)
-        StyleRef colorSwatchStyleRef {};      ///< ColorField: the swatch
-        StyleRef colorFieldStyleRef {};       ///< ColorField: swatch, hex and alpha in a row
-        StyleRef colorHexStyleRef {};         ///< ColorField: the hex field
-        StyleRef colorAlphaStyleRef {};       ///< ColorField: the alpha box (value and %)
-        StyleRef colorAlphaInputStyleRef {};  ///< ColorField: the alpha value in its box
-        StyleRef colorAlphaUnitStyleRef {};   ///< ColorField: the % after it
-        StyleRef colorAlphaCaptionStyleRef {}; ///< ColorField: the "A" before it
-        StyleRef colorPickerStyleRef {};      ///< color picker: the window
         StyleRef dialogHeaderStyleRef {};               ///< dialog: the title row
         StyleRef dialogTitleStyleRef {};      ///< dialog: its title
         StyleRef dialogContextStyleRef {};    ///< dialog: what's being edited, after the title
-        StyleRef colorPickerHdrValueStyleRef {}; ///< color picker: the intensity value
         StyleRef dialogCloseStyleRef {};                ///< dialog: the close button
         StyleRef dialogFooterStyleRef {};               ///< dialog: status and buttons
         StyleRef dialogStatusStyleRef {};               ///< dialog: the footer's status text
@@ -186,66 +177,14 @@ namespace tachyon
         StyleRef checkboxStyleRef {};                   ///< Checkbox: the control
         StyleRef checkboxBoxStyleRef {};                ///< Checkbox: the box
         StyleRef checkboxLabelStyleRef {};              ///< Checkbox: its label
-        StyleRef colorPickerBodyStyleRef {};            ///< color picker: planes and controls
-        StyleRef colorPickerPlanesStyleRef {};          ///< color picker: square and strips
-        StyleRef colorPickerSquareStyleRef {};          ///< color picker: the saturation/value square
-        StyleRef colorPickerStripStyleRef {};           ///< color picker: the hue and alpha strips
-        StyleRef colorPickerControlsStyleRef {};        ///< color picker: the right column
-        StyleRef colorPickerPreviewGroupStyleRef {};    ///< color picker: preview and captions
-        StyleRef colorPickerCaptionsStyleRef {};        ///< color picker: New / Original
-        StyleRef colorPickerCaptionStyleRef {};         ///< color picker: a small caption
-        StyleRef colorPickerModeRowStyleRef {};         ///< color picker: space, Linear, range
-        StyleRef colorPickerRangeStyleRef {};           ///< color picker: the 0-255 / 0-1 toggle
-        StyleRef colorPickerChannelsStyleRef {};        ///< color picker: the channel rows
-        StyleRef colorPickerChannelStyleRef {};         ///< color picker: one channel row
-        StyleRef colorPickerChannelLabelStyleRef {};    ///< color picker: R, G, B, A ...
-        StyleRef colorPickerTrackStyleRef {};           ///< color picker: a channel's track
-        StyleRef colorPickerChannelValueStyleRef {};    ///< color picker: a channel's value
-        StyleRef colorPickerFieldRowStyleRef {};        ///< color picker: Hex / HDR rows
-        StyleRef colorPickerRowLabelStyleRef {};        ///< color picker: Hex, HDR
-        StyleRef colorPickerHdrStyleRef {};             ///< color picker: the intensity box
-        StyleRef colorPickerSwatchesStyleRef {};        ///< color picker: swatches and recent
-        StyleRef colorPickerSwatchRowStyleRef {};       ///< color picker: one swatch row
-        StyleRef colorPickerSectionLabelStyleRef {};    ///< color picker: Swatches, Recent
-        StyleRef colorPickerSwatchStyleRef {};          ///< color picker: a swatch
-        StyleRef colorPickerRecentStyleRef {};          ///< color picker: a recent color
-        StyleRef colorPickerPreviewStyleRef {};         ///< color picker: the color preview
-        StyleRef colorPickerNewStyleRef{};              ///< color picker: the add-swatch button
-        StyleRef gradientSwatchStyleRef {};             ///< GradientField: the swatch
         StyleRef nodeFrameMenuStyleRef {};              ///< a node frame's "..." button, at its title bar's end
         StyleRef nodeViewOverlayDividerStyleRef {};     ///< the line before Fit in a node view's zoom bar
         StyleRef nodeStateTimeStyleRef {};              ///< the pill under a state machine's active state: its time in it
         StyleRef nodeStateNestedMarkStyleRef {};        ///< the mark at the end of a state holding a machine (its size)
-        StyleRef gradientEditorStyleRef {};             ///< gradient editor: the window
-        StyleRef gradientEditorBarStyleRef {};          ///< gradient editor: the gradient bar with its stops
         StyleRef dialogSmallButtonStyleRef {};              ///< dialog: a short button (Save preset, Reverse)
         StyleRef dialogIconButtonStyleRef {};               ///< dialog: a small borderless icon button (previous / next)
         StyleRef dialogSquareButtonStyleRef {};             ///< dialog: a small bordered icon button (duplicate)
         StyleRef dialogDeleteButtonStyleRef {};             ///< dialog: the same, in the error color
-        StyleRef gradientEditorPresetsStyleRef {};          ///< gradient editor: the presets row
-        StyleRef gradientEditorSectionLabelStyleRef {};     ///< gradient editor: Presets
-        StyleRef gradientEditorPresetStyleRef {};           ///< gradient editor: a preset chip
-        StyleRef gradientEditorBadgeStyleRef {};            ///< gradient editor: the selected stop's location
-        StyleRef gradientEditorColumnsStyleRef {};          ///< gradient editor: the two columns
-        StyleRef gradientEditorColumnStyleRef {};           ///< gradient editor: the left column
-        StyleRef gradientEditorRowStyleRef {};              ///< gradient editor: a labeled row
-        StyleRef gradientEditorHeadingStyleRef {};          ///< gradient editor: Color stop
-        StyleRef gradientEditorCountStyleRef {};            ///< gradient editor: 2 / 3
-        StyleRef gradientEditorLabelStyleRef {};            ///< gradient editor: a row's label
-        StyleRef gradientEditorLocationStyleRef {};         ///< gradient editor: the location box
-        StyleRef gradientEditorLocationInputStyleRef {};    ///< gradient editor: its value
-        StyleRef gradientEditorLocationUnitStyleRef {};     ///< gradient editor: its %
-        StyleRef gradientEditorDividerStyleRef {};          ///< gradient editor: a divider line
-        StyleRef gradientEditorActionsStyleRef {};          ///< gradient editor: Reverse, Distribute
-        StyleRef gradientEditorTableStyleRef {};            ///< gradient editor: the stops table
-        StyleRef gradientEditorTableHeadStyleRef {};        ///< gradient editor: its header row
-        StyleRef gradientEditorTableRowStyleRef {};         ///< gradient editor: a stop's row
-        StyleRef gradientEditorTypeCellStyleRef {};         ///< gradient editor: Type
-        StyleRef gradientEditorSwatchCellStyleRef {};       ///< gradient editor: the stop's color
-        StyleRef gradientEditorHeadCellStyleRef {};         ///< gradient editor: a header caption
-        StyleRef gradientEditorHeadLocationStyleRef {};     ///< gradient editor: Location
-        StyleRef gradientEditorValueCellStyleRef {};        ///< gradient editor: the stop's hex
-        StyleRef gradientEditorLocationCellStyleRef {};     ///< gradient editor: the stop's location
         StyleRef tableStyleRef {};           ///< Table: the table
         /// Table bounded to its flex container (flex-basis:0): it doesn't grow, its rows scroll.
         StyleRef tableFillStyleRef {};

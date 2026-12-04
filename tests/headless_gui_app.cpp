@@ -83,8 +83,6 @@ tachyon::Result<void> HeadlessGUIApp::Initialize(const InitializeOptions& option
     m_menuRects         = std::make_unique<tachyon::MenuRectsSubsystem>();
     m_labelGroup        = std::make_unique<tachyon::LabelGroupSubsystem>(m_frame, elementStorage, guiStateManager, theme);
     m_buttonGroup       = std::make_unique<tachyon::ButtonGroupSubsystem>(m_frame, elementStorage, styleManager);
-    m_colorPickerSub    = std::make_unique<tachyon::ColorPickerSubsystem>(m_frame);
-    m_gradientEditorSub = std::make_unique<tachyon::GradientEditorSubsystem>(m_frame);
     m_renameSub         = std::make_unique<tachyon::RenameSubsystem>();
     m_reorderable       = std::make_unique<tachyon::ReorderableSubsystem>(m_frame);
     m_dockTabDragSub    = std::make_unique<tachyon::DockTabDragSubsystem>();

@@ -9,6 +9,7 @@
 
 #include <gui_core/style/gui_style.h>
 #include <gui_curves/gui_curves.h>
+#include <gui_color/gui_color.h>
 
 #include <algorithm>
 #include <iterator>
@@ -53,8 +54,8 @@ namespace tachyon
                     app.SliderField(sliderFieldID, volume, 0.0f, 100.0f, "Volume");
                     app.SliderField(intSliderFieldID, count, 0, 10, "Count");
                     app.Slider(sliderID, level, 0, 10);
-                    app.ColorField(colorID, color);
-                    app.GradientField(gradientID, gradient);
+                    color::ColorField(app, colorContext, colorID, color);
+                    color::GradientField(app, colorContext, gradientID, gradient);
                     app.Field(listID, list);
                     app.BeginToolbar();
                     app.Button(toolbarButtonID, "Tool", [] {});
@@ -75,7 +76,7 @@ namespace tachyon
                     app.Dropdown(dropdownID, quality, { "Low", "High" });
                     app.EdgesField(edgesID, edges);
                     app.CornersField(cornersID, corners);
-                    app.ShadowField(shadowID, shadow);
+                    color::ShadowField(app, colorContext, shadowID, shadow);
                     curves::CurveField(app, curvesContext, curveID, curve, LayoutOverride::FixedWidth(120));
                     curves::Plot(app, curvesContext, plotID, plot, LayoutOverride{}.Size(200, 140));
                     app.BeginDisabled();
@@ -140,6 +141,7 @@ namespace tachyon
             }
 
             HeadlessGUIApp app;
+            color::Context colorContext;
             curves::Context curvesContext;
             ID buttonID, toggleID, checkboxID, switchID, textID, numberID, sliderFieldID, intSliderFieldID,
                sliderID, colorID, gradientID, listID, disabledID, toolbarButtonID, toolbarToggleID, toolbarMenuID,
@@ -213,6 +215,7 @@ namespace tachyon
         TEST(KeyboardFocus, ADisabledControlTakesNoKeysEvenWithTheFocus)
         {
             HeadlessGUIApp app;
+            color::Context colorContext;
             curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const ID buttonID = app.idManager.CreateStaticID();
@@ -248,6 +251,7 @@ namespace tachyon
         TEST(ControlIDs, PartsDontDependOnWhatCameBefore)
         {
             HeadlessGUIApp app;
+            color::Context colorContext;
             curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const ID firstID = app.idManager.CreateStaticID();
@@ -263,7 +267,7 @@ namespace tachyon
                 { "Switch",      [&](ID id) { app.Switch(id, on, "On"); } },
                 { "SliderField", [&](ID id) { app.SliderField(id, volume, 0.0f, 1.0f, "Volume"); } },
                 { "SliderField(int)", [&](ID id) { app.SliderField(id, count, 0, 10, "Count"); } },
-                { "ColorField",  [&](ID id) { app.ColorField(id, color); } },
+                { "ColorField",  [&](ID id) { color::ColorField(app, colorContext, id, color); } },
                 { "SearchField", [&](ID id) { app.SearchField(id, search, app.theme.searchIcon); } },
                 { "TypedField",  [&](ID id) { app.TypedField(id, volume); } },
             };
@@ -302,6 +306,7 @@ namespace tachyon
         TEST(ControlOverloads, EveryFormBuildsAndTakesTheStyle)
         {
             HeadlessGUIApp app;
+            color::Context colorContext;
             curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const StyleRef style = app.theme.emptyHorzStyleRef;   // any style, to look for
@@ -330,9 +335,9 @@ namespace tachyon
                 app.SliderField(id("SliderField"), f, 0.0f, 1.0f, "F", style);
                 app.SliderField(id("SliderField(int)"), i, 0, 10, "I", style);
                 app.Slider(id("Slider"), i, 0, 10, style);
-                app.ColorField(id("ColorField"), c4f, false, style);
-                app.ColorField(id("ColorField(4b)"), c4b, style);
-                app.GradientField(id("GradientField"), gradient, style);
+                color::ColorField(app, colorContext, id("ColorField"), c4f, false, style);
+                color::ColorField(app, colorContext, id("ColorField(4b)"), c4b, style);
+                color::GradientField(app, colorContext, id("GradientField"), gradient, style);
                 app.SearchField(id("SearchField"), search, app.theme.searchIcon, TextEditBehavior::ContinuousUpdate, style);
                 app.AutocompleteField(id("AutocompleteField"), text, suggestions, style);
                 app.Dropdown(id("Dropdown"), pick, { "One", "Two" }, style);
@@ -350,9 +355,9 @@ namespace tachyon
                 app.Switch(on, "On", style);
                 app.SliderField(f, 0.0f, 1.0f, "F", style);
                 app.Slider(i, 0, 10, style);
-                app.ColorField(c4f, false, style);
-                app.ColorField(c4b, style);
-                app.GradientField(gradient, style);
+                color::ColorField(app, colorContext, c4f, false, style);
+                color::ColorField(app, colorContext, c4b, style);
+                color::GradientField(app, colorContext, gradient, style);
                 app.SearchField(search, app.theme.searchIcon, TextEditBehavior::ContinuousUpdate, style);
                 app.AutocompleteField(text, suggestions, style);
                 app.Dropdown(pick, { "One", "Two" }, style);
@@ -382,6 +387,7 @@ namespace tachyon
         TEST(KeyboardFocus, AltArrowsMoveAListRow)
         {
             HeadlessGUIApp app;
+            color::Context colorContext;
             curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const ID listID = app.idManager.CreateStaticID();

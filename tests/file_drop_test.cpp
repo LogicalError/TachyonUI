@@ -6,6 +6,7 @@
 #include "headless_gui_app.h"
 
 #include <gui_core/input/gui_input_manager.h>
+#include <gui_color/gui_color.h>
 
 #include <optional>
 #include <string>
@@ -179,6 +180,7 @@ namespace tachyon
             }
 
             HeadlessGUIApp app;
+            color::Context colorContext;
             ID takerID, childID, otherID, disabledID, cornerID;
             bool takesOther = false;
             std::vector<ID> seen;
@@ -296,6 +298,7 @@ namespace tachyon
         TEST(FileDrop, AGridOrTreeInAPaneLetsItTakeTheDrop)
         {
             HeadlessGUIApp app;
+            color::Context colorContext;
             ASSERT_TRUE(app.Initialize());
             const ID paneID = app.idManager.CreateStaticID(), gridID = app.idManager.CreateStaticID(),
                      treeID = app.idManager.CreateStaticID();
@@ -366,6 +369,7 @@ namespace tachyon
         TEST(FileDrop, APaneInACachedScopeTakesTheDragAndTheDrop)
         {
             HeadlessGUIApp app;
+            color::Context colorContext;
             ASSERT_TRUE(app.Initialize());
             const ID scopeID = app.idManager.CreateStaticID(), paneID = app.idManager.CreateStaticID();
             std::vector<std::string> taken;
@@ -452,6 +456,7 @@ namespace tachyon
         TEST(FileDrop, NoControlTakesADropOfItsOwn)
         {
             HeadlessGUIApp app;
+            color::Context colorContext;
             ASSERT_TRUE(app.Initialize());
             std::vector<FileDrop> drops;
             app.SetFileDropHandler([&](const FileDrop& drop) { drops.push_back(drop); });
@@ -483,8 +488,8 @@ namespace tachyon
                     app.SliderField(ids[n++], volume, 0.0f, 100.0f, "Volume");
                     app.SliderField(ids[n++], count, 0, 10, "Count");
                     app.Slider(ids[n++], level, 0, 10);
-                    app.ColorField(ids[n++], color);
-                    app.GradientField(ids[n++], gradient);
+                    color::ColorField(app, colorContext, ids[n++], color);
+                    color::GradientField(app, colorContext, ids[n++], gradient);
                     app.Field(ids[n++], list);
                     app.BeginToolbar();
                     app.Button(ids[n++], "Tool", [] {});

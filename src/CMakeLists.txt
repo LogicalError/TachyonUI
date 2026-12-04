@@ -491,12 +491,8 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/subsystems/gui_button_group_subsystem.h
   gui_controls/subsystems/gui_button_group_subsystem.cpp
 
-  gui_controls/subsystems/gui_color_picker_subsystem.h
-  gui_controls/subsystems/gui_color_picker_subsystem.cpp
   gui_controls/subsystems/gui_swatch_styles.h
 
-  gui_controls/subsystems/gui_gradient_editor_subsystem.h
-  gui_controls/subsystems/gui_gradient_editor_subsystem.cpp
 
   gui_controls/subsystems/gui_reorderable_subsystem.h
   gui_controls/subsystems/gui_reorderable_subsystem.cpp
@@ -536,9 +532,6 @@ list(APPEND GUI_CONTROLS_FILES
 
   gui_controls/controls.cpp
   gui_controls/controls_box_fields.cpp
-  gui_controls/controls_color_internal.h
-  gui_controls/controls_color.cpp
-  gui_controls/controls_gradient.cpp
   gui_controls/controls_menus.cpp
   gui_controls/controls_node_view.cpp
   gui_controls/controls_tooltips_menus.cpp
@@ -603,6 +596,20 @@ add_library(TachyonUI::gui_curves ALIAS gui_curves)
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_CURVES_FILES})
 target_link_libraries(gui_curves PUBLIC gui_controls)
 
+# Color: the color field and picker, the gradient field and editor, the shadow field. An
+# extension on gui_controls.
+set(GUI_COLOR_FILES
+  gui_color/gui_color.h
+  gui_color/gui_color.cpp
+  gui_color/gui_color_state.h
+  gui_color/controls_color_internal.h
+  gui_color/controls_color.cpp
+  gui_color/controls_gradient.cpp)
+add_library(gui_color STATIC ${GUI_COLOR_FILES})
+add_library(TachyonUI::gui_color ALIAS gui_color)
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_COLOR_FILES})
+target_link_libraries(gui_color PUBLIC gui_controls)
+
 # Where GUIApplication::SetResourceRoot finds the resources in this build; the
 # installed package defines it for its own folder.
 target_compile_definitions(gui_controls INTERFACE
@@ -620,9 +627,10 @@ tachyon_apply_compile_options(gui_core)
 tachyon_apply_compile_options(gui_controls)
 tachyon_apply_compile_options(gui_dialogs)
 tachyon_apply_compile_options(gui_curves)
+tachyon_apply_compile_options(gui_color)
 tachyon_precompile_headers(gui_core <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector>)
 tachyon_precompile_headers(gui_controls <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector> <gui_controls/gui_application.h>)
-set_target_properties(gui_core gui_controls gui_dialogs gui_curves PROPERTIES FOLDER "Core")
+set_target_properties(gui_core gui_controls gui_dialogs gui_curves gui_color PROPERTIES FOLDER "Core")
 
 # For the install rules and the package.
 set(TACHYON_BACKEND_TARGETS ${TACHYON_BACKEND_TARGETS} PARENT_SCOPE)

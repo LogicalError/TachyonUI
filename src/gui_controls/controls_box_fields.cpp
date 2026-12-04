@@ -4,7 +4,7 @@
 #include <string_view>
 
 // Fields for a box's looks: EdgesField and CornersField, four numbers (one a side or a
-// corner) with a link toggle that makes them one; ShadowField, a shadow's color and sizes.
+// corner) with a link toggle that makes them one.
 
 namespace tachyon
 {
@@ -98,45 +98,5 @@ namespace tachyon
         return BoxSidesField(id, sides, kCaptions, kNames, config, std::move(constraints));
     }
 
-    bool GUIApplication::ShadowField(ID id, BoxShadow& value, LayoutOverride&& constraints)
-    {
-        bool modified = false;
-        BeginVertical(id, theme.emptyVertStyleRef, std::move(constraints));
-        const bool pushed = idManager.PushParent(id);
-
-        modified = ColorField(idManager.AllocateDynamicID("shadow_color"), value.color) || modified;
-
-        // The offsets may be negative; the blur may not.
-        struct Part { std::string_view caption, name; int32_t value; int32_t min; };
-        Part parts[] = {
-            { "X",      "Horizontal offset",              value.x,      -256 },
-            { "Y",      "Vertical offset",                value.y,      -256 },
-            { "Blur",   "Blur radius",                    value.blur,      0 },
-            { "Spread", "How far it grows past the box",  value.spread, -256 },
-        };
-        RegisterElement(Element{ .id = idManager.AllocateDynamicID("shadow_sizes"), .styleRef = theme.fieldElementGroupStyleRef,
-                                 .flags = ElementFlags::PropagatesDescendantState }, LayoutOverride::Auto());
-        VERIFY(elementStorage.BeginChildren());
-        for (Part& part : parts)
-        {
-            DragLabel(idManager.AllocateDynamicID("shadow_caption"), part.caption, theme.axisLabelStyleRefs[3],
-                      LayoutOverride::Auto().MinWidth(Pixels{ theme.axisLabelWidth }).NoGrow().KeepWithNext());
-            SetTooltip(part.name);
-            modified = Field(idManager.AllocateDynamicID("shadow_size"), part.value, TextEditBehavior::ContinuousUpdate,
-                             theme.vectorComponentStyleRef,
-                             NumericFieldConfig<int32_t>{ .stepPerPixel = 0.25, .minVal = part.min, .maxVal = 256 },
-                             LayoutOverride::Auto().MinWidth(40)) || modified;
-        }
-        VERIFY(elementStorage.EndChildren());
-        value.x      = int16_t(std::clamp(parts[0].value, -256, 256));
-        value.y      = int16_t(std::clamp(parts[1].value, -256, 256));
-        value.blur   = uint16_t(std::clamp(parts[2].value, 0, 256));
-        value.spread = int16_t(std::clamp(parts[3].value, -256, 256));
-
-        if (pushed) (void)idManager.PopParent();
-        EndVertical();
-        guiStateManager.SetModified(modified);
-        return modified;
-    }
 
 }

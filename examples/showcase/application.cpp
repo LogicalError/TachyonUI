@@ -13,6 +13,7 @@
 #if TACHYON_VULKAN
 #include <gui_core/graphics/vulkan/vk_window_context.h>
 #include <gui_curves/gui_curves.h>
+#include <gui_color/gui_color.h>
 #endif
 
 #include <algorithm>
@@ -166,6 +167,7 @@ namespace tachyon
     void Application::Cleanup()
     {
         dialogs::Cleanup(*this, dialogContext);
+        color::Cleanup(*this, colorContext);
         if (pastedImage != nullptr && graphicsContext != nullptr)
         {
             graphicsContext->UnregisterImage(pastedImageIndex);
@@ -391,7 +393,7 @@ namespace tachyon
         for (const color4f recent : { color4f{ 0.290f, 0.761f, 0.549f, 1.0f }, color4f{ 0.180f, 0.290f, 1.000f, 1.0f },
                                       color4f{ 0.545f, 0.176f, 0.839f, 0.5f }, color4f{ 1.000f, 0.180f, 0.180f, 1.0f },
                                       color4f{ 0.231f, 0.510f, 0.965f, 1.0f } })
-            AddRecentColor(recent);
+            color::AddRecentColor(*this, colorContext, recent);
 
         // Files or text dropped from another application where nothing takes them (the Files
         // panel does): noted in the log.
@@ -2360,6 +2362,7 @@ namespace tachyon
         {
             RenderCapture();
             dialogs::EndGUI(*this, dialogContext);
+            color::EndGUI(*this, colorContext);
             return;
         }
         auto&& sizeConstraints = LayoutOverride::FixedSize(1700, 900);
@@ -2418,5 +2421,6 @@ namespace tachyon
         }
         RenderDocumentWindows();
         dialogs::EndGUI(*this, dialogContext);
+        color::EndGUI(*this, colorContext);
     }
 }

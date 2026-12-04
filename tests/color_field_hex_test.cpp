@@ -5,9 +5,9 @@
 #include "headless_gui_app.h"
 #include "mock_window_backend.h"
 
-#include <gui_controls/controls_color_internal.h>
+#include <gui_color/controls_color_internal.h>
 #include <gui_controls/gui_application_internal.h>
-#include <gui_controls/subsystems/gui_color_picker_subsystem.h>
+#include <gui_color/gui_color.h>
 
 namespace
 {
@@ -23,7 +23,7 @@ namespace
         {
             app.Frame([&] {
                 app.BeginRootWindow({ 800, 600 });
-                app.ColorField(color, false, LayoutOverride{}.Width(300));
+                color::ColorField(app, colorContext, color, false, LayoutOverride{}.Width(300));
                 app.EndRootWindow();
             });
         }
@@ -41,22 +41,23 @@ namespace
         }
 
         HeadlessGUIApp app;
+        color::Context colorContext;
         color4f        color{ 0.0f, 0.0f, 1.0f, 0.5f };
     };
 
     TEST_F(ColorFieldHex, HasASwatchAHexFieldAndAlpha)
     {
         Emit();
-        EXPECT_NE(FindByStyle(app.theme.colorSwatchStyleRef), ID::Invalid());
-        EXPECT_NE(FindByStyle(app.theme.colorHexStyleRef), ID::Invalid());
-        EXPECT_NE(FindByStyle(app.theme.colorAlphaInputStyleRef), ID::Invalid());
-        EXPECT_EQ(app.GetElementRect(FindByStyle(app.theme.colorSwatchStyleRef)).w, app.styleManager.Px(56));
+        EXPECT_NE(FindByStyle(color::GetStyles(app, colorContext).colorSwatchStyleRef), ID::Invalid());
+        EXPECT_NE(FindByStyle(color::GetStyles(app, colorContext).colorHexStyleRef), ID::Invalid());
+        EXPECT_NE(FindByStyle(color::GetStyles(app, colorContext).colorAlphaInputStyleRef), ID::Invalid());
+        EXPECT_EQ(app.GetElementRect(FindByStyle(color::GetStyles(app, colorContext).colorSwatchStyleRef)).w, app.styleManager.Px(56));
     }
 
     TEST_F(ColorFieldHex, TypingAHexColorSetsIt)
     {
         Emit();
-        const ID hexID = FindByStyle(app.theme.colorHexStyleRef);
+        const ID hexID = FindByStyle(color::GetStyles(app, colorContext).colorHexStyleRef);
         ASSERT_NE(hexID, ID::Invalid());
         app.ClickAt(app.CenterOf(hexID));
         Emit();
@@ -82,7 +83,7 @@ namespace
         void Open()
         {
             Emit();
-            app.ClickAt(app.CenterOf(FindByStyle(app.theme.colorSwatchStyleRef)));
+            app.ClickAt(app.CenterOf(FindByStyle(color::GetStyles(app, colorContext).colorSwatchStyleRef)));
             Emit();
             Emit();
         }
@@ -99,7 +100,7 @@ namespace
     TEST_F(ColorPickerDialog, TheSwatchOpensIt)
     {
         Open();
-        const ID square = FindByStyle(app.theme.colorPickerSquareStyleRef);
+        const ID square = FindByStyle(color::GetStyles(app, colorContext).colorPickerSquareStyleRef);
         ASSERT_NE(square, ID::Invalid()) << "the dialog is open";
         EXPECT_EQ(app.GetElementRect(square).w, app.styleManager.Px(240));
         EXPECT_NE(FindByStyle(app.theme.dialogPrimaryButtonStyleRef), ID::Invalid()) << "with an OK button";
@@ -109,7 +110,7 @@ namespace
     TEST_F(ColorPickerDialog, NewIsOverOriginalNamedBeside)
     {
         Open();
-        const ID preview = FindByStyle(app.theme.colorPickerPreviewStyleRef);
+        const ID preview = FindByStyle(color::GetStyles(app, colorContext).colorPickerPreviewStyleRef);
         const ID newText = app.FindByText("New"), originalText = app.FindByText("Original");
         ASSERT_NE(preview, ID::Invalid());
         ASSERT_NE(newText, ID::Invalid());
@@ -148,12 +149,12 @@ namespace
     TEST_F(ColorPickerDialog, TheAppSetsTheSwatchesAndAddsRecentColors)
     {
         const color4f palette[] = { { 1, 0, 0, 1 }, { 0, 1, 0, 1 }, { 0, 0, 1, 0.5f } };
-        app.SetColorSwatches(palette);
+        color::SetColorSwatches(app, colorContext, palette);
         for (int i = 0; i < 10; ++i)
-            app.AddRecentColor(color4f{ float(i) / 10.0f, 0, 0, 1 });
-        app.AddRecentColor(color4f{ 0.5f, 0, 0, 1 });   // already there: moved to the front
-        ASSERT_EQ(app.ColorSwatches().size(), 3u);
-        EXPECT_EQ(app.ColorSwatches()[2], palette[2]);
+            color::AddRecentColor(app, colorContext, color4f{ float(i) / 10.0f, 0, 0, 1 });
+        color::AddRecentColor(app, colorContext, color4f{ 0.5f, 0, 0, 1 });   // already there: moved to the front
+        ASSERT_EQ(color::ColorSwatches(app, colorContext).size(), 3u);
+        EXPECT_EQ(color::ColorSwatches(app, colorContext)[2], palette[2]);
 
         Open();
         auto count = [&](StyleRef style) {
@@ -164,38 +165,38 @@ namespace
                     if (e.styleRef == style) ++n;
             return n;
         };
-        EXPECT_EQ(count(app.theme.colorPickerSwatchStyleRef), 3);
-        EXPECT_EQ(count(app.theme.colorPickerRecentStyleRef), 8) << "at most 8, the field's own color first";
+        EXPECT_EQ(count(color::GetStyles(app, colorContext).colorPickerSwatchStyleRef), 3);
+        EXPECT_EQ(count(color::GetStyles(app, colorContext).colorPickerRecentStyleRef), 8) << "at most 8, the field's own color first";
     }
 
     // With nothing set, the swatches are the theme's palette of twelve.
     TEST_F(ColorPickerDialog, TheDefaultSwatchesAreTwelve)
     {
-        EXPECT_EQ(app.ColorSwatches().size(), 12u);
+        EXPECT_EQ(color::ColorSwatches(app, colorContext).size(), 12u);
     }
 
     TEST_F(ColorPickerDialog, CancelRestoresTheColor)
     {
         const color4f original = color;
         Open();
-        Click(app.theme.colorPickerSquareStyleRef);
+        Click(color::GetStyles(app, colorContext).colorPickerSquareStyleRef);
         EXPECT_NE(color.r, original.r) << "the square changed the color";
         Click(app.theme.dialogButtonStyleRef);
         EXPECT_EQ(color.r, original.r);
         EXPECT_EQ(color.b, original.b);
-        EXPECT_EQ(FindByStyle(app.theme.colorPickerSquareStyleRef), ID::Invalid()) << "and closed the dialog";
+        EXPECT_EQ(FindByStyle(color::GetStyles(app, colorContext).colorPickerSquareStyleRef), ID::Invalid()) << "and closed the dialog";
     }
 
     TEST_F(ColorPickerDialog, OkKeepsTheColor)
     {
         const color4f original = color;
         Open();
-        Click(app.theme.colorPickerSquareStyleRef);
+        Click(color::GetStyles(app, colorContext).colorPickerSquareStyleRef);
         const color4f picked = color;
         EXPECT_NE(picked.r, original.r);
         Click(app.theme.dialogPrimaryButtonStyleRef);
         EXPECT_EQ(color.r, picked.r);
-        EXPECT_EQ(FindByStyle(app.theme.colorPickerSquareStyleRef), ID::Invalid()) << "and closed the dialog";
+        EXPECT_EQ(FindByStyle(color::GetStyles(app, colorContext).colorPickerSquareStyleRef), ID::Invalid()) << "and closed the dialog";
     }
 
     // Escape in the dialog is Cancel, and the keyboard goes back to the swatch.
@@ -203,9 +204,9 @@ namespace
     {
         const color4f original = color;
         Open();
-        Click(app.theme.colorPickerSquareStyleRef);
+        Click(color::GetStyles(app, colorContext).colorPickerSquareStyleRef);
         ASSERT_NE(color.r, original.r);
-        app.activeWindow = app.m_colorPickerSub->State().windowID;   // the dialog has the keyboard
+        app.activeWindow = colorContext.picker.windowID;   // the dialog has the keyboard
         Emit();
         app.InjectKey(KeyCode::Escape);
         Emit();
@@ -213,15 +214,15 @@ namespace
         app.activeWindow = ID::Invalid();
         EXPECT_EQ(color.r, original.r);
         EXPECT_EQ(color.b, original.b);
-        EXPECT_EQ(FindByStyle(app.theme.colorPickerSquareStyleRef), ID::Invalid()) << "closed";
-        EXPECT_EQ(app.guiStateManager.Interaction().GetFocusedID(), FindByStyle(app.theme.colorSwatchStyleRef));
+        EXPECT_EQ(FindByStyle(color::GetStyles(app, colorContext).colorPickerSquareStyleRef), ID::Invalid()) << "closed";
+        EXPECT_EQ(app.guiStateManager.Interaction().GetFocusedID(), FindByStyle(color::GetStyles(app, colorContext).colorSwatchStyleRef));
     }
 
     // The square and the strips work from the keyboard: arrows move their point.
     TEST_F(ColorPickerDialog, TheArrowsMoveTheSquareAndStrips)
     {
         Open();
-        app.activeWindow = app.m_colorPickerSub->State().windowID;
+        app.activeWindow = colorContext.picker.windowID;
         Emit();
         auto press = [&](ID id, KeyCode key, KeyModifier mods = KeyModifier::None) {
             app.guiStateManager.Interaction().SetFocusID(id);
@@ -230,7 +231,7 @@ namespace
             Emit();
             Emit();
         };
-        const ID square = FindByStyle(app.theme.colorPickerSquareStyleRef);
+        const ID square = FindByStyle(color::GetStyles(app, colorContext).colorPickerSquareStyleRef);
         ASSERT_NE(square, ID::Invalid());
         const color4f before = color;
         press(square, KeyCode::Down, KeyModifier::Shift);
@@ -245,8 +246,8 @@ namespace
         const auto& storage = app.elementStorage;
         for (auto it = storage.TopDownDepthScanBegin(); it != storage.TopDownDepthScanEnd(); ++it)
             for (const Element& e : it->GetChildren(storage))
-                if (e.styleRef.layoutStyleIndex == app.theme.colorPickerStripStyleRef.layoutStyleIndex
-                    && e.styleRef.visualBoxStyleIndex == app.theme.colorPickerStripStyleRef.visualBoxStyleIndex)
+                if (e.styleRef.layoutStyleIndex == color::GetStyles(app, colorContext).colorPickerStripStyleRef.layoutStyleIndex
+                    && e.styleRef.visualBoxStyleIndex == color::GetStyles(app, colorContext).colorPickerStripStyleRef.visualBoxStyleIndex)
                     strips.push_back(e.id);
         ASSERT_EQ(strips.size(), 2u);
         press(strips[1], KeyCode::End);
@@ -264,14 +265,14 @@ namespace
         app.InjectKey(KeyCode::Escape);
         Emit();
         Emit();
-        EXPECT_NE(FindByStyle(app.theme.colorPickerSquareStyleRef), ID::Invalid());
+        EXPECT_NE(FindByStyle(color::GetStyles(app, colorContext).colorPickerSquareStyleRef), ID::Invalid());
     }
 
     // The header is the dialog's title bar: it drags the window, its close button doesn't.
     TEST_F(ColorPickerDialog, TheHeaderDragsTheDialog)
     {
         Open();
-        const ID window = GUIApplicationInternals::ColorPicker(app).State().windowID;
+        const ID window = colorContext.picker.windowID;
         const IntRect header = app.GetElementRect(FindByStyle(app.theme.dialogHeaderStyleRef));
         EXPECT_EQ(app.TitleBarHitTest(window, { header.x + header.w / 2, header.y + header.h / 2 }), WindowHitArea::Caption);
         EXPECT_EQ(app.TitleBarHitTest(window, app.CenterOf(FindByStyle(app.theme.dialogCloseStyleRef))), WindowHitArea::Client);
@@ -282,7 +283,7 @@ namespace
     TEST_F(ColorPickerDialog, AThemeReloadRecreatesItsStyles)
     {
         Open();
-        auto& cp = GUIApplicationInternals::ColorPicker(app).State();
+        auto& cp = colorContext.picker;
         cp.hueStrip = app.theme.accentColor;
         GUIApplicationInternals::ReloadThemeNextFrame(app);
         Emit();
@@ -294,7 +295,7 @@ namespace
     // gradient's stop limit (more stops used to be dropped, cutting it off at cyan).
     TEST(ColorPickerHueStrip, GoesAllTheWayAround)
     {
-        const Gradient g = HueStripGradient(ColorSpace::HSV);
+        const Gradient g = color::HueStripGradient(ColorSpace::HSV);
         ASSERT_GE(g.stopCount, 2);
         const color4f first = g.stops[0].GetColor4f();
         const color4f last  = g.stops[size_t(g.stopCount - 1)].GetColor4f();
@@ -306,10 +307,10 @@ namespace
     // A dialog's header names the edited field after its title, unless it only repeats it.
     TEST(DialogHeader, ShowsTheFieldUnlessItRepeatsTheTitle)
     {
-        EXPECT_EQ(DialogContext("Base color", "Color"), "Base color");
-        EXPECT_EQ(DialogContext("Color", "Color"), "");
-        EXPECT_EQ(DialogContext("color", "Color"), "") << "regardless of case";
-        EXPECT_EQ(DialogContext("", "Color"), "");
+        EXPECT_EQ(color::DialogContext("Base color", "Color"), "Base color");
+        EXPECT_EQ(color::DialogContext("Color", "Color"), "");
+        EXPECT_EQ(color::DialogContext("color", "Color"), "") << "regardless of case";
+        EXPECT_EQ(color::DialogContext("", "Color"), "");
     }
 
     // The eyedropper: pressed and released, the color is the screen's under the cursor, opaque.
@@ -338,7 +339,7 @@ namespace
     {
         const color4f original = color;
         Open();
-        const ID square = FindByStyle(app.theme.colorPickerSquareStyleRef);
+        const ID square = FindByStyle(color::GetStyles(app, colorContext).colorPickerSquareStyleRef);
         ASSERT_NE(square, ID::Invalid());
         const IntRect r = app.GetElementRect(square);
         const int2 from{ r.x + r.w / 4, r.y + r.h / 4 };
@@ -356,7 +357,7 @@ namespace
         EXPECT_NEAR(color.r, original.r, 1e-4f);
         EXPECT_NEAR(color.g, original.g, 1e-4f);
         EXPECT_NEAR(color.b, original.b, 1e-4f);
-        EXPECT_NE(FindByStyle(app.theme.colorPickerSquareStyleRef), ID::Invalid()) << "only the drag was cancelled";
+        EXPECT_NE(FindByStyle(color::GetStyles(app, colorContext).colorPickerSquareStyleRef), ID::Invalid()) << "only the drag was cancelled";
 
         app.InjectMouseMove({ r.x + r.w / 2, r.y + r.h / 2 }, MouseButtons::Left);
         app.InjectMouseUp({ r.x + r.w / 2, r.y + r.h / 2 });

@@ -15,8 +15,6 @@ namespace tachyon
         using GUIApplication::m_menuRects;
         using GUIApplication::m_labelGroup;
         using GUIApplication::m_buttonGroup;
-        using GUIApplication::m_colorPickerSub;
-        using GUIApplication::m_gradientEditorSub;
         using GUIApplication::m_renameSub;
         using GUIApplication::m_reorderable;
         using GUIApplication::m_dockTabDragSub;
@@ -74,8 +72,6 @@ namespace tachyon
         static DockNode* FindDockLeafTabBarCachedAtScreenPos(GUIApplication& app, int2 screenPos) { return app.FindDockLeafTabBarCachedAtScreenPos(screenPos); }
         static void      NotePanelContentID(GUIApplication& app, ID panelId, ID contentID)       { app.NotePanelContentID(panelId, contentID); }
         static void      TitleBarCaption(GUIApplication& app, ID id)                              { app.TitleBarCaption(id); }
-        static ColorPickerSubsystem&    ColorPicker(GUIApplication& app)    { return *app.m_colorPickerSub; }
-        static GradientEditorSubsystem& GradientEditor(GUIApplication& app) { return *app.m_gradientEditorSub; }
         static void      ReloadThemeNextFrame(GUIApplication& app)                                 { app.m_themeReloadPending = true; }
         /// Moves the frame clock to `nowNanos`, as a frame does: for a headless frame, run on its own clock.
         static void      TickFrameClock(GUIApplication& app, int64_t nowNanos)                    { app.m_frameClock.Tick(nowNanos, 0.0f); }

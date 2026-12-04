@@ -1,5 +1,5 @@
 #include <gui_dialogs/gui_dialogs_internal.h>
-#include <gui_controls/controls_color_internal.h>   // SetColorStyle
+#include <gui_core/style/gui_style_manager.h>
 
 #include <gui_core/graphics/gui_custom_draw_context.h>
 

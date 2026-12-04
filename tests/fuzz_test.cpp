@@ -12,6 +12,7 @@
 #include <gui_controls/gui_dock_node.h>
 #include <gui_core/input/gui_undo_history.h>
 #include <gui_core/style/gui_style_sheet.h>
+#include <gui_color/gui_color.h>
 
 #include <filesystem>
 #include <fstream>
@@ -106,6 +107,7 @@ namespace
         }
 
         HeadlessGUIApp app;
+        color::Context colorContext;
         ASSERT_TRUE(app.Initialize());
         std::mt19937 rng(99);
         for (int i = 0; i < 30; i++)
@@ -280,6 +282,7 @@ namespace
     TEST(FuzzTest, InputGarbage)
     {
         HeadlessGUIApp app;
+        color::Context colorContext;
         ASSERT_TRUE(app.Initialize());
         const ID fieldID = app.idManager.CreateStaticID();
         const ID buttonID = app.idManager.CreateStaticID();
@@ -327,6 +330,7 @@ namespace
     TEST(FuzzTest, BadGradientsAndColors)
     {
         HeadlessGUIApp app;
+        color::Context colorContext;
         ASSERT_TRUE(app.Initialize());
         Gradient tooMany = Gradient::Solid(color4b{ 255, 0, 0, 255 });
         tooMany.stopCount = 200;              // past the stop array
@@ -341,9 +345,9 @@ namespace
         auto draw = [&] {
             app.BeginRootWindow();
             for (Gradient* g : gradients)
-                app.GradientField(*g);
-            app.ColorField(nanColor, true);
-            app.ColorField(byteColor);
+                color::GradientField(app, colorContext, *g);
+            color::ColorField(app, colorContext, nanColor, true);
+            color::ColorField(app, colorContext, byteColor);
             app.EndRootWindow();
         };
         MisuseReports reports;
@@ -370,6 +374,7 @@ namespace
     TEST(FuzzTest, CommandMisuse)
     {
         HeadlessGUIApp app;
+        color::Context colorContext;
         ASSERT_TRUE(app.Initialize());
         app.inputManager->PushGlobalHandler(app.commandManager.MakeHandler());
         int fired = 0;

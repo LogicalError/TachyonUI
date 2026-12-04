@@ -78,8 +78,7 @@
 #include <gui_controls/subsystems/gui_subsystem_state.h>
 #include <gui_controls/subsystems/gui_label_group_subsystem.h>
 #include <gui_controls/subsystems/gui_button_group_subsystem.h>
-#include <gui_controls/subsystems/gui_color_picker_subsystem.h>
-#include <gui_controls/subsystems/gui_gradient_editor_subsystem.h>
+#include <gui_controls/subsystems/gui_swatch_styles.h>
 #include <gui_controls/subsystems/gui_reorderable_subsystem.h>
 #include <gui_controls/subsystems/gui_ui_cache_subsystem.h>
 
@@ -203,8 +202,6 @@ namespace tachyon
         std::unique_ptr<MenuRectsSubsystem>        m_menuRects;
         std::unique_ptr<LabelGroupSubsystem>       m_labelGroup;
         std::unique_ptr<ButtonGroupSubsystem>      m_buttonGroup;
-        std::unique_ptr<ColorPickerSubsystem>      m_colorPickerSub;
-        std::unique_ptr<GradientEditorSubsystem>   m_gradientEditorSub;
         std::unique_ptr<RenameSubsystem>           m_renameSub;
         std::unique_ptr<ReorderableSubsystem>      m_reorderable;
         std::unique_ptr<DockTabDragSubsystem>      m_dockTabDragSub;
@@ -1948,64 +1945,9 @@ namespace tachyon
         /// As EdgesField, for corner radii: top left, top right, bottom right and bottom left.
         bool CornersField(ID id, BoxCorners& value, NumericFieldConfig<int32_t> config = { .stepPerPixel = 0.25, .minVal = 0, .maxVal = 64 },
                           LayoutOverride&& constraints = {});
-        /// A shadow: its color over its offsets (X, Y), blur and spread. A transparent color
-        /// is no shadow. True when the value changed.
-        ///     BoxShadow shadow{ .y = 4, .blur = 12, .color = { 0, 0, 0, 90 } };
-        ///     ShadowField(idManager.AllocateDynamicID("shadow"), shadow);
-        bool ShadowField(ID id, BoxShadow& value, LayoutOverride&& constraints = {});
 
         ///@}
 
-
-        /// @name Color and gradient fields
-        ///@{
-
-        // ---- ColorField: swatch + color picker popup ----
-        /// A color swatch that opens a color picker; true when the color changed. allowHDR lets
-        /// the picker take brightness over 1.
-        bool        ColorField(ID id, tachyon::color4f& value, bool allowHDR, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's color field style.
-        inline bool ColorField(ID id, tachyon::color4f& value, bool allowHDR = false, LayoutOverride&& constraints = {}) { return ColorField(id, value, allowHDR, theme.colorFieldStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool ColorField(       tachyon::color4f& value, bool allowHDR, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return ColorField(idManager.AllocateDynamicID(site), value, allowHDR, style, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's color field style.
-        inline bool ColorField(       tachyon::color4f& value, bool allowHDR = false, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return ColorField(idManager.AllocateDynamicID(site), value, allowHDR, theme.colorFieldStyleRef, std::move(constraints)); }
-        /// As above, for an 8-bit color.
-        bool        ColorField(ID id, tachyon::color4b& value, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's color field style.
-        inline bool ColorField(ID id, tachyon::color4b& value, LayoutOverride&& constraints = {}) { return ColorField(id, value, theme.colorFieldStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool ColorField(       tachyon::color4b& value, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return ColorField(idManager.AllocateDynamicID(site), value, style, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's color field style.
-        inline bool ColorField(       tachyon::color4b& value, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())                        { return ColorField(idManager.AllocateDynamicID(site), value, theme.colorFieldStyleRef, std::move(constraints)); }
-        /// The color picker's swatches, which the user adds to and removes from; set them to
-        /// start from the app's palette, read them to keep it. A palette of twelve to begin with.
-        void        SetColorSwatches(std::span<const tachyon::color4f> colors);
-        std::vector<tachyon::color4f> ColorSwatches() const;
-        /// Adds a color to the picker's recent ones, as OK does: newest first, each once, at
-        /// most 8. For colors the app restores from a previous run.
-        void        AddRecentColor(tachyon::color4f color);
-
-        // ---- GradientField: gradient swatch + editor popup ----
-        /// A gradient swatch that opens a gradient editor; true when the gradient changed.
-        bool        GradientField(ID id, tachyon::Gradient& value, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's gradient swatch style.
-        inline bool GradientField(ID id, tachyon::Gradient& value, LayoutOverride&& constraints = {}) { return GradientField(id, value, theme.gradientSwatchStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool GradientField(       tachyon::Gradient& value, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return GradientField(idManager.AllocateDynamicID(site), value, style, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's gradient swatch style.
-        inline bool GradientField(       tachyon::Gradient& value, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return GradientField(idManager.AllocateDynamicID(site), value, theme.gradientSwatchStyleRef, std::move(constraints)); }
-        /// As above, for a GradientF: up to GradientF::kMaxStops stops, colors over 1 (HDR),
-        /// and each stop's interpolation to the next. The swatch shows it clamped to 0..1.
-        bool        GradientField(ID id, tachyon::GradientF& value, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's gradient swatch style.
-        inline bool GradientField(ID id, tachyon::GradientF& value, LayoutOverride&& constraints = {}) { return GradientField(id, value, theme.gradientSwatchStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool GradientField(       tachyon::GradientF& value, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return GradientField(idManager.AllocateDynamicID(site), value, style, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's gradient swatch style.
-        inline bool GradientField(       tachyon::GradientF& value, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return GradientField(idManager.AllocateDynamicID(site), value, theme.gradientSwatchStyleRef, std::move(constraints)); }
-
-        ///@}
 
         /// @name Sliders
         ///@{
@@ -2774,6 +2716,31 @@ namespace tachyon
         /// Where the context menu opening now was asked for: the right click, or the point
         /// OpenContextMenu was given; empty when it opens below its target.
         std::optional<int2> ContextMenuScreenPos() const { return contextMenuScreenPos; }
+        /// The color style slot of swatch `owner`: kept while `owner` asks for it every frame
+        /// (or a cached scope holding it is drawn from its capture), destroyed the frame after
+        /// it isn't. Invalid for a new swatch: make the style and store it there
+        /// (SetColorStyle), changed in place from then on.
+        VisualColorStyleIndex& ClaimSwatchStyle(ID owner);
+        /// Records that the cached scopes being built (BeginCached) use swatch `id`'s style, so
+        /// it's kept while they're drawn from their capture; ClaimSwatchStyle does it. For a
+        /// control that keeps swatch styles of its own (SwatchStyles), with ReplayedSwatches.
+        void NoteSwatchClaim(ID id);
+        /// The swatches of the cached scopes drawn from their capture this frame, as recorded
+        /// by NoteSwatchClaim: a control with swatch styles of its own keeps them alive
+        /// (SwatchStyles::KeepAlive) before it lets the unclaimed ones go.
+        std::span<const ID> ReplayedSwatches() const { return m_replayedSwatches; }
+        /// The text of the label just before the current control (empty without one): what a
+        /// popup it opens names in its title.
+        std::string PendingLabelText() const;
+        /// As PendingLabelText, the text system's own, valid until the text changes.
+        std::string_view PendingLabelTextView() const;
+        /// A box that draws the border of the field inside it (a field with a caption or a
+        /// unit): it takes the field's hover and focus, so its :hover / :focus rules show them.
+        void BeginFieldBox(ID id, StyleRef style, LayoutOverride&& constraints);
+        /// Closes BeginFieldBox.
+        void EndFieldBox();
+        /// API misuse (e.g. an End without its Begin): logged once, and the caller carries on.
+        static void ReportMisuse(const char* message);
         /// Closes a popup window whose state went, and gives its static ID back a few frames
         /// later, once the window is gone (an ID handed out again meanwhile would find it).
         void RetireWindow(ID windowID);
@@ -2808,14 +2775,6 @@ namespace tachyon
         uint64_t m_inputFlagsFrame = 0;
         void     RefreshCachedInputFlags();
 
-        /// Registers a swatch claim with the enclosing cached scopes so hit frames can keep it alive.
-        void NoteSwatchClaim(ID swatchID);
-        /// The text of the label just before the current control (empty without one).
-        std::string PendingLabelText() const;
-        /// As PendingLabelText, the text system's own, valid until the text changes.
-        std::string_view PendingLabelTextView() const;
-        /// How color swatches draw a color (the theme's checkerboard and alpha bar).
-        struct ColorSwatchLook SwatchLook() const;
 
         /// Panel id -> its dock content (cached scope) id, for InvalidatePanel.
         RecentIDMap<tachyon::ID>                           m_panelContentIDs;
@@ -2927,8 +2886,6 @@ namespace tachyon
         /// Debug asserts for Begin*/End* stacks left unbalanced at frame end. Also used by the headless tests.
         void RegisterFrameHooks();   // per-frame stage hooks; Initialize (and test harnesses) call it
         void RegisterFrameBalanceChecks();
-        /// API misuse (e.g. an End without its Begin): logged once, and the caller carries on.
-        static void ReportMisuse(const char* message);
         /// The bodies of the conditional Begin / End pairs (the public ones keep the open stacks).
         bool OpenMenu(ID menuID, const GUIContent& content, StyleRef buttonStyle, StyleRef menuStyle, StyleRef itemStyle, LayoutOverride&& constraints);
         void CloseMenu();
@@ -2963,7 +2920,8 @@ namespace tachyon
         /// FindCutShortText's walk of the target's elements, kept for its storage.
         mutable std::vector<ElementRef> m_cutShortWalk;
         /// GradientField(Gradient&)'s gradient as given and as edited, kept for their storage.
-        GradientF m_gradientFieldGiven, m_gradientFieldEdited;
+        SwatchStyles<>  m_swatchSlots;        ///< ClaimSwatchStyle's
+        std::vector<ID> m_replayedSwatches;   ///< ReplayedSwatches, this frame's
         bool OpenContextMenuWindow(ID targetID);
         bool OpenCached(ID id, StyleRef style, uint64_t signature, LayoutOverride&& constraints);
         static void ReportInvalidControlID(ID id);
@@ -2971,10 +2929,6 @@ namespace tachyon
         void RegisterTabStop(ID id);
         /// SearchField, also giving the inner text field's ID.
         bool SearchField(ID id, std::string& value, const GUIContent& content, TextEditBehavior textEditBehavior, StyleRef style, LayoutOverride&& constraints, ID* outFieldID);
-        /// A box that draws the border of the field inside it (a field with a caption or a
-        /// unit): it takes the field's hover and focus, so its :hover / :focus rules show them.
-        void BeginFieldBox(ID id, StyleRef style, LayoutOverride&& constraints);
-        void EndFieldBox();
 
         /// Rebuilds the styles when a reload is pending or the main window's
         /// display scale changed. Runs before the managers begin their frame.
@@ -3260,15 +3214,6 @@ namespace tachyon
         void TitleBarCaption(ID id) { m_titleBarCaptions.push_back(id); }
         void DockFloatingWindow(FloatingDockWindow& fw);
 
-        /// Popup content for ColorField / GradientField.
-        void EmitColorPicker(tachyon::color4f& outColor, bool allowHDR);
-        /// The editor's body, on its working copy, which it writes to `outGradient`.
-        void EmitGradientEditor(tachyon::GradientF& outGradient);
-        /// GradientField on a GradientF; `gradient8` is the Gradient it stands for, which limits
-        /// the editor to its stops and colors (null for a GradientF field). `cancelled` when the
-        /// editor's Cancel put the gradient back this frame.
-        bool GradientFieldCore(ID id, tachyon::GradientF& value, const tachyon::Gradient* gradient8,
-                               bool& cancelled, StyleRef style, LayoutOverride&& constraints);
 
         /// Column-boundary sizers for [colStart, colEnd), anchored to each header cell's right edge.
         /// skipDragged leaves out the dragged column's sizer; EmitDraggedColumnOnTop emits it last.

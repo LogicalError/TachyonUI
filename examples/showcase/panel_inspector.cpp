@@ -3,6 +3,7 @@
 
 #include <gui_core/diagnostics/gui_logging.h>
 #include <gui_curves/gui_curves.h>
+#include <gui_color/gui_color.h>
 
 #include <algorithm>
 #include <memory>
@@ -290,9 +291,9 @@ namespace tachyon
         // ---- Color & vectors ------------------------------------------------
         section = InspectorPanel::ColorAndVectors;
         // Named as a material's are: the picker and the editor name what they edit after their title.
-        add("Tint",     [this]() { DragLabel("Tint");     ColorField(showcase.demoColor);       });
-        add("Sky ramp", [this]() { DragLabel("Sky ramp"); GradientField(showcase.demoGradient); });
-        add("HDR gradient", [this]() { DragLabel("HDR gradient"); GradientField(showcase.demoGradientF); });
+        add("Tint",     [this]() { DragLabel("Tint");     color::ColorField(*this, colorContext, showcase.demoColor);       });
+        add("Sky ramp", [this]() { DragLabel("Sky ramp"); color::GradientField(*this, colorContext, showcase.demoGradient); });
+        add("HDR gradient", [this]() { DragLabel("HDR gradient"); color::GradientField(*this, colorContext, showcase.demoGradientF); });
         SeedCurves();
         add("Curve", [this, &p]() { DragLabel("Curve"); curves::CurveField(*this, curvesContext, { showcase.demoCurve, p.curve }); });
         add("Color curves", [this, &p]() { DragLabel("Color curves"); curves::CurveField(*this, curvesContext, { showcase.demoColorCurves, p.colorCurves }); });

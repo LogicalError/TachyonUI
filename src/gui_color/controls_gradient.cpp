@@ -1,8 +1,8 @@
-#include <gui_controls/gui_application.h>
+#include <gui_color/gui_color.h>
 #include <array>
 #include <string>
 #include <cstdio>
-#include <gui_controls/controls_color_internal.h>   // SetColorStyle (shared with controls_color.cpp)
+#include <gui_color/controls_color_internal.h>   // SetColorStyle (shared with controls_color.cpp)
 
 #include <algorithm>
 #include <cmath>
@@ -77,30 +77,30 @@ namespace
 }
 
 
-namespace tachyon
+namespace tachyon::color
 {
     // ---------------------------------------------------------------------------
     // GradientField - gradient swatch + editor popup
     // ---------------------------------------------------------------------------
 
-    bool GUIApplication::GradientField(ID id, Gradient& value, StyleRef style, LayoutOverride&& constraints)
+    bool GradientField(GUIApplication& app, Context& context, ID id, Gradient& value, StyleRef style, LayoutOverride&& constraints)
     {
         if (value.stopCount > Gradient::kMaxStops)
         {
-            ReportMisuse("GUIApplication: a gradient with more stops than Gradient::kMaxStops (clamped)");
+            app.ReportMisuse("GUIApplication: a gradient with more stops than Gradient::kMaxStops (clamped)");
             value.stopCount = Gradient::kMaxStops;
         }
         const Gradient before = value;
         // The core edits a copy, not `value`: both in the application's buffers, which keep
         // their storage from field to field.
-        GradientF& given  = m_gradientFieldGiven;
-        GradientF& edited = m_gradientFieldEdited;
+        GradientF& given  = context.gradientFieldGiven;
+        GradientF& edited = context.gradientFieldEdited;
         given.Assign(value);
         edited = given;
         bool cancelled = false;
-        (void)GradientFieldCore(id, edited, &value, cancelled, style, std::move(constraints));
+        (void)GradientFieldCore(app, context, id, edited, &value, cancelled, style, std::move(constraints));
         if (cancelled)
-            value = m_gradientEditorSub->State().originalGradient8;   // exactly as it was
+            value = context.gradientEditor.originalGradient8;   // exactly as it was
         else if (!(edited == given))
         {
             // Only an edit writes back: the stops and the blend space, the rest kept.
@@ -110,40 +110,41 @@ namespace tachyon
             value = out;
         }
         const bool changed = !(value == before);
-        guiStateManager.SetModified(changed);
+        app.guiStateManager.SetModified(changed);
         return changed;
     }
 
-    bool GUIApplication::GradientField(ID id, GradientF& value, StyleRef style, LayoutOverride&& constraints)
+    bool GradientField(GUIApplication& app, Context& context, ID id, GradientF& value, StyleRef style, LayoutOverride&& constraints)
     {
         if (value.stops.size() > size_t(GradientF::kMaxStops))
         {
-            ReportMisuse("GUIApplication: a gradient with more stops than GradientF::kMaxStops (clamped)");
+            app.ReportMisuse("GUIApplication: a gradient with more stops than GradientF::kMaxStops (clamped)");
             value.stops.resize(size_t(GradientF::kMaxStops));
         }
         const GradientF before = value;
         bool cancelled = false;
-        (void)GradientFieldCore(id, value, nullptr, cancelled, style, std::move(constraints));
+        (void)GradientFieldCore(app, context, id, value, nullptr, cancelled, style, std::move(constraints));
         const bool changed = !(value == before);
-        guiStateManager.SetModified(changed);
+        app.guiStateManager.SetModified(changed);
         return changed;
     }
 
-    bool GUIApplication::GradientFieldCore(ID id, GradientF& value, const Gradient* gradient8, bool& cancelled,
+    bool GradientFieldCore(GUIApplication& app, Context& context, ID id, GradientF& value, const Gradient* gradient8, bool& cancelled,
                                            StyleRef style, LayoutOverride&& constraints)
     {
+        const Styles& styles = GetStyles(app, context);
         cancelled = false;
         const GradientEditLimits limits = gradient8 ? GradientEditLimits{ Gradient::kMaxStops, false, false }
                                                     : GradientEditLimits{ GradientF::kMaxStops, true, true };
 
         // ---- Gradient swatch (inline preview bar) ----
         const ID swatchID = id;
-        auto& ge = m_gradientEditorSub->State();
+        auto& ge = context.gradientEditor;
         // Escape is Cancel, and the keyboard goes back to the swatch.
-        if (ge.triggerID == swatchID && ge.closeRequest == GradientEditorState::CloseRequest::None && TakeEscapeFor(ge.windowID, swatchID))
+        if (ge.triggerID == swatchID && ge.closeRequest == GradientEditorState::CloseRequest::None && app.TakeEscapeFor(ge.windowID, swatchID))
         {
             ge.closeRequest = GradientEditorState::CloseRequest::Cancel;
-            guiStateManager.Interaction().SetFocusID(swatchID);
+            app.guiStateManager.Interaction().SetFocusID(swatchID);
         }
         // OK keeps the gradient; Cancel and the close button restore the original.
         if (ge.triggerID == swatchID && ge.closeRequest != GradientEditorState::CloseRequest::None)
@@ -161,17 +162,17 @@ namespace tachyon
         // Persistent style indices for this swatch: the gradient as it is, and opaque. The bar
         // is sampled again only when the gradient changed. Copied out, as a later claim can
         // add entries.
-        NoteSwatchClaim(swatchID);
-        GradientEditorSubsystem::Swatch& field = m_gradientEditorSub->ClaimSwatch(swatchID);
-        const ID opaqueID = idManager.AllocateDynamicID("gradient_opaque");
-        NoteSwatchClaim(opaqueID);
-        auto& opaqueStyle = m_gradientEditorSub->ClaimSwatchStyle(opaqueID);
+        app.NoteSwatchClaim(swatchID);
+        GradientSwatch& field = context.gradientSwatches.Claim(swatchID);
+        const ID opaqueID = app.idManager.AllocateDynamicID("gradient_opaque");
+        app.NoteSwatchClaim(opaqueID);
+        auto& opaqueStyle = context.gradientSwatches.Claim(opaqueID).index;
         const bool redraw = field.index == VisualColorStyleIndex::Invalid || opaqueStyle == VisualColorStyleIndex::Invalid
                          || !field.data.drawnSet || !(field.data.drawn == value);
         if (redraw)
         {
-            SetGradientPreviewStyle(styleManager, field.index, value);
-            SetGradientPreviewStyle(styleManager, opaqueStyle, value, /*opaque*/ true);
+            SetGradientPreviewStyle(app.styleManager, field.index, value);
+            SetGradientPreviewStyle(app.styleManager, opaqueStyle, value, /*opaque*/ true);
             field.data.drawn    = value;   // into the storage it has
             field.data.drawnSet = true;
         }
@@ -181,26 +182,26 @@ namespace tachyon
         // caller's, kept in the swatch rather than copied into the handler each frame.
         field.data.original8 = gradient8 ? *gradient8 : Gradient{};
         field.data.limits    = limits;
-        field.data.context.assign(PendingLabelTextView());
+        field.data.context.assign(app.PendingLabelTextView());
 
         Element swatch {};
         swatch.id              = swatchID;
         swatch.styleRef        = style;
-        swatch.state           = guiStateManager.GetCurrentState(swatchID);
-        swatch.eventHandler = MakeButtonHandler([this, swatchID, editorIsOpen]()
+        swatch.state           = app.guiStateManager.GetCurrentState(swatchID);
+        swatch.eventHandler = app.MakeButtonHandler([&context, &app, swatchID, editorIsOpen]()
         {
-            auto& ge = m_gradientEditorSub->State();
+            auto& ge = context.gradientEditor;
             if (editorIsOpen)
             {
                 ge.triggerID = ID::Invalid();
                 return;
             }
-            const GradientEditorSubsystem::Swatch* drawn = m_gradientEditorSub->FindSwatch(swatchID);
+            const GradientSwatch* drawn = context.gradientSwatches.Find(swatchID);
             if (drawn == nullptr || !drawn->data.drawnSet)
                 return;
             ge.triggerID = swatchID;
             if (ge.windowID == ID::Invalid())
-                ge.windowID = idManager.CreateStaticID();
+                ge.windowID = app.idManager.CreateStaticID();
             ge.workingCopy = drawn->data.drawn;
             ge.originalGradient = drawn->data.drawn;
             ge.originalGradient8 = drawn->data.original8;
@@ -215,34 +216,34 @@ namespace tachyon
         for (const GradientStop& stop : value.stops)
             brightest = std::max(brightest, Brightest(stop.color));
         const bool hdr = brightest > 1.0f;
-        const ElementRef swatchRef = RegisterControl(std::move(swatch), std::move(constraints));
+        const ElementRef swatchRef = app.RegisterControl(std::move(swatch), std::move(constraints));
         // How bright a gradient brighter than 1 gets, which the bar can't show.
         if (hdr)
         {
             char tip[48];
             std::snprintf(tip, sizeof(tip), "Up to %.1f \xC3\x97 white", double(brightest));
-            SetTooltip(tip);
+            app.SetTooltip(tip);
         }
 
         // A band over the bar where the gradient is brighter than 1.
         VisualColorStyleIndex band = VisualColorStyleIndex::Invalid;
         if (hdr)
         {
-            const ID bandID = idManager.AllocateDynamicID("gradient_hdr_band");
-            NoteSwatchClaim(bandID);
-            auto& bandStyle = m_gradientEditorSub->ClaimSwatchStyle(bandID);
+            const ID bandID = app.idManager.AllocateDynamicID("gradient_hdr_band");
+            app.NoteSwatchClaim(bandID);
+            auto& bandStyle = context.gradientSwatches.Claim(bandID).index;
             if (redraw || bandStyle == VisualColorStyleIndex::Invalid)
-                SetHdrBandStyle(styleManager, bandStyle, value);
+                SetHdrBandStyle(app.styleManager, bandStyle, value);
             band = bandStyle;
         }
 
         // The gradient's colors opaque in the top half, and in the bottom half as they are over a
         // checkerboard, as a color swatch shows its alpha. The stops are the editor's to show.
         {
-            ColorSwatchLook look = SwatchLook();
-            look.radius = float(styleManager.Px(2));
-            VERIFY(elementStorage.AddCustomDraw(swatchRef,
-                [look, withAlpha, opaque, band, bandH = styleManager.Px(3), bandGap = styleManager.Px(2)](CustomDrawContext& ctx)
+            ColorSwatchLook look = SwatchLook(app, context);
+            look.radius = float(app.styleManager.Px(2));
+            VERIFY(app.elementStorage.AddCustomDraw(swatchRef,
+                [look, withAlpha, opaque, band, bandH = app.styleManager.Px(3), bandGap = app.styleManager.Px(2)](CustomDrawContext& ctx)
                 {
                     const IntRect outer = ctx.ElementRect();
                     const IntRect inner = ctx.ElementInnerRect();
@@ -265,18 +266,18 @@ namespace tachyon
         {
             auto popupPos = LayoutOverride{}.Anchored(swatchID,
                 AnchorPlacement::OutsideBottom | AnchorPlacement::InsideLeft,
-                {0, int16_t(styleManager.Px(4))}, AutoFlipMode::FlipAvoidTarget);
+                {0, int16_t(app.styleManager.Px(4))}, AutoFlipMode::FlipAvoidTarget);
 
-            if (BeginWindow(ge.windowID, "Gradient Editor", theme.gradientEditorStyleRef, std::move(popupPos),
+            if (app.BeginWindow(ge.windowID, "Gradient Editor", styles.gradientEditorStyleRef, std::move(popupPos),
                             ElementFlags::WindowCanMove | ElementFlags::WindowNoCaption | ElementFlags::Shadows))
             {
-                EmitGradientEditor(value);
+                EmitGradientEditor(app, context, value);
             }
             else
             {
                 ge.triggerID = ID::Invalid();
             }
-            EndWindow();
+            app.EndWindow();
         }
         return editorIsOpen;
     }
@@ -388,53 +389,54 @@ namespace tachyon
         constexpr std::string_view kInterpolationNames[] = { "Linear", "Smooth", "Constant" };
     }
 
-    void GUIApplication::EmitGradientEditor(GradientF& outGradient)
+    void EmitGradientEditor(GUIApplication& app, Context& context, GradientF& outGradient)
     {
-        auto& ge = m_gradientEditorSub->State();
+        const Styles& styles = GetStyles(app, context);
+        auto& ge = context.gradientEditor;
         auto& g  = ge.workingCopy;
         if (int(g.stops.size()) > ge.limits.maxStops)
         {
-            ReportMisuse("GUIApplication: a gradient with more stops than its field takes (clamped)");
+            app.ReportMisuse("GUIApplication: a gradient with more stops than its field takes (clamped)");
             g.stops.resize(size_t(ge.limits.maxStops));
         }
         const int stopCount = int(g.stops.size());
         if (ge.selectedStop >= stopCount)
             ge.selectedStop = stopCount > 0 ? stopCount - 1 : 0;
 
-        SetGradientPreviewStyle(styleManager, ge.previewGradientStyle, g);
-        SetColorStyle(styleManager, ge.stopEdgeColor, theme.GetColor("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f }));
-        SetColorStyle(styleManager, ge.stopOutlineColor, color4f{ 0.0f, 0.0f, 0.0f, 0.5f });
-        SetColorStyle(styleManager, ge.stopHaloColor, theme.GetColor("--accent-soft", color4f{ 0.42f, 0.61f, 1.0f, 0.16f }));
+        SetGradientPreviewStyle(app.styleManager, ge.previewGradientStyle, g);
+        SetColorStyle(app.styleManager, ge.stopEdgeColor, app.theme.GetColor("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f }));
+        SetColorStyle(app.styleManager, ge.stopOutlineColor, color4f{ 0.0f, 0.0f, 0.0f, 0.5f });
+        SetColorStyle(app.styleManager, ge.stopHaloColor, app.theme.GetColor("--accent-soft", color4f{ 0.42f, 0.61f, 1.0f, 0.16f }));
 
-        const ColorSwatchLook look = SwatchLook();
-        const auto requestClose = [this](GradientEditorState::CloseRequest request) {
-            return [this, request]() { m_gradientEditorSub->State().closeRequest = request; };
+        const ColorSwatchLook look = SwatchLook(app, context);
+        const auto requestClose = [&context, &app](GradientEditorState::CloseRequest request) {
+            return [&app, request, &context]() { context.gradientEditor.closeRequest = request; };
         };
 
         // ---- Header ----
         // The header is the dialog's title bar: it drags the window.
-        BeginTitleBar(idManager.AllocateDynamicID("ge_header"), theme.dialogHeaderStyleRef, LayoutOverride{}.NoShrink());
-        Text(idManager.AllocateDynamicID("ge_title"), "Gradient", theme.dialogTitleStyleRef);
-        Text(idManager.AllocateDynamicID("ge_context"), DialogContext(ge.context, "Gradient"), theme.dialogContextStyleRef, LayoutOverride{}.FlexGrow(1));
-        Button(idManager.AllocateDynamicID("ge_close"), theme.tabCloseIcon, requestClose(GradientEditorState::CloseRequest::Cancel),
-               theme.dialogCloseStyleRef);
-        SetTooltip("Close without changing the gradient");
-        EndTitleBar();
+        app.BeginTitleBar(app.idManager.AllocateDynamicID("ge_header"), app.theme.dialogHeaderStyleRef, LayoutOverride{}.NoShrink());
+        app.Text(app.idManager.AllocateDynamicID("ge_title"), "Gradient", app.theme.dialogTitleStyleRef);
+        app.Text(app.idManager.AllocateDynamicID("ge_context"), DialogContext(ge.context, "Gradient"), app.theme.dialogContextStyleRef, LayoutOverride{}.FlexGrow(1));
+        app.Button(app.idManager.AllocateDynamicID("ge_close"), app.theme.tabCloseIcon, requestClose(GradientEditorState::CloseRequest::Cancel),
+               app.theme.dialogCloseStyleRef);
+        app.SetTooltip("Close without changing the gradient");
+        app.EndTitleBar();
 
         // ---- Presets ----
-        BeginHorizontal(idManager.AllocateDynamicID("ge_presets"), theme.gradientEditorPresetsStyleRef, LayoutOverride{}.NoShrink());
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("ge_presets"), styles.gradientEditorPresetsStyleRef, LayoutOverride{}.NoShrink());
         {
-            Text(idManager.AllocateDynamicID("ge_presets_label"), "Presets", theme.gradientEditorSectionLabelStyleRef);
+            app.Text(app.idManager.AllocateDynamicID("ge_presets_label"), "Presets", styles.gradientEditorSectionLabelStyleRef);
             // A chip draws its gradient over the checkerboard; the one matching the gradient is ringed.
             auto chip = [&](ID id, const GradientF& preset, std::string_view name)
             {
-                NoteSwatchClaim(id);
-                auto& style = m_gradientEditorSub->ClaimSwatchStyle(id);
-                SetGradientPreviewStyle(styleManager, style, preset);
+                app.NoteSwatchClaim(id);
+                auto& style = context.gradientSwatches.Claim(id).index;
+                SetGradientPreviewStyle(app.styleManager, style, preset);
                 const bool current = SameAsPreset(g, preset);
-                const ElementRef ref = RegisterControl(Element{ .id = id,
-                    .eventHandler = MakeButtonHandler([this, preset]() {
-                        auto& ge = m_gradientEditorSub->State();
+                const ElementRef ref = app.RegisterControl(Element{ .id = id,
+                    .eventHandler = app.MakeButtonHandler([&context, &app, preset]() {
+                        auto& ge = context.gradientEditor;
                         const ColorSpace space = ge.workingCopy.colorSpace;
                         ge.workingCopy = preset;
                         ge.workingCopy.colorSpace = space;
@@ -442,11 +444,11 @@ namespace tachyon
                             ge.workingCopy.stops.resize(size_t(ge.limits.maxStops));
                         ge.selectedStop = 0;
                     }),
-                    .styleRef = theme.gradientEditorPresetStyleRef }, LayoutOverride{});
-                SetTooltip(name);
-                VERIFY(elementStorage.AddCustomDraw(ref,
-                    [look, style, current, accent = theme.accentColor, panel = theme.panelColor,
-                     radius = float(styleManager.Px(4)), gap = styleManager.Px(2)](CustomDrawContext& ctx)
+                    .styleRef = styles.gradientEditorPresetStyleRef }, LayoutOverride{});
+                app.SetTooltip(name);
+                VERIFY(app.elementStorage.AddCustomDraw(ref,
+                    [look, style, current, accent = app.theme.accentColor, panel = app.theme.panelColor,
+                     radius = float(app.styleManager.Px(4)), gap = app.styleManager.Px(2)](CustomDrawContext& ctx)
                     {
                         const IntRect r = ctx.ElementRect();
                         if (current)
@@ -462,48 +464,48 @@ namespace tachyon
                         ctx.RenderQuad(r, style, radius);
                     }));
             };
-            const ID builtInRange = idManager.AllocateRangedID(uint32_t(std::size(kGradientPresets)), "ge_preset");
+            const ID builtInRange = app.idManager.AllocateRangedID(uint32_t(std::size(kGradientPresets)), "ge_preset");
             for (uint32_t i = 0; i < uint32_t(std::size(kGradientPresets)); ++i)
-                chip(idManager.GetSubID(builtInRange, i), MakePreset(kGradientPresets[i], g.colorSpace), kGradientPresets[i].name);
+                chip(app.idManager.GetSubID(builtInRange, i), MakePreset(kGradientPresets[i], g.colorSpace), kGradientPresets[i].name);
             if (!ge.savedPresets.empty())
             {
-                const ID savedRange = idManager.AllocateRangedID(uint32_t(ge.savedPresets.size()), "ge_saved_preset");
+                const ID savedRange = app.idManager.AllocateRangedID(uint32_t(ge.savedPresets.size()), "ge_saved_preset");
                 for (uint32_t i = 0; i < uint32_t(ge.savedPresets.size()); ++i)
-                    chip(idManager.GetSubID(savedRange, i), ge.savedPresets[i], "Saved preset");
+                    chip(app.idManager.GetSubID(savedRange, i), ge.savedPresets[i], "Saved preset");
             }
 
-            Element spacer{ .id = idManager.AllocateDynamicID("ge_presets_spacer"), .styleRef = theme.emptyHorzStyleRef, .flags = ElementFlags::NoInput };
-            RegisterElement(std::move(spacer), LayoutOverride{}.FlexGrow(1));
-            Button(idManager.AllocateDynamicID("ge_save_preset"), { theme.addIcon, "Save preset" }, [this]() {
-                auto& ge = m_gradientEditorSub->State();
+            Element spacer{ .id = app.idManager.AllocateDynamicID("ge_presets_spacer"), .styleRef = app.theme.emptyHorzStyleRef, .flags = ElementFlags::NoInput };
+            app.RegisterElement(std::move(spacer), LayoutOverride{}.FlexGrow(1));
+            app.Button(app.idManager.AllocateDynamicID("ge_save_preset"), { app.theme.addIcon, "Save preset" }, [&context, &app]() {
+                auto& ge = context.gradientEditor;
                 ge.savedPresets.push_back(ge.workingCopy);
-            }, theme.dialogSmallButtonStyleRef);
-            SetTooltip("Keep this gradient as a preset");
+            }, app.theme.dialogSmallButtonStyleRef);
+            app.SetTooltip("Keep this gradient as a preset");
         }
-        EndHorizontal();
+        app.EndHorizontal();
 
         // ---- The bar and its stops ----
         {
-            const ID barID = idManager.AllocateDynamicID("ge_bar");
-            const int barH    = styleManager.Px(44);
-            const int stopBox = styleManager.Px(18);
-            const int pointer = styleManager.Px(6);
-            const int inset   = styleManager.Px(24);   // the bar's side inset, so the end stops fit
-            const int removeDistance = styleManager.Px(40);
+            const ID barID = app.idManager.AllocateDynamicID("ge_bar");
+            const int barH    = app.styleManager.Px(44);
+            const int stopBox = app.styleManager.Px(18);
+            const int pointer = app.styleManager.Px(6);
+            const int inset   = app.styleManager.Px(24);   // the bar's side inset, so the end stops fit
+            const int removeDistance = app.styleManager.Px(40);
 
             Element bar{};
             bar.id       = barID;
-            bar.styleRef = theme.gradientEditorBarStyleRef;
-            bar.state    = guiStateManager.GetCurrentState(barID);
-            bar.eventHandler = [this, barID, barH, stopBox, pointer, inset, removeDistance](ElementEvent&& event) -> bool
+            bar.styleRef = styles.gradientEditorBarStyleRef;
+            bar.state    = app.guiStateManager.GetCurrentState(barID);
+            bar.eventHandler = [&context, &app, barID, barH, stopBox, pointer, inset, removeDistance](ElementEvent&& event) -> bool
             {
-                auto& ge = m_gradientEditorSub->State();
+                auto& ge = context.gradientEditor;
                 auto& g  = ge.workingCopy;
                 if (!event.rect) return false;
                 const IntRect& r = event.rect->rect;
                 const int barW = r.w - 2 * inset;
                 if (barW <= 0) return false;
-                const int2 c = event.LocalCursor(elementStorage);
+                const int2 c = event.LocalCursor(app.elementStorage);
                 const float t = std::clamp(float(c.x - r.x - inset) / float(barW), 0.0f, 1.0f);
                 const int top = r.y + (r.h - (barH + pointer + stopBox)) / 2;
                 const bool belowBar = c.y >= top + barH;
@@ -524,12 +526,12 @@ namespace tachyon
                     case EventType::MouseDown:
                     {
                         if (!event.state.LeftPressed()) break;
-                        guiStateManager.Interaction().SetFocusID(barID);
+                        app.guiStateManager.Interaction().SetFocusID(barID);
                         const int hit = hitStop();
                         if (hit >= 0)
                         {
                             // Focused above already; the text editor keeps its own focus.
-                            ge.press.Press(event, elementStorage, guiStateManager, { g, ge.selectedStop },
+                            ge.press.Press(event, app.elementStorage, app.guiStateManager, { g, ge.selectedStop },
                                            { .atOnce = true, .focus = false });
                             ge.selectedStop  = hit;
                             ge.dragStopIndex = hit;
@@ -572,13 +574,13 @@ namespace tachyon
                             }
                             ge.dragStopIndex = -1;
                             ge.dragOff = false;
-                            guiStateManager.Interaction().ReleaseCaptureID();
+                            app.guiStateManager.Interaction().ReleaseCaptureID();
                             return true;
                         }
                         break;
                     case EventType::KeyDown:
                         // Escape during a drag puts the gradient back.
-                        if (ge.press.Cancel(event, guiStateManager))
+                        if (ge.press.Cancel(event, app.guiStateManager))
                         {
                             g = ge.press.before.gradient;
                             ge.selectedStop  = ge.press.before.selectedStop;
@@ -597,30 +599,30 @@ namespace tachyon
                 }
                 return false;
             };
-            const ElementRef barRef = RegisterControl(std::move(bar), LayoutOverride{});
+            const ElementRef barRef = app.RegisterControl(std::move(bar), LayoutOverride{});
 
             struct StopDraw { float t; VisualColorStyleIndex color; };
             std::vector<StopDraw> stops;
             for (int i = 0; i < stopCount; i++)
             {
-                const ID stopStyleID = idManager.AllocateDynamicID("ge_stop_color");
-                NoteSwatchClaim(stopStyleID);
-                auto& stopStyle = m_gradientEditorSub->ClaimSwatchStyle(stopStyleID);
-                SetColorStyle(styleManager, stopStyle, Clamp01(g.stops[size_t(i)].color));
+                const ID stopStyleID = app.idManager.AllocateDynamicID("ge_stop_color");
+                app.NoteSwatchClaim(stopStyleID);
+                auto& stopStyle = context.gradientSwatches.Claim(stopStyleID).index;
+                SetColorStyle(app.styleManager, stopStyle, Clamp01(g.stops[size_t(i)].color));
                 stops.push_back({ std::clamp(g.stops[size_t(i)].offset, 0.0f, 1.0f), stopStyle });
             }
             const int selected = ge.selectedStop;
             const bool hideSelected = ge.dragOff;
-            const TextID badgeText = textSystem->RegisterText(idManager.AllocateDynamicID("ge_badge_text"),
-                Percent(selected < stopCount ? stops[size_t(selected)].t : 0.0f), theme.gradientEditorBadgeStyleRef, ElementState::None);
-            const auto badgeSize = textSystem->GetTextMeasurement(badgeText);
-            VERIFY(elementStorage.AddCustomDraw(barRef,
+            const TextID badgeText = app.textSystem->RegisterText(app.idManager.AllocateDynamicID("ge_badge_text"),
+                Percent(selected < stopCount ? stops[size_t(selected)].t : 0.0f), styles.gradientEditorBadgeStyleRef, ElementState::None);
+            const auto badgeSize = app.textSystem->GetTextMeasurement(badgeText);
+            VERIFY(app.elementStorage.AddCustomDraw(barRef,
                 [look, preview = ge.previewGradientStyle, stops = std::move(stops), selected, hideSelected, badgeText,
                  badgeW = badgeSize.maxWidth, badgeH = badgeSize.minHeight,
                  edgeColor = ge.stopEdgeColor, outline = ge.stopOutlineColor, halo = ge.stopHaloColor,
-                 accent = theme.accentColor, barH, stopBox, pointer, inset,
-                 radius = float(styleManager.Px(4)), border = styleManager.Px(2), haloW = styleManager.Px(3),
-                 badgePadX = styleManager.Px(6), badgePadY = styleManager.Px(1), badgeGap = styleManager.Px(2)](CustomDrawContext& ctx)
+                 accent = app.theme.accentColor, barH, stopBox, pointer, inset,
+                 radius = float(app.styleManager.Px(4)), border = app.styleManager.Px(2), haloW = app.styleManager.Px(3),
+                 badgePadX = app.styleManager.Px(6), badgePadY = app.styleManager.Px(1), badgeGap = app.styleManager.Px(2)](CustomDrawContext& ctx)
                 {
                     const IntRect r = ctx.ElementRect();
                     const int top = r.y + (r.h - (barH + pointer + stopBox)) / 2;
@@ -666,51 +668,51 @@ namespace tachyon
         }
 
         // ---- Below: the selected stop and options at the left, the stops at the right ----
-        BeginHorizontal(idManager.AllocateDynamicID("ge_columns"), theme.gradientEditorColumnsStyleRef, LayoutOverride{}.NoShrink());
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("ge_columns"), styles.gradientEditorColumnsStyleRef, LayoutOverride{}.NoShrink());
 
-        BeginVertical(idManager.AllocateDynamicID("ge_left"), theme.gradientEditorColumnStyleRef, LayoutOverride{}.FlexGrow(3));   // room for the six blend spaces
+        app.BeginVertical(app.idManager.AllocateDynamicID("ge_left"), styles.gradientEditorColumnStyleRef, LayoutOverride{}.FlexGrow(3));   // room for the six blend spaces
         if (ge.selectedStop >= 0 && ge.selectedStop < int(g.stops.size()))
         {
             // "Color stop  2 / 3", previous, next.
-            BeginHorizontal(idManager.AllocateDynamicID("ge_stop_head"), theme.gradientEditorRowStyleRef, LayoutOverride{}.NoShrink());
-            Text(idManager.AllocateDynamicID("ge_stop_title"), "Color stop", theme.gradientEditorHeadingStyleRef);
+            app.BeginHorizontal(app.idManager.AllocateDynamicID("ge_stop_head"), styles.gradientEditorRowStyleRef, LayoutOverride{}.NoShrink());
+            app.Text(app.idManager.AllocateDynamicID("ge_stop_title"), "Color stop", styles.gradientEditorHeadingStyleRef);
             char count[32];
             std::snprintf(count, sizeof(count), "%d / %d", ge.selectedStop + 1, int(g.stops.size()));
-            Text(idManager.AllocateDynamicID("ge_stop_count"), count, theme.gradientEditorCountStyleRef, LayoutOverride{}.FlexGrow(1));
-            Button(idManager.AllocateDynamicID("ge_prev"), theme.chevronLeftIcon, [this]() {
-                auto& ge = m_gradientEditorSub->State();
+            app.Text(app.idManager.AllocateDynamicID("ge_stop_count"), count, styles.gradientEditorCountStyleRef, LayoutOverride{}.FlexGrow(1));
+            app.Button(app.idManager.AllocateDynamicID("ge_prev"), app.theme.chevronLeftIcon, [&context, &app]() {
+                auto& ge = context.gradientEditor;
                 ge.selectedStop = std::max(0, ge.selectedStop - 1);
-            }, theme.dialogIconButtonStyleRef);
-            SetTooltip("Previous stop");
-            Button(idManager.AllocateDynamicID("ge_next"), theme.treeArrowRight, [this]() {
-                auto& ge = m_gradientEditorSub->State();
+            }, app.theme.dialogIconButtonStyleRef);
+            app.SetTooltip("Previous stop");
+            app.Button(app.idManager.AllocateDynamicID("ge_next"), app.theme.treeArrowRight, [&context, &app]() {
+                auto& ge = context.gradientEditor;
                 ge.selectedStop = std::min(int(ge.workingCopy.stops.size()) - 1, ge.selectedStop + 1);
-            }, theme.dialogIconButtonStyleRef);
-            SetTooltip("Next stop");
-            EndHorizontal();
+            }, app.theme.dialogIconButtonStyleRef);
+            app.SetTooltip("Next stop");
+            app.EndHorizontal();
 
             // Color, then location with duplicate and delete.
-            BeginHorizontal(idManager.AllocateDynamicID("ge_color_row"), theme.gradientEditorRowStyleRef, LayoutOverride{}.NoShrink());
-            Text(idManager.AllocateDynamicID("ge_color_label"), "Color", theme.gradientEditorLabelStyleRef);
+            app.BeginHorizontal(app.idManager.AllocateDynamicID("ge_color_row"), styles.gradientEditorRowStyleRef, LayoutOverride{}.NoShrink());
+            app.Text(app.idManager.AllocateDynamicID("ge_color_label"), "Color", styles.gradientEditorLabelStyleRef);
             ge.selectedStopColor = g.stops[size_t(ge.selectedStop)].color;
-            if (ColorField(ge.selectedStopColor, ge.limits.hdr, LayoutOverride{}.FlexGrow(1)))
+            if (ColorField(app, context, ge.selectedStopColor, ge.limits.hdr, LayoutOverride{}.FlexGrow(1)))
                 g.stops[size_t(ge.selectedStop)].color = ge.limits.hdr ? ge.selectedStopColor : Clamp01(ge.selectedStopColor);
-            EndHorizontal();
+            app.EndHorizontal();
 
-            BeginHorizontal(idManager.AllocateDynamicID("ge_location_row"), theme.gradientEditorRowStyleRef, LayoutOverride{}.NoShrink());
-            Text(idManager.AllocateDynamicID("ge_location_label"), "Location", theme.gradientEditorLabelStyleRef);
-            BeginFieldBox(idManager.AllocateDynamicID("ge_location_box"), theme.gradientEditorLocationStyleRef, LayoutOverride{}.FlexGrow(1));
+            app.BeginHorizontal(app.idManager.AllocateDynamicID("ge_location_row"), styles.gradientEditorRowStyleRef, LayoutOverride{}.NoShrink());
+            app.Text(app.idManager.AllocateDynamicID("ge_location_label"), "Location", styles.gradientEditorLabelStyleRef);
+            app.BeginFieldBox(app.idManager.AllocateDynamicID("ge_location_box"), styles.gradientEditorLocationStyleRef, LayoutOverride{}.FlexGrow(1));
             float percent = std::round(g.stops[size_t(ge.selectedStop)].offset * 1000.0f) / 10.0f;
-            if (Field(idManager.AllocateDynamicID("ge_location_value"), percent, TextEditBehavior::None, theme.gradientEditorLocationInputStyleRef,
+            if (app.Field(app.idManager.AllocateDynamicID("ge_location_value"), percent, TextEditBehavior::None, styles.gradientEditorLocationInputStyleRef,
                       NumericFieldConfig<float>{ .stepPerPixel = 0.1, .minVal = 0.0f, .maxVal = 100.0f }, LayoutOverride{}.FlexGrow(1)))
             {
                 g.stops[size_t(ge.selectedStop)].offset = std::clamp(percent / 100.0f, 0.0f, 1.0f);
                 ge.selectedStop = SortStops(g, ge.selectedStop);
             }
-            Text(idManager.AllocateDynamicID("ge_location_unit"), "%", theme.gradientEditorLocationUnitStyleRef);
-            EndFieldBox();
-            Button(idManager.AllocateDynamicID("ge_duplicate"), theme.duplicateIcon, [this]() {
-                auto& ge = m_gradientEditorSub->State();
+            app.Text(app.idManager.AllocateDynamicID("ge_location_unit"), "%", styles.gradientEditorLocationUnitStyleRef);
+            app.EndFieldBox();
+            app.Button(app.idManager.AllocateDynamicID("ge_duplicate"), app.theme.duplicateIcon, [&context, &app]() {
+                auto& ge = context.gradientEditor;
                 auto& g = ge.workingCopy;
                 const int count = int(g.stops.size());
                 if (count >= ge.limits.maxStops || ge.selectedStop >= count) return;
@@ -720,62 +722,62 @@ namespace tachyon
                                   : (ge.selectedStop > 0 ? g.stops[size_t(ge.selectedStop - 1)].offset : 1.0f);
                 g.AddStop(stop.color, (stop.offset + there) * 0.5f, stop.interpolation);
                 ge.selectedStop = SortStops(g, int(g.stops.size()) - 1);
-            }, theme.dialogSquareButtonStyleRef);
-            SetTooltip("Duplicate the stop");
-            Button(idManager.AllocateDynamicID("ge_delete"), theme.deleteIcon, [this]() {
-                auto& ge = m_gradientEditorSub->State();
+            }, app.theme.dialogSquareButtonStyleRef);
+            app.SetTooltip("Duplicate the stop");
+            app.Button(app.idManager.AllocateDynamicID("ge_delete"), app.theme.deleteIcon, [&context, &app]() {
+                auto& ge = context.gradientEditor;
                 RemoveStop(ge.workingCopy, ge.selectedStop);
                 ge.selectedStop = std::min(ge.selectedStop, int(ge.workingCopy.stops.size()) - 1);
-            }, theme.dialogDeleteButtonStyleRef);
-            SetTooltip("Delete the stop");
-            EndHorizontal();
+            }, app.theme.dialogDeleteButtonStyleRef);
+            app.SetTooltip("Delete the stop");
+            app.EndHorizontal();
 
             // How it blends to the next stop (a GradientF's; the last stop has no next).
             if (ge.limits.perStopInterpolation)
             {
-                BeginHorizontal(idManager.AllocateDynamicID("ge_blend_row"), theme.gradientEditorRowStyleRef, LayoutOverride{}.NoShrink());
-                Text(idManager.AllocateDynamicID("ge_blend_label"), "To next", theme.gradientEditorLabelStyleRef);
+                app.BeginHorizontal(app.idManager.AllocateDynamicID("ge_blend_row"), styles.gradientEditorRowStyleRef, LayoutOverride{}.NoShrink());
+                app.Text(app.idManager.AllocateDynamicID("ge_blend_label"), "To next", styles.gradientEditorLabelStyleRef);
                 const bool last = ge.selectedStop == int(g.stops.size()) - 1;
                 int blend = int(g.stops[size_t(ge.selectedStop)].interpolation);
-                if (last) BeginDisabled();
-                if (Dropdown(idManager.AllocateDynamicID("ge_blend"), blend, std::span<const std::string_view>(kInterpolationNames),
+                if (last) app.BeginDisabled();
+                if (app.Dropdown(app.idManager.AllocateDynamicID("ge_blend"), blend, std::span<const std::string_view>(kInterpolationNames),
                              LayoutOverride{}.FlexGrow(1)))
                     g.stops[size_t(ge.selectedStop)].interpolation = StopInterpolation(std::clamp(blend, 0, 2));
-                if (last) EndDisabled();
-                SetTooltip(last ? "The last stop has no next stop to blend to" : "How the color goes from this stop to the next");
-                EndHorizontal();
+                if (last) app.EndDisabled();
+                app.SetTooltip(last ? "The last stop has no next stop to blend to" : "How the color goes from this stop to the next");
+                app.EndHorizontal();
             }
         }
 
-        Element divider{ .id = idManager.AllocateDynamicID("ge_divider"), .styleRef = theme.gradientEditorDividerStyleRef, .flags = ElementFlags::NoInput };
-        RegisterElement(std::move(divider), LayoutOverride{});
+        Element divider{ .id = app.idManager.AllocateDynamicID("ge_divider"), .styleRef = styles.gradientEditorDividerStyleRef, .flags = ElementFlags::NoInput };
+        app.RegisterElement(std::move(divider), LayoutOverride{});
 
         // Blend space.
-        BeginHorizontal(idManager.AllocateDynamicID("ge_space_row"), theme.gradientEditorRowStyleRef, LayoutOverride{}.NoShrink());
-        Text(idManager.AllocateDynamicID("ge_space_label"), "Blend space", theme.gradientEditorLabelStyleRef);
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("ge_space_row"), styles.gradientEditorRowStyleRef, LayoutOverride{}.NoShrink());
+        app.Text(app.idManager.AllocateDynamicID("ge_space_label"), "Blend space", styles.gradientEditorLabelStyleRef);
         {
             struct SpaceTab { ColorSpace space; std::string_view label; };
             constexpr SpaceTab tabs[] = {
                 { ColorSpace::sRGB, "sRGB" }, { ColorSpace::LinearRGB, "Linear" }, { ColorSpace::HSL, "HSL" },
                 { ColorSpace::HSV, "HSV" }, { ColorSpace::Lab, "Lab" }, { ColorSpace::Oklab, "Oklab" },
             };
-            BeginButtonGroup(LayoutOverride{}.NoGrow().NoShrink());
+            app.BeginButtonGroup(LayoutOverride{}.NoGrow().NoShrink());
             for (const SpaceTab& tab : tabs)
             {
                 const bool active = (g.colorSpace == tab.space);
-                if (active) guiStateManager.Construction().PushSelected();
+                if (active) app.guiStateManager.Construction().PushSelected();
                 const ColorSpace target = tab.space;
-                Button(tab.label, [this, target]() { m_gradientEditorSub->State().workingCopy.colorSpace = target; });
-                if (active) guiStateManager.Construction().PopSelected();
+                app.Button(tab.label, [&app, target, &context]() { context.gradientEditor.workingCopy.colorSpace = target; });
+                if (active) app.guiStateManager.Construction().PopSelected();
             }
-            EndButtonGroup();
+            app.EndButtonGroup();
         }
-        EndHorizontal();
+        app.EndHorizontal();
 
         // Reverse, distribute evenly.
-        BeginHorizontal(idManager.AllocateDynamicID("ge_actions"), theme.gradientEditorActionsStyleRef, LayoutOverride{}.NoShrink());
-        Button(idManager.AllocateDynamicID("ge_reverse"), { theme.reverseIcon, "Reverse" }, [this]() {
-            auto& ge = m_gradientEditorSub->State();
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("ge_actions"), styles.gradientEditorActionsStyleRef, LayoutOverride{}.NoShrink());
+        app.Button(app.idManager.AllocateDynamicID("ge_reverse"), { app.theme.reverseIcon, "Reverse" }, [&context, &app]() {
+            auto& ge = context.gradientEditor;
             auto& g = ge.workingCopy;
             const int count = int(g.stops.size());
             // Each stretch keeps its blend: it's now the other stop's to give.
@@ -788,50 +790,50 @@ namespace tachyon
             for (int i = 0; i < count; i++)
                 g.stops[size_t(i)].interpolation = i + 1 < count ? blends[size_t(count - 2 - i)] : StopInterpolation::Linear;
             ge.selectedStop = count - 1 - ge.selectedStop;
-        }, theme.dialogSmallButtonStyleRef);
-        Button(idManager.AllocateDynamicID("ge_distribute"), { theme.distributeIcon, "Distribute evenly" }, [this]() {
-            auto& g = m_gradientEditorSub->State().workingCopy;
+        }, app.theme.dialogSmallButtonStyleRef);
+        app.Button(app.idManager.AllocateDynamicID("ge_distribute"), { app.theme.distributeIcon, "Distribute evenly" }, [&context, &app]() {
+            auto& g = context.gradientEditor.workingCopy;
             const int count = int(g.stops.size());
             for (int i = 0; i < count; i++)
                 g.stops[size_t(i)].offset = count > 1 ? float(i) / float(count - 1) : 0.0f;
-        }, theme.dialogSmallButtonStyleRef);
-        EndHorizontal();
-        EndVertical();   // left
+        }, app.theme.dialogSmallButtonStyleRef);
+        app.EndHorizontal();
+        app.EndVertical();   // left
 
         // The stops table: swatch and color, alpha, (each stop's blend to the next,) location;
         // a click selects.
         const bool blendColumn = ge.limits.perStopInterpolation;
-        BeginVertical(idManager.AllocateDynamicID("ge_table"), theme.gradientEditorTableStyleRef, LayoutOverride{}.FlexGrow(2));
+        app.BeginVertical(app.idManager.AllocateDynamicID("ge_table"), styles.gradientEditorTableStyleRef, LayoutOverride{}.FlexGrow(2));
         {
-            BeginHorizontal(idManager.AllocateDynamicID("ge_table_head"), theme.gradientEditorTableHeadStyleRef, LayoutOverride{}.NoShrink());
-            Element blank{ .id = idManager.AllocateDynamicID("ge_th_swatch"), .styleRef = theme.gradientEditorSwatchCellStyleRef, .flags = ElementFlags::NoInput };
-            RegisterElement(std::move(blank), LayoutOverride{});
-            Text(idManager.AllocateDynamicID("ge_th_color"), "Color", theme.gradientEditorHeadCellStyleRef, LayoutOverride{}.FlexGrow(1));
-            Text(idManager.AllocateDynamicID("ge_th_alpha"), "Alpha", theme.gradientEditorHeadLocationStyleRef);
+            app.BeginHorizontal(app.idManager.AllocateDynamicID("ge_table_head"), styles.gradientEditorTableHeadStyleRef, LayoutOverride{}.NoShrink());
+            Element blank{ .id = app.idManager.AllocateDynamicID("ge_th_swatch"), .styleRef = styles.gradientEditorSwatchCellStyleRef, .flags = ElementFlags::NoInput };
+            app.RegisterElement(std::move(blank), LayoutOverride{});
+            app.Text(app.idManager.AllocateDynamicID("ge_th_color"), "Color", styles.gradientEditorHeadCellStyleRef, LayoutOverride{}.FlexGrow(1));
+            app.Text(app.idManager.AllocateDynamicID("ge_th_alpha"), "Alpha", styles.gradientEditorHeadLocationStyleRef);
             if (blendColumn)
-                Text(idManager.AllocateDynamicID("ge_th_blend"), "Blend", theme.gradientEditorTypeCellStyleRef);
-            Text(idManager.AllocateDynamicID("ge_th_location"), "Location", theme.gradientEditorHeadLocationStyleRef);
-            EndHorizontal();
+                app.Text(app.idManager.AllocateDynamicID("ge_th_blend"), "Blend", styles.gradientEditorTypeCellStyleRef);
+            app.Text(app.idManager.AllocateDynamicID("ge_th_location"), "Location", styles.gradientEditorHeadLocationStyleRef);
+            app.EndHorizontal();
 
             const int rows = int(g.stops.size());
-            const ID rowRange = idManager.AllocateRangedID(uint32_t(std::max<int>(1, rows)), "ge_table_row");
+            const ID rowRange = app.idManager.AllocateRangedID(uint32_t(std::max<int>(1, rows)), "ge_table_row");
             for (int i = 0; i < rows; i++)
             {
-                const ID rowID = idManager.GetSubID(rowRange, uint32_t(i));
+                const ID rowID = app.idManager.GetSubID(rowRange, uint32_t(i));
                 const bool sel = (i == ge.selectedStop);
-                if (sel) guiStateManager.Construction().PushSelected();
-                RegisterElement(Element{ .id = rowID,
-                    .eventHandler = MakeButtonHandler([this, i]() { m_gradientEditorSub->State().selectedStop = i; }),
-                    .styleRef = theme.gradientEditorTableRowStyleRef, .state = guiStateManager.GetCurrentState(rowID) },
+                if (sel) app.guiStateManager.Construction().PushSelected();
+                app.RegisterElement(Element{ .id = rowID,
+                    .eventHandler = app.MakeButtonHandler([&app, i, &context]() { context.gradientEditor.selectedStop = i; }),
+                    .styleRef = styles.gradientEditorTableRowStyleRef, .state = app.guiStateManager.GetCurrentState(rowID) },
                     LayoutOverride{}.NoShrink());
-                VERIFY(elementStorage.BeginChildren());
-                const ID swID = idManager.AllocateDynamicID("ge_td_swatch");
-                NoteSwatchClaim(swID);
-                auto& swStyle = m_gradientEditorSub->ClaimSwatchStyle(swID);
-                SetColorStyle(styleManager, swStyle, Clamp01(g.stops[size_t(i)].color));
-                Element sw{ .id = swID, .styleRef = theme.gradientEditorSwatchCellStyleRef, .flags = ElementFlags::NoInput };
-                const ElementRef swRef = RegisterElement(std::move(sw), LayoutOverride{});
-                VERIFY(elementStorage.AddCustomDraw(swRef, [look, swStyle, radius = float(styleManager.Px(3))](CustomDrawContext& ctx) {
+                VERIFY(app.elementStorage.BeginChildren());
+                const ID swID = app.idManager.AllocateDynamicID("ge_td_swatch");
+                app.NoteSwatchClaim(swID);
+                auto& swStyle = context.gradientSwatches.Claim(swID).index;
+                SetColorStyle(app.styleManager, swStyle, Clamp01(g.stops[size_t(i)].color));
+                Element sw{ .id = swID, .styleRef = styles.gradientEditorSwatchCellStyleRef, .flags = ElementFlags::NoInput };
+                const ElementRef swRef = app.RegisterElement(std::move(sw), LayoutOverride{});
+                VERIFY(app.elementStorage.AddCustomDraw(swRef, [look, swStyle, radius = float(app.styleManager.Px(3))](CustomDrawContext& ctx) {
                     const IntRect r = ctx.ElementInnerRect();
                     ColorSwatchLook l = look;
                     l.radius = radius;
@@ -839,32 +841,32 @@ namespace tachyon
                     DrawCheckerboard(ctx, r, r, l);
                     ctx.RenderQuad(r, swStyle, radius);
                 }));
-                Text(idManager.AllocateDynamicID("ge_td_color"), StopColorText(g.stops[size_t(i)]), theme.gradientEditorValueCellStyleRef, LayoutOverride{}.FlexGrow(1));
-                Text(idManager.AllocateDynamicID("ge_td_alpha"), StopAlphaText(g.stops[size_t(i)]), theme.gradientEditorLocationCellStyleRef);
+                app.Text(app.idManager.AllocateDynamicID("ge_td_color"), StopColorText(g.stops[size_t(i)]), styles.gradientEditorValueCellStyleRef, LayoutOverride{}.FlexGrow(1));
+                app.Text(app.idManager.AllocateDynamicID("ge_td_alpha"), StopAlphaText(g.stops[size_t(i)]), styles.gradientEditorLocationCellStyleRef);
                 // How it goes on to the next stop; the last goes on to none.
                 if (blendColumn)
-                    Text(idManager.AllocateDynamicID("ge_td_blend"), i + 1 < rows
+                    app.Text(app.idManager.AllocateDynamicID("ge_td_blend"), i + 1 < rows
                          ? kInterpolationNames[std::min<size_t>(size_t(g.stops[size_t(i)].interpolation), std::size(kInterpolationNames) - 1)]
-                         : std::string_view{}, theme.gradientEditorTypeCellStyleRef);
-                Text(idManager.AllocateDynamicID("ge_td_location"), Percent(g.stops[size_t(i)].offset), theme.gradientEditorLocationCellStyleRef);
-                VERIFY(elementStorage.EndChildren());
-                if (sel) guiStateManager.Construction().PopSelected();
+                         : std::string_view{}, styles.gradientEditorTypeCellStyleRef);
+                app.Text(app.idManager.AllocateDynamicID("ge_td_location"), Percent(g.stops[size_t(i)].offset), styles.gradientEditorLocationCellStyleRef);
+                VERIFY(app.elementStorage.EndChildren());
+                if (sel) app.guiStateManager.Construction().PopSelected();
             }
         }
-        EndVertical();
-        EndHorizontal();   // columns
+        app.EndVertical();
+        app.EndHorizontal();   // columns
 
         // ---- Footer ----
-        BeginHorizontal(idManager.AllocateDynamicID("ge_footer"), theme.dialogFooterStyleRef, LayoutOverride{}.NoShrink());
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("ge_footer"), app.theme.dialogFooterStyleRef, LayoutOverride{}.NoShrink());
         {
-            Element footerSpacer{ .id = idManager.AllocateDynamicID("ge_footer_spacer"), .styleRef = theme.emptyHorzStyleRef, .flags = ElementFlags::NoInput };
-            RegisterElement(std::move(footerSpacer), LayoutOverride{}.FlexGrow(1));
-            Button(idManager.AllocateDynamicID("ge_cancel"), "Cancel", requestClose(GradientEditorState::CloseRequest::Cancel),
-                   theme.dialogButtonStyleRef);
-            Button(idManager.AllocateDynamicID("ge_ok"), "OK", requestClose(GradientEditorState::CloseRequest::Ok),
-                   theme.dialogPrimaryButtonStyleRef);
+            Element footerSpacer{ .id = app.idManager.AllocateDynamicID("ge_footer_spacer"), .styleRef = app.theme.emptyHorzStyleRef, .flags = ElementFlags::NoInput };
+            app.RegisterElement(std::move(footerSpacer), LayoutOverride{}.FlexGrow(1));
+            app.Button(app.idManager.AllocateDynamicID("ge_cancel"), "Cancel", requestClose(GradientEditorState::CloseRequest::Cancel),
+                   app.theme.dialogButtonStyleRef);
+            app.Button(app.idManager.AllocateDynamicID("ge_ok"), "OK", requestClose(GradientEditorState::CloseRequest::Ok),
+                   app.theme.dialogPrimaryButtonStyleRef);
         }
-        EndHorizontal();
+        app.EndHorizontal();
 
         outGradient = g;
     }

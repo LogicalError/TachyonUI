@@ -6,6 +6,7 @@
 #include <gui_controls/controls_toolbar_dock.h>
 #include <gui_core/input/gui_pointer_drag.h>
 #include <gui_curves/gui_curves.h>
+#include <gui_color/gui_color.h>
 
 #include "scene.h"
 #if TACHYON_VULKAN || TACHYON_D3D12 || TACHYON_SDLGPU || TACHYON_METAL
@@ -748,6 +749,8 @@ namespace tachyon
         void OnGUI() override;
         /// The dialogs' state: toasts, message dialogs, progress.
         dialogs::Context dialogContext;
+        /// The color controls' state: their pickers, gradient swatches.
+        color::Context colorContext;
         /// The curves' state: curve fields, the curve editor, plots.
         curves::Context curvesContext;
         /// The app-level controls' state: the timeline and the viewport.

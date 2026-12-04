@@ -8,8 +8,7 @@
 #include <gui_controls/subsystems/gui_button_group_subsystem.h>
 #include <gui_controls/subsystems/gui_subsystem_state.h>
 #include <gui_controls/subsystems/gui_reorderable_subsystem.h>
-#include <gui_controls/subsystems/gui_color_picker_subsystem.h>
-#include <gui_controls/subsystems/gui_gradient_editor_subsystem.h>
+#include <gui_color/gui_color.h>
 #include <gui_controls/gui_menu_manager.h>
 #include <gui_core/state/gui_state_atomic_values.h>
 #include <gui_core/state/gui_state_manager.h>
@@ -53,36 +52,42 @@ namespace tachyon
     // indices they held must be dropped, or they'd draw (and write) through
     // slots the new theme reuses.
     // ---------------------------------------------------------------------
-    TEST(ColorPickerSubsystemTest, ForgetStylesDropsEveryHeldStyle)
+    TEST(ColorContextTest, AThemeLoadDropsEveryHeldStyle)
     {
-        FramePipeline frame;
-        ColorPickerSubsystem sub(frame);
+        HeadlessGUIApp app;
+        ASSERT_TRUE(app.Initialize());
+        color::Context context;
+        color::GetStyles(app, context);   // looked up at this load
         const ID swatch = ID{ .value{ .integer = 42 } };
-        sub.ClaimSwatchStyle(swatch) = VisualColorStyleIndex(5);
-        sub.State().hueStrip = VisualColorStyleIndex(7);
-        sub.State().gradientStyles[2] = VisualColorStyleIndex(9);
-        sub.State().originalStyle = VisualColorStyleIndex(11);
+        context.gradientSwatches.Claim(swatch).index = VisualColorStyleIndex(5);
+        context.picker.hueStrip          = VisualColorStyleIndex(7);
+        context.picker.gradientStyles[2] = VisualColorStyleIndex(9);
+        context.picker.originalStyle     = VisualColorStyleIndex(11);
+        context.gradientEditor.stopHaloColor = VisualColorStyleIndex(7);
 
-        sub.ForgetStyles();
+        ASSERT_TRUE(app.InitializeStyles());   // a load, as a reload does
+        color::GetStyles(app, context);
 
-        EXPECT_EQ(sub.ClaimSwatchStyle(swatch), VisualColorStyleIndex::Invalid);
-        EXPECT_EQ(sub.State().hueStrip, VisualColorStyleIndex::Invalid);
-        EXPECT_EQ(sub.State().gradientStyles[2], VisualColorStyleIndex::Invalid);
-        EXPECT_EQ(sub.State().originalStyle, VisualColorStyleIndex::Invalid);
+        EXPECT_EQ(context.gradientSwatches.Claim(swatch).index, VisualColorStyleIndex::Invalid);
+        EXPECT_EQ(context.picker.hueStrip, VisualColorStyleIndex::Invalid);
+        EXPECT_EQ(context.picker.gradientStyles[2], VisualColorStyleIndex::Invalid);
+        EXPECT_EQ(context.picker.originalStyle, VisualColorStyleIndex::Invalid);
+        EXPECT_EQ(context.gradientEditor.stopHaloColor, VisualColorStyleIndex::Invalid);
+        app.Cleanup();
     }
 
-    TEST(GradientEditorSubsystemTest, ForgetStylesDropsEveryHeldStyle)
+    // The app's own swatch slots (ClaimSwatchStyle, AppColorStyle) are dropped by a reload too.
+    TEST(SwatchSlotsTest, AThemeReloadDropsTheirStyles)
     {
-        FramePipeline frame;
-        GradientEditorSubsystem sub(frame);
+        HeadlessGUIApp app;
+        ASSERT_TRUE(app.Initialize());
         const ID swatch = ID{ .value{ .integer = 42 } };
-        sub.ClaimSwatchStyle(swatch) = VisualColorStyleIndex(5);
-        sub.State().stopHaloColor = VisualColorStyleIndex(7);
-
-        sub.ForgetStyles();
-
-        EXPECT_EQ(sub.ClaimSwatchStyle(swatch), VisualColorStyleIndex::Invalid);
-        EXPECT_EQ(sub.State().stopHaloColor, VisualColorStyleIndex::Invalid);
+        app.Frame([&] { app.BeginRootWindow(); app.AppColorStyle(swatch, color4f{ 1, 0, 0, 1 }); app.EndRootWindow(); });
+        EXPECT_NE(app.ClaimSwatchStyle(swatch), VisualColorStyleIndex::Invalid);
+        app.RequestReloadTheme("themes/light.css", 1.0f);   // another theme: the same one is no reload
+        app.Frame([&] { app.BeginRootWindow(); app.EndRootWindow(); });
+        EXPECT_EQ(app.ClaimSwatchStyle(swatch), VisualColorStyleIndex::Invalid);
+        app.Cleanup();
     }
 
     // ---------------------------------------------------------------------

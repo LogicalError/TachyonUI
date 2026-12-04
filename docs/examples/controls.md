@@ -99,7 +99,7 @@ Label("Slider");
 SliderField(volume, 0.0f, 100.0f, "Volume");
 
 Label("Color");
-ColorField(color);
+color::ColorField(*this, colorContext, color);
 ```
 
 ## A menu

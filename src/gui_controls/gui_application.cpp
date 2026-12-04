@@ -244,8 +244,6 @@ namespace tachyon
         m_menuRects        = std::make_unique<MenuRectsSubsystem>();
         m_labelGroup       = std::make_unique<LabelGroupSubsystem>(m_frame, elementStorage, guiStateManager, theme);
         m_buttonGroup      = std::make_unique<ButtonGroupSubsystem>(m_frame, elementStorage, styleManager);
-        m_colorPickerSub    = std::make_unique<ColorPickerSubsystem>(m_frame);
-        m_gradientEditorSub = std::make_unique<GradientEditorSubsystem>(m_frame);
         m_renameSub         = std::make_unique<RenameSubsystem>();
         m_reorderable       = std::make_unique<ReorderableSubsystem>(m_frame);
         m_dockTabDragSub    = std::make_unique<DockTabDragSubsystem>();
@@ -285,6 +283,12 @@ namespace tachyon
     {
         // Keyed by item ID, so every list/grid view in a frame shares them; end-of-frame
         // handlers read them, so they're only reset when the next frame's construction starts.
+        // The swatches not claimed last frame go, and so does the list of those replayed.
+        m_frame.OnPreFrame([this](FrameContext& ctx)
+        {
+            m_swatchSlots.NextFrame(ctx.styleManager);
+            m_replayedSwatches.clear();
+        });
         m_frame.OnPreConstruct([this](FrameContext&)
         {
             m_listItemIndexByID.clear();
@@ -413,8 +417,6 @@ namespace tachyon
         release(tooltipWindowID);
         release(contextMenuWindowID);
         release(tabDragGhostWindowID);
-        release(m_colorPickerSub->State().windowID);
-        release(m_gradientEditorSub->State().windowID);
         m_autocomplete.ForEach([&](ID, AutocompleteState& state) { release(state.listWindowID); });
         m_autocomplete.Clear();
         for (RetiredWindow& retired : m_retiredWindows)
@@ -722,8 +724,7 @@ namespace tachyon
             if (layout) DisableAllPanels(*layout);
 
         styleManager.ClearAll();
-        m_colorPickerSub->ForgetStyles();
-        m_gradientEditorSub->ForgetStyles();
+        m_swatchSlots.Forget();   // ClearAll freed their styles
         if (textSystem) textSystem->ClearCache();
         m_themeReload = InitializeStyles();
         bool loaded = m_themeReload.HasValue();

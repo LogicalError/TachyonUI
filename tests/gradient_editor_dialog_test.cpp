@@ -10,7 +10,7 @@
 #include <gui_core/graphics/gui_custom_draw_context.h>
 
 #include <gui_controls/gui_application_internal.h>
-#include <gui_controls/subsystems/gui_gradient_editor_subsystem.h>
+#include <gui_color/gui_color.h>
 
 namespace
 {
@@ -32,7 +32,7 @@ namespace
         {
             app.Frame([&] {
                 app.BeginRootWindow({ 1200, 900 });
-                app.GradientField(gradient, LayoutOverride{}.Width(300));
+                color::GradientField(app, colorContext, gradient, LayoutOverride{}.Width(300));
                 app.EndRootWindow();
             });
         }
@@ -51,7 +51,7 @@ namespace
         void Open()
         {
             Emit();
-            app.ClickAt(app.CenterOf(FindByStyle(app.theme.gradientSwatchStyleRef)));
+            app.ClickAt(app.CenterOf(FindByStyle(color::GetStyles(app, colorContext).gradientSwatchStyleRef)));
             Emit();
             Emit();
         }
@@ -66,13 +66,14 @@ namespace
         // A point on the dialog's gradient bar, `t` across it (the bar is inset 24 px at the sides).
         int2 OnTheBar(float t)
         {
-            const IntRect r = app.GetElementRect(FindByStyle(app.theme.gradientEditorBarStyleRef));
+            const IntRect r = app.GetElementRect(FindByStyle(color::GetStyles(app, colorContext).gradientEditorBarStyleRef));
             const int inset = app.styleManager.Px(24);
             const int barTop = r.y + (r.h - app.styleManager.Px(44 + 6 + 18)) / 2;
             return { r.x + inset + int(t * float(r.w - 2 * inset)), barTop + app.styleManager.Px(20) };
         }
 
         HeadlessGUIApp app;
+        color::Context colorContext;
         Gradient       gradient;
     };
 
@@ -88,7 +89,7 @@ namespace
                 app.Frame([&] {
                     app.BeginRootWindow({ 1200, 900 });
                     for (int i = 0; i < count; ++i)
-                        app.GradientField(gradients[size_t(i)], LayoutOverride{}.Width(300));
+                        color::GradientField(app, colorContext, gradients[size_t(i)], LayoutOverride{}.Width(300));
                     app.EndRootWindow();
                 });
             };
@@ -106,7 +107,7 @@ namespace
     TEST_F(GradientEditorDialog, TheFieldOpensIt)
     {
         Open();
-        EXPECT_NE(FindByStyle(app.theme.gradientEditorBarStyleRef), ID::Invalid());
+        EXPECT_NE(FindByStyle(color::GetStyles(app, colorContext).gradientEditorBarStyleRef), ID::Invalid());
         EXPECT_NE(FindByStyle(app.theme.dialogPrimaryButtonStyleRef), ID::Invalid()) << "with an OK button";
     }
 
@@ -145,7 +146,7 @@ namespace
         const auto& storage = app.elementStorage;
         for (auto it = storage.TopDownDepthScanBegin(); it != storage.TopDownDepthScanEnd(); ++it)
             for (const Element& e : it->GetChildren(storage))
-                if (e.styleRef == app.theme.gradientEditorPresetStyleRef)
+                if (e.styleRef == color::GetStyles(app, colorContext).gradientEditorPresetStyleRef)
                 {
                     GUITest::StubGUIRenderer renderer;
                     const ElementRef ref = storage.FindElementRefByID(e.id);
@@ -168,7 +169,7 @@ namespace
         EXPECT_EQ(gradient.stopCount, 3) << "a click on the bar added a stop";
         ClickAt(app.CenterOf(FindByStyle(app.theme.dialogButtonStyleRef)));
         EXPECT_EQ(gradient.stopCount, 2);
-        EXPECT_EQ(FindByStyle(app.theme.gradientEditorBarStyleRef), ID::Invalid()) << "and closed the dialog";
+        EXPECT_EQ(FindByStyle(color::GetStyles(app, colorContext).gradientEditorBarStyleRef), ID::Invalid()) << "and closed the dialog";
     }
 
     TEST_F(GradientEditorDialog, OkKeepsTheGradient)
@@ -177,7 +178,7 @@ namespace
         ClickAt(OnTheBar(0.5f));
         ClickAt(app.CenterOf(FindByStyle(app.theme.dialogPrimaryButtonStyleRef)));
         EXPECT_EQ(gradient.stopCount, 3);
-        EXPECT_EQ(FindByStyle(app.theme.gradientEditorBarStyleRef), ID::Invalid()) << "and closed the dialog";
+        EXPECT_EQ(FindByStyle(color::GetStyles(app, colorContext).gradientEditorBarStyleRef), ID::Invalid()) << "and closed the dialog";
     }
 
     // Escape in the dialog is Cancel, and the keyboard goes back to the swatch.
@@ -186,15 +187,15 @@ namespace
         Open();
         ClickAt(OnTheBar(0.5f));
         ASSERT_EQ(gradient.stopCount, 3);
-        app.activeWindow = GUIApplicationInternals::GradientEditor(app).State().windowID;   // the dialog has the keyboard
+        app.activeWindow = colorContext.gradientEditor.windowID;   // the dialog has the keyboard
         Emit();
         app.InjectKey(KeyCode::Escape);
         Emit();
         Emit();
         app.activeWindow = ID::Invalid();
         EXPECT_EQ(gradient.stopCount, 2);
-        EXPECT_EQ(FindByStyle(app.theme.gradientEditorBarStyleRef), ID::Invalid()) << "closed";
-        EXPECT_EQ(app.guiStateManager.Interaction().GetFocusedID(), FindByStyle(app.theme.gradientSwatchStyleRef));
+        EXPECT_EQ(FindByStyle(color::GetStyles(app, colorContext).gradientEditorBarStyleRef), ID::Invalid()) << "closed";
+        EXPECT_EQ(app.guiStateManager.Interaction().GetFocusedID(), FindByStyle(color::GetStyles(app, colorContext).gradientSwatchStyleRef));
     }
 
     // Opened and closed with OK, untouched, the gradient is exactly as it was: no edit reported.
@@ -207,21 +208,21 @@ namespace
         auto emit = [&] {
             app.Frame([&] {
                 app.BeginRootWindow({ 1200, 900 });
-                changed |= app.GradientField(gradient, LayoutOverride{}.Width(300));
+                changed |= color::GradientField(app, colorContext, gradient, LayoutOverride{}.Width(300));
                 app.EndRootWindow();
             });
         };
         emit();
-        app.ClickAt(app.CenterOf(FindByStyle(app.theme.gradientSwatchStyleRef)));
+        app.ClickAt(app.CenterOf(FindByStyle(color::GetStyles(app, colorContext).gradientSwatchStyleRef)));
         emit();
         emit();
-        ASSERT_NE(FindByStyle(app.theme.gradientEditorBarStyleRef), ID::Invalid());
+        ASSERT_NE(FindByStyle(color::GetStyles(app, colorContext).gradientEditorBarStyleRef), ID::Invalid());
         app.ClickAt(app.CenterOf(FindByStyle(app.theme.dialogPrimaryButtonStyleRef)));
         emit();
         emit();
         EXPECT_FALSE(changed);
         EXPECT_EQ(gradient, before);
-        EXPECT_EQ(FindByStyle(app.theme.gradientEditorBarStyleRef), ID::Invalid()) << "closed";
+        EXPECT_EQ(FindByStyle(color::GetStyles(app, colorContext).gradientEditorBarStyleRef), ID::Invalid()) << "closed";
     }
 
     // A Gradient field's editor stops at the Gradient's 8 stops, and has no per-stop blend.
@@ -244,14 +245,14 @@ namespace
         {
             app.Frame([&] {
                 app.BeginRootWindow({ 1200, 900 });
-                app.GradientField(floatGradient, LayoutOverride{}.Width(300));
+                color::GradientField(app, colorContext, floatGradient, LayoutOverride{}.Width(300));
                 app.EndRootWindow();
             });
         }
         void OpenF()
         {
             EmitF();
-            app.ClickAt(app.CenterOf(FindByStyle(app.theme.gradientSwatchStyleRef)));
+            app.ClickAt(app.CenterOf(FindByStyle(color::GetStyles(app, colorContext).gradientSwatchStyleRef)));
             EmitF();
             EmitF();
         }
@@ -294,26 +295,26 @@ namespace
     }
 
     // In a row 300 wide, as in an inspector.
-    void EmitInARow(HeadlessGUIApp& app, GradientF& gradient)
+    void EmitInARow(HeadlessGUIApp& app, color::Context& colorContext, GradientF& gradient)
     {
         for (int i = 0; i < 2; ++i)
             app.Frame([&] {
                 app.BeginRootWindow({ 1200, 900 });
                 app.BeginHorizontal(app.idManager.AllocateDynamicID("row"), app.theme.emptyHorzStyleRef, LayoutOverride::FixedWidth(300));
-                app.GradientField(gradient);
+                color::GradientField(app, colorContext, gradient);
                 app.EndHorizontal();
                 app.EndRootWindow();
             });
     }
 
     // Points at the swatch and waits past the tooltip's delay.
-    void HoverTheSwatch(HeadlessGUIApp& app, GradientF& gradient, ID swatch)
+    void HoverTheSwatch(HeadlessGUIApp& app, color::Context& colorContext, GradientF& gradient, ID swatch)
     {
         app.InjectMouseMove(app.CenterOf(swatch));
         for (int i = 0; i < 8; ++i)
         {
             app.AdvanceTime(100);
-            EmitInARow(app, gradient);
+            EmitInARow(app, colorContext, gradient);
         }
     }
 
@@ -323,10 +324,10 @@ namespace
     {
         floatGradient.AddStop(color4f{ 0.0f, 0.0f, 0.0f, 1.0f }, 0.0f);
         floatGradient.AddStop(color4f{ 8.0f, 6.0f, 2.0f, 1.0f }, 1.0f);
-        EmitInARow(app, floatGradient);
-        const ID swatch = FindByStyle(app.theme.gradientSwatchStyleRef);
+        EmitInARow(app, colorContext, floatGradient);
+        const ID swatch = FindByStyle(color::GetStyles(app, colorContext).gradientSwatchStyleRef);
         EXPECT_EQ(app.GetElementRect(swatch).w, app.styleManager.Px(300)) << "the bar is the whole field";
-        HoverTheSwatch(app, floatGradient, swatch);
+        HoverTheSwatch(app, colorContext, floatGradient, swatch);
         EXPECT_NE(app.FindByText("Up to 8.0 \xC3\x97 white"), ID::Invalid());
     }
 
@@ -334,8 +335,8 @@ namespace
     {
         floatGradient.AddStop(color4f{ 0.0f, 0.0f, 0.0f, 1.0f }, 0.0f);
         floatGradient.AddStop(color4f{ 1.0f, 1.0f, 1.0f, 1.0f }, 1.0f);
-        EmitInARow(app, floatGradient);
-        HoverTheSwatch(app, floatGradient, FindByStyle(app.theme.gradientSwatchStyleRef));
+        EmitInARow(app, colorContext, floatGradient);
+        HoverTheSwatch(app, colorContext, floatGradient, FindByStyle(color::GetStyles(app, colorContext).gradientSwatchStyleRef));
         EXPECT_EQ(app.FindByText("Up to 1.0 \xC3\x97 white"), ID::Invalid());
     }
 
@@ -359,7 +360,7 @@ namespace
     TEST_F(GradientEditorDialog, TheHeaderDragsTheDialog)
     {
         Open();
-        const ID window = GUIApplicationInternals::GradientEditor(app).State().windowID;
+        const ID window = colorContext.gradientEditor.windowID;
         const IntRect header = app.GetElementRect(FindByStyle(app.theme.dialogHeaderStyleRef));
         EXPECT_EQ(app.TitleBarHitTest(window, { header.x + header.w / 2, header.y + header.h / 2 }), WindowHitArea::Caption);
         EXPECT_EQ(app.TitleBarHitTest(window, app.CenterOf(FindByStyle(app.theme.dialogCloseStyleRef))), WindowHitArea::Client);
@@ -369,7 +370,7 @@ namespace
     TEST_F(GradientEditorDialog, AThemeReloadRecreatesItsStyles)
     {
         Open();
-        auto& ge = GUIApplicationInternals::GradientEditor(app).State();
+        auto& ge = colorContext.gradientEditor;
         ge.stopHaloColor = app.theme.accentColor;
         GUIApplicationInternals::ReloadThemeNextFrame(app);
         Emit();
@@ -381,7 +382,7 @@ namespace
     TEST_F(GradientEditorDialog, AGrabbedStopMovesFromWhereItWasAndEscapePutsItBack)
     {
         Open();
-        const auto& working = GUIApplicationInternals::GradientEditor(app).State().workingCopy;
+        const auto& working = colorContext.gradientEditor.workingCopy;
         ASSERT_EQ(working.stops.size(), 2u);
         const int2 bar = OnTheBar(0.0f);
         // The stops' handles hang under the bar (44 px), past its pointer (6 px), 18 px tall.
@@ -402,7 +403,7 @@ namespace
         Emit();
         EXPECT_FLOAT_EQ(working.stops[0].offset, 0.0f);
         EXPECT_EQ(working.stops.size(), 2u);
-        EXPECT_NE(FindByStyle(app.theme.gradientEditorBarStyleRef), ID::Invalid()) << "only the drag was cancelled";
+        EXPECT_NE(FindByStyle(color::GetStyles(app, colorContext).gradientEditorBarStyleRef), ID::Invalid()) << "only the drag was cancelled";
 
         app.InjectMouseMove({ to.x + 30, to.y }, MouseButtons::Left);
         app.InjectMouseUp({ to.x + 30, to.y });

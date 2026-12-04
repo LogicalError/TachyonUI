@@ -1,5 +1,20 @@
 # Color and gradient fields
 
+- `ColorField`, `GradientField` and `ShadowField` are in the color library, not in `GUIApplication`:
+  - link `TachyonUI::gui_color` and include `<gui_color/gui_color.h>`
+  - they're in namespace `tachyon::color`, as are their types (`color::ColorPickerState`)
+  - each takes the app first, then a `color::Context` your app owns, for example a member
+    of your app class:
+
+    ```cpp
+    color::Context colorContext;   // a member of your app class
+    color::ColorField(*this, colorContext, tint);
+    ```
+
+  - call `color::EndGUI(*this, colorContext)` last in `OnGUI`, and `color::Cleanup` before
+    the app's own cleanup
+  - their styles are in `color::GetStyles(app, colorContext)`
+
 ## ColorField
 
 A swatch, the hex value and the alpha in percent. It edits a `color4f` (four floats) or a
@@ -32,14 +47,14 @@ The swatches and the recent colors:
 
 ```cpp
 const color4f brand[] = { { 0.93f, 0.26f, 0.21f, 1 }, { 0.13f, 0.59f, 0.95f, 1 } };
-SetColorSwatches(brand);
+color::SetColorSwatches(*this, colorContext, brand);
 for (const color4f& c : savedRecent)   // oldest first, so the newest ends up first
-    AddRecentColor(c);
+    color::AddRecentColor(*this, colorContext, c);
 ```
 
 ```cpp
-bool ColorField(ID id, color4f& value, bool allowHDR, StyleRef style, LayoutOverride&& constraints = {});
-bool ColorField(ID id, color4b& value, StyleRef style, LayoutOverride&& constraints = {});
+bool ColorField(GUIApplication& app, Context& context, ID id, color4f& value, bool allowHDR, StyleRef style, LayoutOverride&& constraints = {});
+bool ColorField(GUIApplication& app, Context& context, ID id, color4b& value, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
 - Returns `true` when the value changed.
@@ -48,18 +63,18 @@ bool ColorField(ID id, color4b& value, StyleRef style, LayoutOverride&& constrai
 
 ```cpp
 DragLabel("Color");
-ColorField(color);
+color::ColorField(*this, colorContext, color);
 ```
 
 ```cpp
 DragLabel("Light");
-if (ColorField(lightColor, true))   // color4f; true allows values above 1
+if (color::ColorField(*this, colorContext, lightColor, true))   // color4f; true allows values above 1
     UpdateLighting();
 ```
 
 ```cpp
 DragLabel("Tint");
-ColorField(tint);   // member: color4b tint
+color::ColorField(*this, colorContext, tint);   // member: color4b tint
 ```
 
 ## GradientField
@@ -71,16 +86,16 @@ A gradient swatch. Clicking it opens the gradient editor:
 - Escape in the middle of a drag restores the gradient.
 
 ```cpp
-bool GradientField(ID id, Gradient& value, StyleRef style, LayoutOverride&& constraints = {});
+bool GradientField(GUIApplication& app, Context& context, ID id, Gradient& value, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
 ```cpp
 DragLabel("Gradient");
-GradientField(gradient);   // member: Gradient gradient
+color::GradientField(*this, colorContext, gradient);   // member: Gradient gradient
 ```
 
 ```cpp
-if (GradientField(gradient))   // true when the gradient changed
+if (color::GradientField(*this, colorContext, gradient))   // true when the gradient changed
     RebuildRamp();
 ```
 
@@ -142,12 +157,12 @@ Converting:
   bright as white.
 
 ```cpp
-bool GradientField(ID id, GradientF& value, StyleRef style, LayoutOverride&& constraints = {});
+bool GradientField(GUIApplication& app, Context& context, ID id, GradientF& value, StyleRef style, LayoutOverride&& constraints = {});
 ```
 
 ```cpp
 DragLabel("Gradient map");
-if (GradientField(gradientMap))   // member: GradientF gradientMap
+if (color::GradientField(*this, colorContext, gradientMap))   // member: GradientF gradientMap
     UploadRamp(gradientMap);
 ```
 

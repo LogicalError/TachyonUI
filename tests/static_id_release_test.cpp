@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include "headless_gui_app.h"
+#include <gui_color/gui_color.h>
 
 #include <gui_controls/gui_dock_node.h>
 #include <gui_controls/gui_menu_manager.h>
@@ -19,9 +20,10 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            color::Context colorContext;
             dialogs::Context dialogContext;
             void SetUp() override { ASSERT_TRUE(app.Initialize()); }
-            void TearDown() override { dialogs::Cleanup(app, dialogContext); app.Cleanup(); }
+            void TearDown() override { dialogs::Cleanup(app, dialogContext); color::Cleanup(app, colorContext); app.Cleanup(); }
         };
 
         // A panel CreatePanel made an ID for goes with that ID when its tab is closed; one given
@@ -99,8 +101,8 @@ namespace tachyon
             (void)app.menuManager.PopupWindowFor(trigger, app.idManager);
             (void)app.menuManager.GetOrCreateNextLevel(app.idManager);
             app.idManager.ReleaseStaticID(trigger);
-            app.m_colorPickerSub->State().windowID    = app.idManager.CreateStaticID();
-            app.m_gradientEditorSub->State().windowID = app.idManager.CreateStaticID();
+            colorContext.picker.windowID    = app.idManager.CreateStaticID();
+            colorContext.gradientEditor.windowID = app.idManager.CreateStaticID();
 
             DockingLayout home;
             auto fw = std::make_unique<FloatingDockWindow>();
@@ -110,7 +112,7 @@ namespace tachyon
             app.m_floatingDockWindows.push_back(std::move(fw));
 
             ASSERT_GT(app.idManager.GetStaticIDCount(), 0u);
-            dialogs::Cleanup(app, dialogContext); app.Cleanup();
+            dialogs::Cleanup(app, dialogContext); color::Cleanup(app, colorContext); app.Cleanup();
             EXPECT_EQ(app.idManager.GetStaticIDCount(), 0u);
             EXPECT_TRUE(app.m_floatingDockWindows.empty());
         }

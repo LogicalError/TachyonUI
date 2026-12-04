@@ -1,5 +1,7 @@
 #pragma once
 
+#include <gui_controls/gui_application.h>
+
 #include <gui_core/gui_base_types.h>                     // color4f
 #include <gui_core/style/gui_style.h>                    // ColorStyle
 #include <gui_core/style/gui_style_manager.h>            // StyleManager
@@ -11,7 +13,7 @@
 
 // Helpers shared by the color picker (controls_color.cpp) and gradient editor (controls_gradient.cpp).
 
-namespace tachyon
+namespace tachyon::color
 {
     // How a color shows in a swatch: the left half opaque, the right half at its alpha over
     // a checkerboard, and an alpha bar along the bottom (alphaBar 0 leaves it out).
@@ -75,12 +77,21 @@ namespace tachyon
     }
 
     // Create or update a VisualColorStyleIndex with a solid color.
-    inline void SetColorStyle(tachyon::StyleManager& sm, tachyon::VisualColorStyleIndex& idx, tachyon::color4f c)
-    {
-        tachyon::ColorStyle cs = tachyon::ColorStyle::Create(c);
-        if (idx == tachyon::VisualColorStyleIndex::Invalid)
-            idx = sm.CreateColorStyle(cs);
-        else
-            sm.UpdateColorStyle(idx, cs);
-    }
+
+    struct Context;
+
+    /// `context`, with its styles looked up again (and its color styles dropped) when the
+    /// app's styles loaded since: what each color control does first.
+    Context& Prepare(GUIApplication& app, Context& context);
+    /// How color swatches draw a color (the theme's checkerboard and alpha bar).
+    ColorSwatchLook SwatchLook(GUIApplication& app, Context& context);
+    /// Popup content for ColorField / GradientField.
+    void EmitColorPicker(GUIApplication& app, Context& context, color4f& outColor, bool allowHDR);
+    /// The editor's body, on its working copy, which it writes to `outGradient`.
+    void EmitGradientEditor(GUIApplication& app, Context& context, GradientF& outGradient);
+    /// GradientField on a GradientF; `gradient8` is the Gradient it stands for, which limits
+    /// the editor to its stops and colors (null for a GradientF field). `cancelled` when the
+    /// editor's Cancel put the gradient back this frame.
+    bool GradientFieldCore(GUIApplication& app, Context& context, ID id, GradientF& value, const Gradient* gradient8,
+                           bool& cancelled, StyleRef style, LayoutOverride&& constraints);
 }

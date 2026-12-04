@@ -6,7 +6,7 @@
 #include "headless_gui_app.h"
 
 #include <gui_core/elements/gui_element_storage.h>
-#include <gui_controls/subsystems/gui_color_picker_subsystem.h>
+#include <gui_color/gui_color.h>
 
 #include <vector>
 
@@ -20,6 +20,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            color::Context colorContext;
             tachyon::color4f   color{ 0.2f, 0.4f, 0.8f, 1.0f };
 
             void SetUp() override { ASSERT_TRUE(app.Initialize()); }
@@ -28,7 +29,7 @@ namespace tachyon
             void EmitField()
             {
                 app.BeginRootWindow();
-                app.ColorField(color, /*allowHDR*/false,
+                color::ColorField(app, colorContext, color, /*allowHDR*/false,
                                tachyon::LayoutOverride{}.Size(120, 24));
                 app.EndRootWindow();
             }
@@ -56,8 +57,8 @@ namespace tachyon
                 return FirstRectWithStyle(style).w > 0 || FirstRectWithStyle(style).h > 0;
             }
 
-            bool PickerOpen() const  { return HasStyle(app.theme.colorPickerStyleRef); }
-            tachyon::IntRect Swatch() const { return FirstRectWithStyle(app.theme.colorSwatchStyleRef); }
+            bool PickerOpen()  { return HasStyle(color::GetStyles(app, colorContext).colorPickerStyleRef); }
+            tachyon::IntRect Swatch() { return FirstRectWithStyle(color::GetStyles(app, colorContext).colorSwatchStyleRef); }
 
             void ClickSwatch()
             {
@@ -103,7 +104,7 @@ namespace tachyon
             app.Frame([&] { EmitField(); });
             app.Frame([&] { EmitField(); });
             ASSERT_TRUE(PickerOpen());
-            auto& cp = app.m_colorPickerSub->State();
+            auto& cp = colorContext.picker;
             cp.activeSpace = tachyon::ColorSpace::HSL;
             app.Frame([&] { EmitField(); });
 
@@ -117,9 +118,9 @@ namespace tachyon
                 app.Frame([&] { EmitField(); });
                 app.mouseWindow = tachyon::ID::Invalid();
             };
-            drag(FirstRectWithStyle(app.theme.colorPickerStripStyleRef), 0.5f, 1.0f / 3.0f);   // green
+            drag(FirstRectWithStyle(color::GetStyles(app, colorContext).colorPickerStripStyleRef), 0.5f, 1.0f / 3.0f);   // green
             EXPECT_NEAR(cp.spaceHue, 1.0f / 3.0f, 0.02f) << "kept though the color is still grey";
-            drag(FirstRectWithStyle(app.theme.colorPickerSquareStyleRef), 0.9f, 0.5f);
+            drag(FirstRectWithStyle(color::GetStyles(app, colorContext).colorPickerSquareStyleRef), 0.9f, 0.5f);
             EXPECT_GT(cp.s, 0.3f) << "the square gave it color";
             EXPECT_NEAR(cp.h, 1.0f / 3.0f, 0.03f) << "in the hue the strip set";
         }
@@ -177,7 +178,7 @@ namespace tachyon
             color = tachyon::color4f{ 2.0f, 1.0f, 0.5f, 1.0f };
             auto emitHdr = [&] {
                 app.BeginRootWindow();
-                app.ColorField(color, /*allowHDR*/true, tachyon::LayoutOverride{}.Size(120, 24));
+                color::ColorField(app, colorContext, color, /*allowHDR*/true, tachyon::LayoutOverride{}.Size(120, 24));
                 app.EndRootWindow();
             };
             app.Frame(emitHdr);
@@ -197,6 +198,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            color::Context colorContext;
             tachyon::Gradient  a, b;
 
             void SetUp() override
@@ -212,13 +214,13 @@ namespace tachyon
             void EmitFields()
             {
                 app.BeginRootWindow();
-                app.GradientField(a, tachyon::LayoutOverride{}.Size(120, 24));
-                app.GradientField(b, tachyon::LayoutOverride{}.Size(120, 24));
+                color::GradientField(app, colorContext, a, tachyon::LayoutOverride{}.Size(120, 24));
+                color::GradientField(app, colorContext, b, tachyon::LayoutOverride{}.Size(120, 24));
                 app.EndRootWindow();
             }
 
             // Swatch rects in emission order.
-            std::vector<tachyon::IntRect> Swatches() const
+            std::vector<tachyon::IntRect> Swatches()
             {
                 std::vector<tachyon::IntRect> out;
                 for (uint32_t d = 0; d < app.elementStorage.NumberOfDepthLevels(); d++)
@@ -226,7 +228,7 @@ namespace tachyon
                     {
                         tachyon::ElementRef ref{ d, i };
                         if (!app.elementStorage.IsValidRef(ref)) continue;
-                        if (app.elementStorage.GetElementUnsafe(ref).styleRef != app.theme.gradientSwatchStyleRef) continue;
+                        if (app.elementStorage.GetElementUnsafe(ref).styleRef != color::GetStyles(app, colorContext).gradientSwatchStyleRef) continue;
                         if (const auto* rp = app.elementStorage.GetElementRectPtr(ref)) out.push_back(rp->rect);
                     }
                 return out;
@@ -258,6 +260,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            color::Context colorContext;
             tachyon::color4f   a{ 1.0f, 0.0f, 0.0f, 1.0f };
             tachyon::color4f   b{ 0.0f, 0.0f, 1.0f, 1.0f };
             tachyon::color4b   bytes{ 200, 40, 10, 255 };
@@ -268,9 +271,9 @@ namespace tachyon
             void EmitFields()
             {
                 app.BeginRootWindow();
-                app.ColorField(a, /*allowHDR*/false, tachyon::LayoutOverride{}.Size(120, 24));
-                app.ColorField(b, /*allowHDR*/false, tachyon::LayoutOverride{}.Size(120, 24));
-                app.ColorField(bytes, tachyon::LayoutOverride{}.Size(120, 24));
+                color::ColorField(app, colorContext, a, /*allowHDR*/false, tachyon::LayoutOverride{}.Size(120, 24));
+                color::ColorField(app, colorContext, b, /*allowHDR*/false, tachyon::LayoutOverride{}.Size(120, 24));
+                color::ColorField(app, colorContext, bytes, tachyon::LayoutOverride{}.Size(120, 24));
                 app.EndRootWindow();
             }
 
@@ -290,7 +293,7 @@ namespace tachyon
 
             void ClickSwatch(size_t index)
             {
-                const auto swatches = RectsWithStyle(app.theme.colorSwatchStyleRef);
+                const auto swatches = RectsWithStyle(color::GetStyles(app, colorContext).colorSwatchStyleRef);
                 ASSERT_EQ(swatches.size(), 3u);
                 const auto& s = swatches[index];
                 const tachyon::int2 c{ s.x + s.w / 2, s.y + s.h / 2 };
@@ -308,7 +311,7 @@ namespace tachyon
             app.Frame([&] { EmitFields(); });
             ClickSwatch(0);
 
-            EXPECT_EQ(RectsWithStyle(app.theme.colorPickerStyleRef).size(), 1u) << "exactly one picker popup";
+            EXPECT_EQ(RectsWithStyle(color::GetStyles(app, colorContext).colorPickerStyleRef).size(), 1u) << "exactly one picker popup";
             EXPECT_TRUE(b == bBefore) << "the second field was overwritten by the first field's picker";
             EXPECT_TRUE(a == aBefore) << "opening the picker must not change the edited color";
         }
@@ -321,7 +324,7 @@ namespace tachyon
             app.Frame([&] { EmitFields(); });
             ClickSwatch(2);
 
-            EXPECT_EQ(RectsWithStyle(app.theme.colorPickerStyleRef).size(), 1u);
+            EXPECT_EQ(RectsWithStyle(color::GetStyles(app, colorContext).colorPickerStyleRef).size(), 1u);
             EXPECT_EQ(bytes.r, before.r);
             EXPECT_EQ(bytes.g, before.g);
             EXPECT_EQ(bytes.b, before.b);

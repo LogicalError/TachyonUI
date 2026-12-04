@@ -9,6 +9,7 @@
 #include <gui_core/gui_id_manager.h>
 #include <gui_core/state/gui_state_manager.h>
 #include <gui_controls/gui_tooltip_manager.h>
+#include <gui_color/gui_color.h>
 
 #include <functional>
 #include <optional>
@@ -25,6 +26,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            color::Context colorContext;
             void SetUp()    override { ASSERT_TRUE(app.Initialize()); }
             void TearDown() override { app.Cleanup(); }
         };
@@ -615,7 +617,7 @@ namespace tachyon
             color4f color{ 0.2f, 0.4f, 0.6f, 1.0f };
             auto draw = [&] {
                 app.BeginRootWindow();
-                app.ColorField(fieldID, color);
+                color::ColorField(app, colorContext, fieldID, color);
                 app.SetTooltip("Help text");
                 app.EndRootWindow();
             };
@@ -678,7 +680,7 @@ namespace tachyon
             color4f color{ 0.2f, 0.4f, 0.6f, 1.0f };
             auto draw = [&] {
                 app.BeginRootWindow();
-                app.ColorField(fieldID, color);
+                color::ColorField(app, colorContext, fieldID, color);
                 if (app.BeginContextMenu())
                     app.MenuItem("Reset", [] {});
                 app.EndContextMenu();
@@ -703,6 +705,7 @@ namespace tachyon
                                              std::pair{ KeyCode::Menu, KeyModifier::None } })
             {
                 HeadlessGUIApp keys;
+                color::Context colorContext;
                 ASSERT_TRUE(keys.Initialize());
                 const ID buttonID = keys.idManager.CreateStaticID();
                 auto draw = [&] {
@@ -987,6 +990,7 @@ namespace tachyon
             EXPECT_EQ(e.text.Max(0), e.cut.Max(0) - 8);
 
             HeadlessGUIApp centered;
+            color::Context colorContext;
             ASSERT_TRUE(centered.Initialize());
             const StyleRef middle = AlignedStyle(centered, TextAlign::Center);
             e = PointAtCutText(centered, [&](ID& at, ID& cut) { CutLabel(centered, kLongName, 80, cut, middle, 300); at = cut; });
@@ -1048,6 +1052,7 @@ namespace tachyon
             EXPECT_EQ(e.text.w, 16 + label->iconTextGap + 32);
 
             HeadlessGUIApp tiles;
+            color::Context colorContext;
             ASSERT_TRUE(tiles.Initialize());
             Style s{};
             s.padding.left = 8;
@@ -1257,6 +1262,7 @@ namespace tachyon
         TEST_F(ControlsTooltipTest, AnErrorTooltipSaysWhyAValueIsntAccepted)
         {
             HeadlessGUIApp light("themes/light.css");
+            color::Context colorContext;
             ASSERT_TRUE(light.Initialize());
             float opacity = 1.8f;
             PointAt(light, [&] {
@@ -1418,6 +1424,7 @@ namespace tachyon
             for (bool own : { true, false })
             {
                 HeadlessGUIApp rows;
+                color::Context colorContext;
                 ASSERT_TRUE(rows.Initialize());
                 PointAt(rows, [&] {
                     rows.BeginDisabled();
@@ -1446,6 +1453,7 @@ namespace tachyon
             for (const Case c : { Case{ "start", 0 }, Case{ "end", 1 }, Case{ "middle", 2 } })
             {
                 HeadlessGUIApp a;
+                color::Context colorContext;
                 ASSERT_TRUE(a.Initialize());
                 Style s{};
                 s.padding.left = 8;

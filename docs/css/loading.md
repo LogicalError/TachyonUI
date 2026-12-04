@@ -258,7 +258,7 @@ for (const CustomPropertyInfo& info : theme.GetVariables())
     Label(info.label);
     SetTooltip(info.description);
     color4b color = value->color;
-    if (ColorField(idManager.AllocateDynamicID("color"), color))
+    if (color::ColorField(*this, colorContext, idManager.AllocateDynamicID("color"), color))
         SetThemeVariable(info.name, std::format("#{:02X}{:02X}{:02X}{:02X}", color.r, color.g, color.b, color.a));
 }
 ```

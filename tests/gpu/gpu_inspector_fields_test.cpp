@@ -7,6 +7,7 @@
 
 #include <gui_controls/gui_application_internal.h>
 #include <gui_curves/gui_curves.h>
+#include <gui_color/gui_color.h>
 
 #include "gpu_injected_input.h"
 
@@ -26,6 +27,7 @@ namespace
     {
     public:
         curves::Context curvesContext;
+        color::Context colorContext;
         ID windowID   = ID::Invalid();
         ID gradientID = ID::Invalid();
         ID curveID    = ID::Invalid();
@@ -46,9 +48,9 @@ namespace
                     field();
                     EndHorizontal();
                 };
-                row("gradientRow", [this] { GradientField(gradientID, gradient); });
-                row("fadeRow",     [this] { GradientField(fadeID, fade); });
-                row("fadeInRow",   [this] { GradientField(fadeInID, fadeIn); });
+                row("gradientRow", [this] { color::GradientField(*this, colorContext, gradientID, gradient); });
+                row("fadeRow",     [this] { color::GradientField(*this, colorContext, fadeID, fade); });
+                row("fadeInRow",   [this] { color::GradientField(*this, colorContext, fadeInID, fadeIn); });
                 row("curveRow",    [this] { curves::CurveField(*this, curvesContext, curveID, curve); });
                 row("colorsRow",   [this] { curves::CurveField(*this, curvesContext, colorsID, colors); });
             }
