@@ -25,7 +25,7 @@ namespace tachyon
             color::Context colorContext;
             dialogs::Context dialogContext;
             void SetUp() override { ASSERT_TRUE(app.Initialize()); }
-            void TearDown() override { dialogs::Cleanup(app, dialogContext); color::Cleanup(app, colorContext); app.Cleanup(); }
+            void TearDown() override { docking::Cleanup(app, dockingContext); dialogs::Cleanup(app, dialogContext); color::Cleanup(app, colorContext); app.Cleanup(); }
         };
 
         // A panel CreatePanel made an ID for goes with that ID when its tab is closed; one given
@@ -114,7 +114,7 @@ namespace tachyon
             dockingContext.floatingDockWindows.push_back(std::move(fw));
 
             ASSERT_GT(app.idManager.GetStaticIDCount(), 0u);
-            dialogs::Cleanup(app, dialogContext); color::Cleanup(app, colorContext); app.Cleanup();
+            docking::Cleanup(app, dockingContext); dialogs::Cleanup(app, dialogContext); color::Cleanup(app, colorContext); app.Cleanup();
             EXPECT_EQ(app.idManager.GetStaticIDCount(), 0u);
             EXPECT_TRUE(dockingContext.floatingDockWindows.empty());
         }
