@@ -1,28 +1,30 @@
+#include <gui_views/gui_views.h>
 // VirtualTable: the geometry pipeline. Builds the header section, body
 // sections, scrollbar overlays, and column sizers for one frame's worth of
 // the table widget. The body-row loop calls each column's user-supplied
-// generateCell, which routes through Cell()/TreeCell() (in
+// generateCell, which routes through Cell(app, context)/TreeCell(app, context) (in
 // controls_table_cells.cpp) to emit cells directly.
 //
 // Event-handler builders live in controls_table_handlers.cpp.
 
-#include "controls_table_internal.h"
+#include <gui_views/controls_table_internal.h>
 
-#include <gui_controls/gui_table_helpers.h>
+#include <gui_views/gui_table_helpers.h>
 #include <gui_core/layout/gui_layout_helpers.h>
 
 #include <algorithm>
 #include <assert.h>
 #include <limits>
 
-namespace tachyon
+namespace tachyon::views
 {
-    using namespace tachyon::TableInternal;
+    using namespace tachyon::views::TableInternal;
 
-    void GUIApplication::EmitTableHeaderCell(TableEmit& emit, tachyon::ID tableID, int c, int16_t gridCol,
+    void EmitTableHeaderCell(GUIApplication& app, Context& context, TableEmit& emit, tachyon::ID tableID, int c, int16_t gridCol,
                                              bool isStretchTrack, int sectionMin, int sectionMax,
                                              int effectiveSortCol, IconID sortIcon)
     {
+        const Styles& styles = GetStyles(app, context);
         TableState*               state    = emit.userState;
         VirtualTableColumn*       columns  = emit.columns;
         const size_t              colCount = emit.columnCount;
@@ -42,20 +44,20 @@ namespace tachyon
         const bool isInteractive = isSortable || isReorderable;
         // Over cells aligned to the end (numbers), the header is too, so it sits over its values.
         bool cellsAtEnd = false;
-        if (const LayoutStyle* cs = styleManager.GetLayoutStyle(columns[c].column.cellStyle.layoutStyleIndex))
+        if (const LayoutStyle* cs = app.styleManager.GetLayoutStyle(columns[c].column.cellStyle.layoutStyleIndex))
         {
             const TextAlign align = cs->textLayoutStyle.horizontalAlignment;
             cellsAtEnd = align == TextAlign::End || align == TextAlign::Right;
         }
-        const StyleRef headerStyle = isInteractive ? (cellsAtEnd ? theme.tableHeaderEndStyleRef : theme.tableHeaderStyleRef)
-                                                   : (cellsAtEnd ? theme.tableHeaderLockedEndStyleRef : theme.tableHeaderLockedStyleRef);
+        const StyleRef headerStyle = isInteractive ? (cellsAtEnd ? styles.tableHeaderEndStyleRef : styles.tableHeaderStyleRef)
+                                                   : (cellsAtEnd ? styles.tableHeaderLockedEndStyleRef : styles.tableHeaderLockedStyleRef);
 
         // Stable per-column header ID from VirtualTable's prologue: emit order changes
         // during a drag (dragged column last), which would shift a dynamic ID and lose capture.
         const tachyon::ID     cellID    = emit.columns[c].internal.headerCellID != tachyon::ID::Invalid()
             ? emit.columns[c].internal.headerCellID
-            : idManager.AllocateDynamicID();
-        tachyon::ElementState cellState = guiStateManager.GetCurrentState(cellID);
+            : app.idManager.AllocateDynamicID();
+        tachyon::ElementState cellState = app.guiStateManager.GetCurrentState(cellID);
         tachyon::Element cell{};
         cell.id       = cellID;
         cell.state    = cellState;
@@ -70,10 +72,10 @@ namespace tachyon
 
         if (!columns[c].column.header.empty())
         {
-            cell.textID = textSystem->RegisterText(cellID,
+            cell.textID = app.textSystem->RegisterText(cellID,
                                                    isSortCol ? sortIcon : IconID::Invalid,
                                                    columns[c].column.header, headerStyle, cellState);
-            const int32_t headerW = textSystem->GetTextMeasurement(cell.textID).maxWidth;
+            const int32_t headerW = app.textSystem->GetTextMeasurement(cell.textID).maxWidth;
             columns[c].internal.maxContentWidth = std::max(columns[c].internal.maxContentWidth, headerW);
         }
 
@@ -100,7 +102,7 @@ namespace tachyon
                 statePtr->sortDescending = false;
             }
         };
-        auto moveColumn = [this, statePtr](int from, int to)
+        auto moveColumn = [&app, statePtr](int from, int to)
         {
             TableState::ReorderColumnsFn* onReorder = statePtr->onReorderColumns.get();
             if (from == to || !onReorder || !*onReorder)
@@ -123,7 +125,7 @@ namespace tachyon
                 if (from < to) std::rotate(widths.begin() + from, widths.begin() + from + 1, widths.begin() + to + 1);
                 else           std::rotate(widths.begin() + to, widths.begin() + from, widths.begin() + from + 1);
             }
-            transitionManager.Clear();
+            app.transitionManager.Clear();
             return true;
         };
         // With the header focused: Space or Enter sorts by it, Alt+Left / Right moves the
@@ -131,9 +133,9 @@ namespace tachyon
         // (header IDs go by position).
         const ID leftHeaderID  = isReorderable && colIdx - 1 >= minTarget ? columns[colIdx - 1].internal.headerCellID : tachyon::ID::Invalid();
         const ID rightHeaderID = isReorderable && colIdx + 1 <= maxTarget ? columns[colIdx + 1].internal.headerCellID : tachyon::ID::Invalid();
-        auto headerKeys = [this, colIdx, isSortable, sortBy, moveColumn, leftHeaderID, rightHeaderID](const ElementEvent& event) -> bool
+        auto headerKeys = [&app, colIdx, isSortable, sortBy, moveColumn, leftHeaderID, rightHeaderID](const ElementEvent& event) -> bool
         {
-            if (event.type != tachyon::EventType::KeyDown || guiStateManager.Interaction().GetFocusedID() != event.id)
+            if (event.type != tachyon::EventType::KeyDown || app.guiStateManager.Interaction().GetFocusedID() != event.id)
                 return false;
             if (isSortable && IsActivationKey(event))
             {
@@ -146,7 +148,7 @@ namespace tachyon
             {
                 const ID target = left ? leftHeaderID : rightHeaderID;
                 if (target != tachyon::ID::Invalid() && moveColumn(colIdx, left ? colIdx - 1 : colIdx + 1))
-                    guiStateManager.Interaction().SetFocusID(target);
+                    app.guiStateManager.Interaction().SetFocusID(target);
                 return true;
             }
             return false;
@@ -154,11 +156,11 @@ namespace tachyon
 
         if (isReorderable)
         {
-            cell.eventHandler = [this, statePtr, tableID, colIdx, isSortable, minTarget, maxTarget,
+            cell.eventHandler = [&context, &app, statePtr, tableID, colIdx, isSortable, minTarget, maxTarget,
                                  sectionIdx, colCount, sortBy, moveColumn, headerKeys]
                 (ElementEvent&& event) -> bool
             {
-                auto& drag = m_columnDrag;
+                auto& drag = context.columnDrag;
                 switch (event.type)
                 {
                     case tachyon::EventType::MouseDown:
@@ -175,7 +177,7 @@ namespace tachyon
                         {
                             tachyon::IntRect r{};
                             if (i < statePtr->internal.headerRefs.size())
-                                if (auto* rp = elementStorage.GetElementRectPtr(statePtr->internal.headerRefs[i]))
+                                if (auto* rp = app.elementStorage.GetElementRectPtr(statePtr->internal.headerRefs[i]))
                                     r = rp->rect;
                             drag.headerRects.push_back(r);
                         }
@@ -184,12 +186,12 @@ namespace tachyon
                         int32_t startScrollX = 0;
                         if (drag.sectionBodyID != tachyon::ID::Invalid())
                         {
-                            auto& sm = guiStateManager.GetScrollManagement();
+                            auto& sm = app.guiStateManager.GetScrollManagement();
                             const auto h = sm.GetScrollOffsetHandle(drag.sectionBodyID);
                             if (sm.IsScrollOffsetHandleValid(h))
                                 startScrollX = sm.GetScrollOffset(h).x;
                         }
-                        drag.press.Press(event, elementStorage, guiStateManager, startScrollX);
+                        drag.press.Press(event, app.elementStorage, app.guiStateManager, startScrollX);
                         return true;
                     }
 
@@ -197,21 +199,21 @@ namespace tachyon
                     {
                         if (drag.tableID != tableID || drag.fromCol != colIdx || !drag.press.IsPressed(event.id)) break;
                         // headerRects and the body's rect are in layout space; the cursor too.
-                        const int32_t mouseX = event.LocalCursor(elementStorage).x;
+                        const int32_t mouseX = event.LocalCursor(app.elementStorage).x;
                         drag.offsetX = mouseX - drag.press.drag.pressLocal.x;
-                        if (drag.press.Move(event, styleManager.Px(kDragStartDistance)) && !drag.headerRects.empty())
+                        if (drag.press.Move(event, app.styleManager.Px(kDragStartDistance)) && !drag.headerRects.empty())
                         {
                             // Auto-scroll near the body's left/right edges, before
                             // resolving the drop target so it uses the new scroll.
                             int32_t curScrollX = drag.press.before;
                             if (drag.sectionBodyID != tachyon::ID::Invalid())
                             {
-                                auto bodyRef = elementStorage.FindElementRefByID(drag.sectionBodyID);
+                                auto bodyRef = app.elementStorage.FindElementRefByID(drag.sectionBodyID);
                                 if (bodyRef.IsValid())
                                 {
-                                    const auto& bodyRect = elementStorage.GetElementRectUnsafe(bodyRef);
-                                    const int kEdgeZoneWidth      = styleManager.Px(30);
-                                    const int kAutoScrollPerEvent = styleManager.Px(12);
+                                    const auto& bodyRect = app.elementStorage.GetElementRectUnsafe(bodyRef);
+                                    const int kEdgeZoneWidth      = app.styleManager.Px(30);
+                                    const int kAutoScrollPerEvent = app.styleManager.Px(12);
                                     const int32_t innerLeft  = bodyRect.innerRect.x;
                                     const int32_t innerRight = bodyRect.innerRect.x + bodyRect.innerRect.w;
                                     int32_t scrollDelta = 0;
@@ -220,7 +222,7 @@ namespace tachyon
                                     else if (mouseX > innerRight - kEdgeZoneWidth)
                                         scrollDelta = -kAutoScrollPerEvent; // scroll content left
 
-                                    auto& sm = guiStateManager.GetScrollManagement();
+                                    auto& sm = app.guiStateManager.GetScrollManagement();
                                     const auto h = sm.GetOrCreateScrollOffsetHandle(drag.sectionBodyID);
                                     const int2 cur = sm.GetScrollOffset(h);
                                     if (scrollDelta != 0)
@@ -252,11 +254,11 @@ namespace tachyon
                         const int   from      = drag.fromCol;
                         const int   to        = drag.toCol;
                         drag = {};
-                        guiStateManager.Interaction().ReleaseCaptureID();
+                        app.guiStateManager.Interaction().ReleaseCaptureID();
                         if (committed)
                         {
                             if (moveColumn(from, to))
-                                TakeFocus(guiStateManager, tachyon::ID::Invalid());
+                                TakeFocus(app.guiStateManager, tachyon::ID::Invalid());
                         }
                         else if (isSortable)
                             sortBy();
@@ -265,7 +267,7 @@ namespace tachyon
 
                     case tachyon::EventType::KeyDown:
                     {
-                        if (drag.tableID == tableID && drag.fromCol == colIdx && drag.press.Cancel(event, guiStateManager))
+                        if (drag.tableID == tableID && drag.fromCol == colIdx && drag.press.Cancel(event, app.guiStateManager))
                         {
                             drag = {};
                             return true;
@@ -280,11 +282,11 @@ namespace tachyon
         }
         else if (isSortable)
         {
-            cell.eventHandler = [this, sortBy, headerKeys](ElementEvent&& event) -> bool
+            cell.eventHandler = [&app, sortBy, headerKeys](ElementEvent&& event) -> bool
             {
                 if (event.type == tachyon::EventType::MouseDown && event.state.LeftPressed())
                 {
-                    TakeFocus(guiStateManager, event.id);
+                    TakeFocus(app.guiStateManager, event.id);
                     sortBy();
                     return true;
                 }
@@ -295,10 +297,10 @@ namespace tachyon
         if (isInteractive)
         {
             cell.flags |= ElementFlags::IsControl;
-            RegisterTabStop(cellID);
+            app.RegisterTabStop(cellID);
         }
 
-        const GridTrack track = ComputeColumnTrack(styleManager,
+        const GridTrack track = ComputeColumnTrack(app.styleManager,
             c, int(colCount), columns, state->columnWidths,
             emit.dragActive, emit.lastColDragFixedWidth,
             isStretchTrack);
@@ -307,16 +309,16 @@ namespace tachyon
         tachyon::LayoutOverride lo;
         lo = ApplyColumnDragOffsetX(
                  std::move(lo).GridColumn(gridCol).GridRow(0).ColumnTrack(track).StickyY(), emit, c);
-        auto hRes = elementStorage.Add(std::move(cell), std::move(lo));
+        auto hRes = app.elementStorage.Add(std::move(cell), std::move(lo));
         VERIFY(hRes.status);
-        VERIFY(windowRegistry.Add(hRes.ref));
+        VERIFY(app.windowRegistry.Add(hRes.ref));
         columns[c].internal.headerRef = hRes.ref;
         if (state->internal.headerRefs.size() != colCount) state->internal.headerRefs.resize(colCount);
         state->internal.headerRefs[size_t(c)] = hRes.ref;
     }
 
 
-    void GUIApplication::EmitTableHeaderSection(TableEmit& emit, tachyon::ID tableID,
+    void EmitTableHeaderSection(GUIApplication& app, Context& context, TableEmit& emit, tachyon::ID tableID,
                                                 int colStart, int colEnd, bool lastColIsStretch,
                                                 int effectiveSortCol, IconID sortIcon)
     {
@@ -331,22 +333,22 @@ namespace tachyon
             const bool explicitStretch = emit.columns[c].column.sizing == ColumnSizing::Stretch;
             const bool implicitStretch = lastColIsStretch && isLastInSection
                                       && emit.columns[c].column.sizing != ColumnSizing::Fixed;
-            EmitTableHeaderCell(emit, tableID, c, static_cast<int16_t>(c - colStart),
+            EmitTableHeaderCell(app, context, emit, tableID, c, static_cast<int16_t>(c - colStart),
                                 explicitStretch || implicitStretch,
                                 colStart, colEnd - 1, effectiveSortCol, sortIcon);
         }
     }
 
 
-    GridTrack GUIApplication::ComputeSectionColumnTrack(const TableEmit& emit, int c, int colEnd,
-                                                        bool isMiddle, bool fitContent) const
+    GridTrack ComputeSectionColumnTrack(GUIApplication& app, const TableEmit& emit, int c, int colEnd,
+                                                        bool isMiddle, bool fitContent)
     {
         const bool isLastInSection = (c + 1 == colEnd);
         const bool explicitStretch = emit.columns[c].column.sizing == ColumnSizing::Stretch;
         const bool implicitStretch = isMiddle && isLastInSection
                                   && emit.columns[c].column.sizing != ColumnSizing::Fixed;
         const bool stretch         = !fitContent && (explicitStretch || implicitStretch);
-        return ComputeColumnTrack(styleManager, c, int(emit.columnCount),
+        return ComputeColumnTrack(app.styleManager, c, int(emit.columnCount),
                                   emit.columns, emit.userState->columnWidths,
                                   emit.dragActive,
                                   emit.lastColDragFixedWidth,
@@ -356,7 +358,7 @@ namespace tachyon
 
     // ---- Direct-emit primitives ----
 
-    void GUIApplication::EmitDirectRowBackdrop(tachyon::ID rowID, int16_t gridRow,
+    void EmitDirectRowBackdrop(GUIApplication& app, Context& context, tachyon::ID rowID, int16_t gridRow,
                                                int colStart, int colEnd,
                                                tachyon::ElementState backdropState,
                                                tachyon::ElementFlags backdropFlags,
@@ -365,33 +367,34 @@ namespace tachyon
                                                TableState* tableState,
                                                bool isLastSection)
     {
+        const Styles& styles = GetStyles(app, context);
         tachyon::Element backdrop{};
         backdrop.id           = rowID;
         backdrop.flags        = backdropFlags;
         backdrop.state        = backdropState;
         backdrop.styleRef     = rowStyle;
         backdrop.eventHandler = std::move(backdropHandler);
-        auto bRes = elementStorage.Add(std::move(backdrop),
+        auto bRes = app.elementStorage.Add(std::move(backdrop),
             tachyon::LayoutOverride{}
                 .GridColumn(0, static_cast<int16_t>(colEnd - colStart))
                 .GridRow(gridRow));
         VERIFY(bRes.status);
-        VERIFY(windowRegistry.Add(bRes.ref));
+        VERIFY(app.windowRegistry.Add(bRes.ref));
 
         // Tree-reorder drop indicator on the row backdrop (spans the whole section):
         // a line at Before / After, or Inside (indented). The line starts where the
         // tree cell's items do at the target's depth: columns before the tree's and the
         // cell's padding come first.
-        [[maybe_unused]] auto cdRes = elementStorage.AddCustomDraw(bRes.ref,
-            [this, rowID, tableState, isLastSection,
-             lineColor = theme.treeDropIndicatorStyle]
+        [[maybe_unused]] auto cdRes = app.elementStorage.AddCustomDraw(bRes.ref,
+            [&styles, &context, &app, rowID, tableState, isLastSection,
+             lineColor = app.theme.treeDropIndicatorStyle]
             (tachyon::CustomDrawContext& ctx)
             {
-                // A cancelled drag fires neither Drop nor DragOut, so m_treeDropState
+                // A cancelled drag fires neither Drop nor DragOut, so context.treeDrop
                 // can be stale; gate on the live drag.
-                if (!guiStateManager.Drag().IsDragging()) return;
-                if (m_treeDropState.targetRowID != rowID
-                    || m_treeDropState.position == TreeDropPosition::None) return;
+                if (!app.guiStateManager.Drag().IsDragging()) return;
+                if (context.treeDrop.targetRowID != rowID
+                    || context.treeDrop.position == TreeDropPosition::None) return;
 
                 // Span the outer rect so insets match the row's visual edges.
                 const auto outer = ctx.ElementRect();
@@ -400,25 +403,25 @@ namespace tachyon
                 const int32_t h    = outer.h;
                 const int32_t topY = outer.y - inner.y;
                 const int32_t leftX = outer.x - inner.x;
-                const int32_t kIndent = theme.treeTableIndent;
-                const int32_t kThick  = styleManager.Px(3);
+                const int32_t kIndent = styles.treeTableIndent;
+                const int32_t kThick  = app.styleManager.Px(3);
                 const int32_t half    = kThick / 2;   // insets that keep the line inside the row
                 // Where the tree cell's items start: its content edge, the x its indent and
                 // guide lines start from. The row's edge when it has no tree cell this frame.
                 int32_t itemsX = leftX;
                 int32_t expanderW = 0;   // the arrow column before an item's icon, when the tree has one
                 if (const auto* info = tableState ? tableState->FindTreeRow(rowID) : nullptr;
-                    info && elementStorage.IsValidRef(info->cellRef)
-                    && elementStorage.GetElementUnsafe(info->cellRef).id == info->cellID)
+                    info && app.elementStorage.IsValidRef(info->cellRef)
+                    && app.elementStorage.GetElementUnsafe(info->cellRef).id == info->cellID)
                 {
                     itemsX = ctx.GetElementRect(info->cellRef).x;
-                    const tachyon::StyleRef cellStyle = elementStorage.GetElementUnsafe(info->cellRef).styleRef;
-                    if (const tachyon::LayoutStyle* ls = styleManager.GetLayoutStyle(cellStyle.layoutStyleIndex))
+                    const tachyon::StyleRef cellStyle = app.elementStorage.GetElementUnsafe(info->cellRef).styleRef;
+                    if (const tachyon::LayoutStyle* ls = app.styleManager.GetLayoutStyle(cellStyle.layoutStyleIndex))
                         itemsX += ls->borderWidths.left + ls->padding.left;
-                    if (info->expanderColumn) expanderW = theme.treeTableExpanderWidth;
+                    if (info->expanderColumn) expanderW = styles.treeTableExpanderWidth;
                 }
                 // The target's arrow column: the box around a row for InsideLast starts there.
-                const int32_t depthX = itemsX + m_treeDropState.targetDepth * kIndent;
+                const int32_t depthX = itemsX + context.treeDrop.targetDepth * kIndent;
                 // A line marks where the item lands: it starts at the icons of the items at
                 // that depth, past their arrow column.
                 const int32_t lineX  = depthX + expanderW;
@@ -426,13 +429,13 @@ namespace tachyon
                 // On the rightmost section, always stop short of the V-scrollbar
                 // overlay (+2 px gap), whether or not the bar is currently shown.
                 const int32_t scrollbarPad = isLastSection
-                    ? theme.scrollbarThickness + styleManager.Px(2) : 0;
+                    ? app.theme.scrollbarThickness + app.styleManager.Px(2) : 0;
                 const int32_t rightEdge = leftX + w - scrollbarPad;
 
                 tachyon::LineStyle indStyle { .colorStyleIndex = lineColor, .lineWidth = float(kThick) };
 
                 // InsideLast -> rectangle around the row (drop as last child).
-                if (m_treeDropState.position == TreeDropPosition::InsideLast)
+                if (context.treeDrop.position == TreeDropPosition::InsideLast)
                 {
                     const int32_t leftL  = depthX;
                     const int32_t rightL = rightEdge - 1;
@@ -449,7 +452,7 @@ namespace tachyon
                 // so a line at y=h would be hidden by the next row.
                 int32_t lineLeft;
                 int32_t y;
-                switch (m_treeDropState.position)
+                switch (context.treeDrop.position)
                 {
                     case TreeDropPosition::Before:
                         lineLeft = lineX;
@@ -471,45 +474,46 @@ namespace tachyon
     }
 
 
-    void GUIApplication::EmitDirectRowSpacer(int16_t gridRow,
+    void EmitDirectRowSpacer(GUIApplication& app, Context& context, int16_t gridRow,
                                              int colStart, int colEnd, int32_t height)
     {
+        const Styles& styles = GetStyles(app, context);
         if (height <= 0) return;
-        tachyon::ID spacerID = idManager.AllocateDynamicID("_table_spacer");
+        tachyon::ID spacerID = app.idManager.AllocateDynamicID("_table_spacer");
         tachyon::Element spacer{};
         spacer.id       = spacerID;
-        spacer.styleRef = theme.tableCellStyleRef;
+        spacer.styleRef = styles.tableCellStyleRef;
         spacer.flags    = tachyon::ElementFlags::NoInput;
-        spacer.state    = guiStateManager.GetCurrentState(spacerID);
-        auto rSpRes = elementStorage.Add(std::move(spacer),
+        spacer.state    = app.guiStateManager.GetCurrentState(spacerID);
+        auto rSpRes = app.elementStorage.Add(std::move(spacer),
             tachyon::LayoutOverride{}
                 .GridColumn(0, static_cast<int16_t>(colEnd - colStart))
                 .GridRow(gridRow)
                 .RowTrack(GridTrack::Fixed(static_cast<float>(height))));
         VERIFY(rSpRes.status);
-        VERIFY(windowRegistry.Add(rSpRes.ref));
+        VERIFY(app.windowRegistry.Add(rSpRes.ref));
     }
 
 
-    void GUIApplication::OpenTableBodySection(TableEmit& emit, tachyon::ID sectionID, tachyon::StyleRef sectionStyle,
+    void OpenTableBodySection(GUIApplication& app, Context& context, TableEmit& emit, tachyon::ID sectionID, tachyon::StyleRef sectionStyle,
                                               tachyon::LayoutOverride&& layout, bool sampleViewport)
     {
-        auto bsRes = elementStorage.Add(
+        auto bsRes = app.elementStorage.Add(
             tachyon::Element
             {
                 .id = sectionID,
                 .styleRef = sectionStyle,
-                .state = guiStateManager.GetCurrentState(sectionID)
+                .state = app.guiStateManager.GetCurrentState(sectionID)
             }, std::move(layout));
         VERIFY(bsRes.status);
-        VERIFY(windowRegistry.Add(bsRes.ref));
+        VERIFY(app.windowRegistry.Add(bsRes.ref));
 
         // Sample overflow on every section so next frame knows which scrollbars to emit.
         // sampleViewport (rightmost section only) also records the viewport size.
         TableState* statePtr = emit.userState;
         [[maybe_unused]]
-        auto cdResult = elementStorage.AddPostLayout(bsRes.ref,
-            [this, statePtr, sampleViewport](tachyon::PostLayoutContext& plctx)
+        auto cdResult = app.elementStorage.AddPostLayout(bsRes.ref,
+            [&context, &app, statePtr, sampleViewport](tachyon::PostLayoutContext& plctx)
             {
                 const auto innerRect = plctx.ElementInnerRect();
                 const int2 contentSize = plctx.GetContentSize(plctx.Ref());
@@ -523,11 +527,11 @@ namespace tachyon
                     // are final (and after the keyboard/scroll handlers, so it
                     // observes this frame's scroll position).
                     if (statePtr->followTail)
-                        UpdateTableFollowTail(*statePtr, innerRect.h, contentSize.y);
+                        UpdateTableFollowTail(app, *statePtr, innerRect.h, contentSize.y);
                 }
             });
 
-        VERIFY(elementStorage.BeginChildren());
+        VERIFY(app.elementStorage.BeginChildren());
     }
 
 
@@ -535,17 +539,17 @@ namespace tachyon
     // trick as the keyboard End handler: aim the scroll way past the end and let
     // ClampScrollOffsetToContent settle on the true max (which accounts for row
     // gaps + the bottom pad). Runs post-layout, so the section rects are final.
-    void GUIApplication::ScrollTableSectionsToBottom(TableState& state)
+    void ScrollTableSectionsToBottom(GUIApplication& app, TableState& state)
     {
-        auto& sm = guiStateManager.GetScrollManagement();
+        auto& sm = app.guiStateManager.GetScrollManagement();
         int32_t writtenY = 0;
         for (int i = 0; i < state.internal.sectionCount; i++)
         {
             const tachyon::ID sid = state.SectionBodyID(i);
             if (sid == tachyon::ID::Invalid()) continue;
-            auto sref = elementStorage.FindElementRefByID(sid);
+            auto sref = app.elementStorage.FindElementRefByID(sid);
             if (!sref.IsValid()) continue;
-            const auto& srect = elementStorage.GetElementRectUnsafe(sref);
+            const auto& srect = app.elementStorage.GetElementRectUnsafe(sref);
             auto h = sm.GetOrCreateScrollOffsetHandle(sid);
             const tachyon::int2 cur = sm.GetScrollOffset(h);
             const tachyon::int2 clamped = LayoutHelpers::ClampScrollOffsetToContent(
@@ -567,9 +571,9 @@ namespace tachyon
     // last) on the very first laid-out frame, and again whenever the row count
     // grows while still pinned; scrolling up clears the pin, scrolling back sets
     // it. Scroll offset Y is <= 0 (content shifts up), so -y is the magnitude.
-    void GUIApplication::UpdateTableFollowTail(TableState& state, int32_t viewportH, int32_t contentH)
+    void UpdateTableFollowTail(GUIApplication& app, TableState& state, int32_t viewportH, int32_t contentH)
     {
-        auto& sm = guiStateManager.GetScrollManagement();
+        auto& sm = app.guiStateManager.GetScrollManagement();
         const int32_t maxScroll = std::max(0, contentH - viewportH);
         int32_t curMag = 0;
         if (state.internal.bodyID != tachyon::ID::Invalid())
@@ -594,7 +598,7 @@ namespace tachyon
 
         if (pin)
         {
-            ScrollTableSectionsToBottom(state);
+            ScrollTableSectionsToBottom(app, state);
             // Select the row shown at the bottom (the last VISUAL row under a sort).
             if (state.internal.rowsRangeID != tachyon::ID::Invalid() && state.internal.totalRowCount > 0)
             {
@@ -618,13 +622,14 @@ namespace tachyon
 
     // Emit the dragged column's cells, header and sizer last in the section so it
     // paints over its neighbours. The other emit phases skip it.
-    void GUIApplication::EmitDraggedColumnOnTop(TableEmit& emit, tachyon::ID tableID,
+    void EmitDraggedColumnOnTop(GUIApplication& app, Context& context, TableEmit& emit, tachyon::ID tableID,
                                                 int colStart, int colEnd,
                                                 int firstVisible, int lastVisible,
                                                 tachyon::ID rowsRangeID,
                                                 bool lastColIsStretch,
                                                 int effectiveSortCol, IconID sortIcon)
     {
+        const Styles& styles = GetStyles(app, context);
         const int draggedCol = emit.draggedCol;
         if (draggedCol < colStart || draggedCol >= colEnd) return;
 
@@ -643,7 +648,7 @@ namespace tachyon
             for (int visualIdx = firstVisible; visualIdx < lastVisible; visualIdx++)
             {
                 const int datasetIdx = state->VisualToDataset(visualIdx);
-                const tachyon::ID rowID = idManager.GetSubID(rowsRangeID,
+                const tachyon::ID rowID = app.idManager.GetSubID(rowsRangeID,
                                                         static_cast<uint32_t>(datasetIdx));
                 const bool rowSelected = state->multiSelect
                     ? state->multiSelect->selectedIDs.count(rowID) > 0
@@ -656,9 +661,9 @@ namespace tachyon
                 // colour) so the dragged column isn't transparent over
                 // overlapped neighbour content.
                 const StyleRef rowStyle = (state->rowStyle.layoutStyleIndex != LayoutStyleIndex::Invalid) ? state->rowStyle
-                    : (visualIdx % 2 == 0) ? theme.tableRowStyleRef : theme.tableRowAltStyleRef;
-                const tachyon::ID bgID = idManager.AllocateDynamicID("_table_drag_col_bg");
-                tachyon::ElementState bgState = guiStateManager.GetCurrentState(bgID);
+                    : (visualIdx % 2 == 0) ? styles.tableRowStyleRef : styles.tableRowAltStyleRef;
+                const tachyon::ID bgID = app.idManager.AllocateDynamicID("_table_drag_col_bg");
+                tachyon::ElementState bgState = app.guiStateManager.GetCurrentState(bgID);
                 if (!cellMode && rowSelected) bgState |= tachyon::ElementState::Selected;
                 tachyon::Element bg{};
                 bg.id       = bgID;
@@ -669,13 +674,13 @@ namespace tachyon
                     .GridColumn(static_cast<int16_t>(draggedCol - colStart))
                     .GridRow(static_cast<int16_t>(emit.directGridRow));
                 bgLo = ApplyColumnDragOffsetX(std::move(bgLo), emit, draggedCol);
-                auto bgRes = elementStorage.Add(std::move(bg), std::move(bgLo));
+                auto bgRes = app.elementStorage.Add(std::move(bg), std::move(bgLo));
                 VERIFY(bgRes.status);
-                VERIFY(windowRegistry.Add(bgRes.ref));
+                VERIFY(app.windowRegistry.Add(bgRes.ref));
 
-                if (rowModeSelected) guiStateManager.Construction().PushSelected();
+                if (rowModeSelected) app.guiStateManager.Construction().PushSelected();
                 generateCell(datasetIdx);
-                if (rowModeSelected) guiStateManager.Construction().PopSelected();
+                if (rowModeSelected) app.guiStateManager.Construction().PopSelected();
             }
             emit.currentRowID = tachyon::ID::Invalid();
         }
@@ -687,7 +692,7 @@ namespace tachyon
             const bool explicitStretch = emit.columns[draggedCol].column.sizing == ColumnSizing::Stretch;
             const bool implicitStretch = lastColIsStretch && isLastInSection
                                       && emit.columns[draggedCol].column.sizing != ColumnSizing::Fixed;
-            EmitTableHeaderCell(emit, tableID, draggedCol,
+            EmitTableHeaderCell(app, context, emit, tableID, draggedCol,
                                 static_cast<int16_t>(draggedCol - colStart),
                                 explicitStretch || implicitStretch,
                                 colStart, colEnd - 1, effectiveSortCol, sortIcon);
@@ -698,12 +703,12 @@ namespace tachyon
         if (emit.showHeaders && draggedCol + 1 < colEnd)
         {
             // A 2-column slice emits exactly this one sizer.
-            EmitColumnSizers(emit, draggedCol, draggedCol + 2, /*skipDragged*/false);
+            EmitColumnSizers(app, context, emit, draggedCol, draggedCol + 2, /*skipDragged*/false);
         }
     }
 
 
-    void GUIApplication::CloseTableBodySection(TableEmit& emit,
+    void CloseTableBodySection(GUIApplication& app, TableEmit& emit,
                                                tachyon::ID sectionBodyID, bool emitVerticalScrollbar,
                                                bool suppressHorzScrollbar)
     {
@@ -717,7 +722,7 @@ namespace tachyon
         const bool emitVert = emit.anyVertOverflow;
         if (emitVerticalScrollbar)
         {
-            ScrollbarOverlay(sectionBodyID,
+            app.ScrollbarOverlay(sectionBodyID,
                              int2{ state->internal.lastViewportW, state->internal.lastViewportH },
                              state->internal.vertScrollbarID,
                              state->internal.horzScrollbarID,
@@ -726,21 +731,22 @@ namespace tachyon
         }
         else if (emitHorz)
         {
-            const tachyon::ID hbarID = idManager.AllocateDynamicID("_table_section_hbar");
-            HorizontalScrollbar(hbarID, sectionBodyID);
+            const tachyon::ID hbarID = app.idManager.AllocateDynamicID("_table_section_hbar");
+            app.HorizontalScrollbar(hbarID, sectionBodyID);
         }
 
-        VERIFY(elementStorage.EndChildren());
+        VERIFY(app.elementStorage.EndChildren());
     }
 
 
-    void GUIApplication::EmitVirtualBodyRows(TableEmit& emit,
+    void EmitVirtualBodyRows(GUIApplication& app, Context& context, TableEmit& emit,
                                              int colStart, int colEnd,
                                              int totalRowCount, int32_t actualRowHeight,
                                              int firstVisible, int lastVisible,
                                              tachyon::ID rowsRangeID,
                                              bool isLastSection)
     {
+        const Styles& styles = GetStyles(app, context);
         if (colStart >= colEnd) return;
 
         TableState* state                 = emit.userState;
@@ -749,8 +755,8 @@ namespace tachyon
         // Hot-path locals.
         const bool cellMode = emit.cellMode;
         const bool     customRows   = state->rowStyle.layoutStyleIndex != LayoutStyleIndex::Invalid;
-        const StyleRef rowStyleEven = customRows ? state->rowStyle : theme.tableRowStyleRef;
-        const StyleRef rowStyleOdd  = customRows ? state->rowStyle : theme.tableRowAltStyleRef;
+        const StyleRef rowStyleEven = customRows ? state->rowStyle : styles.tableRowStyleRef;
+        const StyleRef rowStyleOdd  = customRows ? state->rowStyle : styles.tableRowAltStyleRef;
         const tachyon::EventHandler& sharedHandler = emit.sharedRowHandler;
 
         // Section grid rows: [header] | [top spacer] | visible rows | [bottom spacer].
@@ -768,7 +774,7 @@ namespace tachyon
         // Between the optional sticky header and the first visible row.
         if (firstVisible > 0)
         {
-            EmitDirectRowSpacer(static_cast<int16_t>(headerRowOffset),
+            EmitDirectRowSpacer(app, context, static_cast<int16_t>(headerRowOffset),
                                 colStart, colEnd, firstVisible * actualRowHeight);
         }
 
@@ -778,13 +784,13 @@ namespace tachyon
         for (int visualIdx = firstVisible; visualIdx < lastVisible; visualIdx++)
         {
             const int datasetIdx = state->VisualToDataset(visualIdx);
-            const tachyon::ID rowID = idManager.GetSubID(rowsRangeID,
+            const tachyon::ID rowID = app.idManager.GetSubID(rowsRangeID,
                                                     static_cast<uint32_t>(datasetIdx));
             const bool rowSelected = state->multiSelect
                 ? state->multiSelect->selectedIDs.count(rowID) > 0
                 : (state->selectedRowID == rowID);
             const StyleRef rowStyle = (visualIdx % 2 == 0) ? rowStyleEven : rowStyleOdd;
-            tachyon::ElementState backdropState = guiStateManager.GetCurrentState(rowID);
+            tachyon::ElementState backdropState = app.guiStateManager.GetCurrentState(rowID);
             if (!cellMode && rowSelected) backdropState |= tachyon::ElementState::Selected;
             // A row spans its sections: each section after the first (colStart > 0) has a
             // backdrop of its own with the row's ID.
@@ -792,7 +798,7 @@ namespace tachyon
                 (cellMode ? tachyon::ElementFlags::NoInput : tachyon::ElementFlags::None)
                 | (colStart > 0 ? tachyon::ElementFlags::SharesID : tachyon::ElementFlags::None);
 
-            EmitDirectRowBackdrop(rowID, static_cast<int16_t>(gridRowOf(visualIdx)),
+            EmitDirectRowBackdrop(app, context, rowID, static_cast<int16_t>(gridRowOf(visualIdx)),
                                   colStart, colEnd,
                                   backdropState, backdropFlags, rowStyle, sharedHandler,
                                   state, isLastSection);
@@ -800,7 +806,7 @@ namespace tachyon
         }
 
         // ---- Column backgrounds (full-height, over backdrops, under cells) ----
-        EmitColumnBackgrounds(emit, colStart, colEnd);
+        EmitColumnBackgrounds(app, context, emit, colStart, colEnd);
 
         // ---- Cells, column by column ----
         emit.currentRowHandler = sharedHandler;
@@ -816,7 +822,7 @@ namespace tachyon
             for (int visualIdx = firstVisible; visualIdx < lastVisible; visualIdx++)
             {
                 const int datasetIdx = state->VisualToDataset(visualIdx);
-                const tachyon::ID rowID = idManager.GetSubID(rowsRangeID,
+                const tachyon::ID rowID = app.idManager.GetSubID(rowsRangeID,
                                                         static_cast<uint32_t>(datasetIdx));
                 const bool rowSelected = state->multiSelect
                     ? state->multiSelect->selectedIDs.count(rowID) > 0
@@ -826,9 +832,9 @@ namespace tachyon
                 emit.directGridRow = gridRowOf(visualIdx);
                 emit.currentRowID  = rowID;
 
-                if (rowModeSelected) guiStateManager.Construction().PushSelected();
+                if (rowModeSelected) app.guiStateManager.Construction().PushSelected();
                 generateCell(datasetIdx);
-                if (rowModeSelected) guiStateManager.Construction().PopSelected();
+                if (rowModeSelected) app.guiStateManager.Construction().PopSelected();
             }
         }
 
@@ -837,20 +843,20 @@ namespace tachyon
         {
             for (int visualIdx = firstVisible; visualIdx < lastVisible; visualIdx++)
             {
-                const tachyon::ID rowID = idManager.GetSubID(rowsRangeID,
+                const tachyon::ID rowID = app.idManager.GetSubID(rowsRangeID,
                                                         static_cast<uint32_t>(state->VisualToDataset(visualIdx)));
                 const bool rowSelected = state->multiSelect
                     ? state->multiSelect->selectedIDs.count(rowID) > 0
                     : (state->selectedRowID == rowID);
                 if (!rowSelected) continue;
                 tachyon::Element bar{};
-                bar.id       = idManager.AllocateDynamicID("_table_row_bar");
+                bar.id       = app.idManager.AllocateDynamicID("_table_row_bar");
                 bar.flags    = tachyon::ElementFlags::NoInput;
-                bar.styleRef = theme.tableRowBarStyleRef;
-                auto barRes = elementStorage.Add(std::move(bar), tachyon::LayoutOverride{}
+                bar.styleRef = styles.tableRowBarStyleRef;
+                auto barRes = app.elementStorage.Add(std::move(bar), tachyon::LayoutOverride{}
                     .GridColumn(0).GridRow(static_cast<int16_t>(gridRowOf(visualIdx))));
                 VERIFY(barRes.status);
-                VERIFY(windowRegistry.Add(barRes.ref));
+                VERIFY(app.windowRegistry.Add(barRes.ref));
             }
         }
 
@@ -860,22 +866,22 @@ namespace tachyon
         // ---- Bottom spacer ----
         // Pad by the scrollbar thickness only when some section overflows X, so the
         // H-scrollbar doesn't cover the last row.
-        const int32_t hScrollPad = emit.anyHorzOverflow ? theme.scrollbarThickness : 0;
+        const int32_t hScrollPad = emit.anyHorzOverflow ? app.theme.scrollbarThickness : 0;
         const int32_t belowVisibleH =
             (totalRowCount - lastVisible) * actualRowHeight + hScrollPad;
-        EmitDirectRowSpacer(static_cast<int16_t>(gridRowFirst + visibleCount),
+        EmitDirectRowSpacer(app, context, static_cast<int16_t>(gridRowFirst + visibleCount),
                             colStart, colEnd, belowVisibleH);
     }
 
 
-    void GUIApplication::MirrorTableScroll(TableState* state)
+    void MirrorTableScroll(GUIApplication& app, TableState* state)
     {
         // Y is shared: the section the user scrolled wins and is copied to the rest.
         // X isn't mirrored; headers live in each section's own scroll container.
         const int n = state->internal.sectionCount;
         if (n <= 0) return;
 
-        auto& sm = guiStateManager.GetScrollManagement();
+        auto& sm = app.guiStateManager.GetScrollManagement();
 
         std::array<int2, TableState::kMaxTableSections> offsets{};
         for (int i = 0; i < n; i++)
@@ -931,28 +937,30 @@ namespace tachyon
     }
 
 
-    void GUIApplication::EmitTableSectionSeparator()
+    void EmitTableSectionSeparator(GUIApplication& app, Context& context)
     {
-        const tachyon::ID sepID = idManager.AllocateDynamicID();
+        const Styles& styles = GetStyles(app, context);
+        const tachyon::ID sepID = app.idManager.AllocateDynamicID();
         tachyon::Element sep{};
         sep.id       = sepID;
-        sep.styleRef = theme.tableSeparatorStyleRef;
+        sep.styleRef = styles.tableSeparatorStyleRef;
         sep.flags    = tachyon::ElementFlags::NoInput;
-        sep.state    = guiStateManager.GetCurrentState(sepID);
-        auto sRes = elementStorage.Add(std::move(sep),
+        sep.state    = app.guiStateManager.GetCurrentState(sepID);
+        auto sRes = app.elementStorage.Add(std::move(sep),
             tachyon::LayoutOverride{}.NoGrow().NoShrink());
         VERIFY(sRes.status);
-        VERIFY(windowRegistry.Add(sRes.ref));
+        VERIFY(app.windowRegistry.Add(sRes.ref));
     }
 
 
-    void GUIApplication::EmitColumnSeparators(TableEmit& emit, int colStart, int colEnd)
+    void EmitColumnSeparators(GUIApplication& app, Context& context, TableEmit& emit, int colStart, int colEnd)
     {
+        const Styles& styles = GetStyles(app, context);
         // 1px dividers between columns for headerless tables (sizers mark them otherwise).
         // Placed by absolute X from the column tracks; boundaries past a Stretch track are skipped.
         if (colEnd - colStart < 2) return;
         int32_t gap = 0;
-        if (const tachyon::LayoutStyle* ls = styleManager.GetLayoutStyle(theme.tableScrollableBodyStyleRef.layoutStyleIndex))
+        if (const tachyon::LayoutStyle* ls = app.styleManager.GetLayoutStyle(styles.tableScrollableBodyStyleRef.layoutStyleIndex))
             gap = ls->layoutData.grid.column.gap;
 
         int32_t x = 0;
@@ -963,33 +971,34 @@ namespace tachyon
             if (track.type != GridTrack::Type::Fixed) { sawFractional = true; break; }
             x += static_cast<int32_t>(track.value) + gap;
 
-            const tachyon::ID sepID = idManager.AllocateDynamicID("_table_col_sep");
-            auto sRes = elementStorage.Add(
+            const tachyon::ID sepID = app.idManager.AllocateDynamicID("_table_col_sep");
+            auto sRes = app.elementStorage.Add(
                 tachyon::Element{
                     .id       = sepID,
-                    .styleRef = theme.tableSizerStyleRef,
+                    .styleRef = styles.tableSizerStyleRef,
                     .flags    = tachyon::ElementFlags::NoInput,
-                    .state    = guiStateManager.GetCurrentState(sepID)
+                    .state    = app.guiStateManager.GetCurrentState(sepID)
                 },
                 tachyon::LayoutOverride{}
                     .PositionX(tachyon::PositionConstraintAxis::Absolute(static_cast<int16_t>(x - gap)))
                     .PositionY(tachyon::PositionConstraintAxis::Absolute(0))
-                    .Size(Pixels{ styleManager.Px(1) }, Pixels{ kStretchHeight }));
+                    .Size(Pixels{ app.styleManager.Px(1) }, Pixels{ kStretchHeight }));
             VERIFY(sRes.status);
-            VERIFY(windowRegistry.Add(sRes.ref));
+            VERIFY(app.windowRegistry.Add(sRes.ref));
         }
         (void)sawFractional;
     }
 
-    void GUIApplication::EmitColumnBackgrounds(TableEmit& emit, int colStart, int colEnd)
+    void EmitColumnBackgrounds(GUIApplication& app, Context& context, TableEmit& emit, int colStart, int colEnd)
     {
+        const Styles& styles = GetStyles(app, context);
         // Full-height fill behind a fixed-width column's cells. Positioned by
         // absolute X from the resolved tracks (same cumulative walk as the
         // separators) and stretched to the body height, so it covers the rows
         // AND the empty space past the last one. Skips anything past a
         // fractional track, whose pixel offset isn't known here.
         int32_t gap = 0;
-        if (const tachyon::LayoutStyle* ls = styleManager.GetLayoutStyle(theme.tableScrollableBodyStyleRef.layoutStyleIndex))
+        if (const tachyon::LayoutStyle* ls = app.styleManager.GetLayoutStyle(styles.tableScrollableBodyStyleRef.layoutStyleIndex))
             gap = ls->layoutData.grid.column.gap;
 
         int32_t x = 0;
@@ -1001,28 +1010,29 @@ namespace tachyon
             const tachyon::StyleRef bg = emit.columns[c].column.columnBackground;
             if (bg != tachyon::StyleRef::Invalid())
             {
-                const tachyon::ID bgID = idManager.AllocateDynamicID("_table_col_bg");
-                auto bRes = elementStorage.Add(
+                const tachyon::ID bgID = app.idManager.AllocateDynamicID("_table_col_bg");
+                auto bRes = app.elementStorage.Add(
                     tachyon::Element{
                         .id       = bgID,
                         .styleRef = bg,
                         .flags    = tachyon::ElementFlags::NoInput,
-                        .state    = guiStateManager.GetCurrentState(bgID)
+                        .state    = app.guiStateManager.GetCurrentState(bgID)
                     },
                     tachyon::LayoutOverride{}
                         .PositionX(tachyon::PositionConstraintAxis::Absolute(static_cast<int16_t>(x)))
                         .PositionY(tachyon::PositionConstraintAxis::Absolute(0))
                         .Size(Pixels{ static_cast<int>(track.value) }, Pixels{ kStretchHeight }));
                 VERIFY(bRes.status);
-                VERIFY(windowRegistry.Add(bRes.ref));
+                VERIFY(app.windowRegistry.Add(bRes.ref));
             }
             x += static_cast<int32_t>(track.value) + gap;
         }
     }
 
-    void GUIApplication::EmitColumnSizers(TableEmit& emit, int colStart, int colEnd,
+    void EmitColumnSizers(GUIApplication& app, Context& context, TableEmit& emit, int colStart, int colEnd,
                                           bool skipDragged)
     {
+        const Styles& styles = GetStyles(app, context);
         // Each sizer is anchored to header cell c's right edge, so layout handles
         // widths, stretch and drag offsets.
         TableState* state = emit.userState;
@@ -1044,40 +1054,40 @@ namespace tachyon
 
             tachyon::EventHandler sizerHandler{};
             tachyon::ElementFlags sizerFlags = tachyon::ElementFlags::NoInput;
-            const int sizerWidth = styleManager.Px(isDraggable ? kActiveSizerWidth : 1);
+            const int sizerWidth = app.styleManager.Px(isDraggable ? kActiveSizerWidth : 1);
 
             if (isDraggable)
             {
                 // No upper bound: when columns can't grow further the table just
                 // starts scrolling horizontally.
                 sizerFlags = tachyon::ElementFlags::None;
-                auto  headerStyleIndex = theme.tableHeaderStyleRef.layoutStyleIndex;
-                auto  cellStyleIndex   = theme.tableCellStyleRef.layoutStyleIndex;
+                auto  headerStyleIndex = styles.tableHeaderStyleRef.layoutStyleIndex;
+                auto  cellStyleIndex   = styles.tableCellStyleRef.layoutStyleIndex;
                 sizerHandler = tachyon::MakeHorizontalSizerHandler(
-                    guiStateManager, elementStorage,
+                    app.guiStateManager, app.elementStorage,
                     state->columnWidths[c],
                     col.minWidth.value, std::numeric_limits<int>::max(),
                     nullptr,
                     // when double-clicking the sizer, snap to content width (plus padding/borders)
-                    [state, c, sm = &styleManager, cellStyleIndex, headerStyleIndex]() -> int {
+                    [state, c, sm = &app.styleManager, cellStyleIndex, headerStyleIndex]() -> int {
                         const auto& widths = state->internal.maxContentWidths;
                         const int32_t maxWidth = size_t(c) < widths.size() ? widths[size_t(c)] : 0;
                         return maxWidth + 1 +
                             std::max(sm->GetBorderBoxWidth(headerStyleIndex),
                                 sm->GetBorderBoxWidth(cellStyleIndex));
                     },
-                    false, styleManager.GetUIScale());
+                    false, app.styleManager.GetUIScale());
             }
 
             const tachyon::ID sizerID = vcol.internal.sizerID;
-            const tachyon::ID leftHeaderID = elementStorage.GetElementUnsafe(vcol.internal.headerRef).id;
-            auto sRes = elementStorage.Add(
+            const tachyon::ID leftHeaderID = app.elementStorage.GetElementUnsafe(vcol.internal.headerRef).id;
+            auto sRes = app.elementStorage.Add(
                 tachyon::Element{
                     .id           = sizerID,
                     .eventHandler = std::move(sizerHandler),
-                    .styleRef     = theme.tableSizerStyleRef,
+                    .styleRef     = styles.tableSizerStyleRef,
                     .flags        = sizerFlags,
-                    .state        = guiStateManager.GetCurrentState(sizerID)
+                    .state        = app.guiStateManager.GetCurrentState(sizerID)
                 },
                 tachyon::LayoutOverride{}
                     .PositionX(tachyon::PositionConstraintAxis::Anchored(
@@ -1085,7 +1095,7 @@ namespace tachyon
                     .PositionY(tachyon::PositionConstraintAxis::Absolute(0))
                     .Size(Pixels{ sizerWidth }, Pixels{ kStretchHeight }));
             VERIFY(sRes.status);
-            VERIFY(windowRegistry.Add(sRes.ref));
+            VERIFY(app.windowRegistry.Add(sRes.ref));
         };
 
         // The dragged column's sizer is emitted by EmitDraggedColumnOnTop when skipDragged.
@@ -1096,13 +1106,14 @@ namespace tachyon
     }
 
 
-    void GUIApplication::VirtualTable(ID id, TableState& state,
+    void VirtualTable(GUIApplication& app, Context& context, ID id, TableState& state,
                                       std::span<VirtualTableColumn> columns,
                                       int totalRowCount,
                                       CssPx rowHeight,
                                       StyleRef style,
                                       LayoutOverride&& constraints)
     {
+        const Styles& styles = GetStyles(app, context);
         const bool     showHeaders      = state.showHeaders;
         const bool     columnSeparators = state.columnSeparators;
         const StyleRef cellStyle        = state.cellStyle;
@@ -1111,14 +1122,14 @@ namespace tachyon
 
         // Sync this frame's section scroll into internal.bodyID before virtualizing, or the
         // row range lags a frame and fast scrollbar drags flash empty.
-        MirrorTableScroll(&state);
+        MirrorTableScroll(app, &state);
 
         // Visible row range from this frame's scroll + last frame's viewport.
         int32_t scrollY   = 0;
         int32_t viewportH = state.internal.lastViewportH;
         if (state.internal.bodyID != tachyon::ID::Invalid())
         {
-            auto& scrollManagement = guiStateManager.GetScrollManagement();
+            auto& scrollManagement = app.guiStateManager.GetScrollManagement();
             auto scrollHandle = scrollManagement.GetScrollOffsetHandle(state.internal.bodyID);
             if (scrollManagement.IsScrollOffsetHandleValid(scrollHandle))
                 scrollY = -scrollManagement.GetScrollOffset(scrollHandle).y;
@@ -1126,23 +1137,23 @@ namespace tachyon
 
         // Effective body-cell style: caller override, or the theme default.
         const bool     hasCustomCellStyle = (cellStyle.layoutStyleIndex != LayoutStyleIndex::Invalid);
-        const StyleRef effectiveCellStyle = hasCustomCellStyle ? cellStyle : theme.tableCellStyleRef;
+        const StyleRef effectiveCellStyle = hasCustomCellStyle ? cellStyle : styles.tableCellStyleRef;
 
         // Row height must match the rendered cell so virtual scroll stays stable.
-        // Default style: theme.tableRowHeight (measured at theme init); otherwise
+        // Default style: styles.tableRowHeight (measured at theme init); otherwise
         // measured here (cached by the text system).
         int32_t styleRowHeight = 1;
-        if (!hasCustomCellStyle && theme.tableRowHeight > 0)
-            styleRowHeight = theme.tableRowHeight;
-        else if (textSystem)
+        if (!hasCustomCellStyle && styles.tableRowHeight > 0)
+            styleRowHeight = styles.tableRowHeight;
+        else if (app.textSystem)
         {
-            const TextID probeID = textSystem->RegisterText(ID::Invalid(), "Mg", effectiveCellStyle, tachyon::ElementState::None);
-            int32_t h = textSystem->GetTextMeasurement(probeID).minHeight;
-            if (const LayoutStyle* ls = styleManager.GetLayoutStyle(effectiveCellStyle.layoutStyleIndex))
+            const TextID probeID = app.textSystem->RegisterText(ID::Invalid(), "Mg", effectiveCellStyle, tachyon::ElementState::None);
+            int32_t h = app.textSystem->GetTextMeasurement(probeID).minHeight;
+            if (const LayoutStyle* ls = app.styleManager.GetLayoutStyle(effectiveCellStyle.layoutStyleIndex))
                 h += ls->padding.Vertical() + ls->borderWidths.Vertical();
             styleRowHeight = std::max(1, h);
         }
-        const int32_t actualRowHeight = std::max(styleRowHeight, rowHeight.value > 0 ? styleManager.Px(rowHeight.value) : 0);
+        const int32_t actualRowHeight = std::max(styleRowHeight, rowHeight.value > 0 ? app.styleManager.Px(rowHeight.value) : 0);
 
         constexpr int kBufferRows = 5;
         const auto rowRange = TableHelpers::ComputeVirtualRowRange(
@@ -1150,7 +1161,7 @@ namespace tachyon
         const int firstVisible = rowRange.firstVisible;
         const int lastVisible  = rowRange.lastVisible;
 
-        (void)idManager.PushParent(id);
+        (void)app.idManager.PushParent(id);
 
         // One ranged ID for all rows and one for all sizers, scoped under the table's
         // id so two tables under the same parent don't collide.
@@ -1161,7 +1172,7 @@ namespace tachyon
                 ? state.internal.rowsRangeID.value.rangedParts.hashValue : 0;
             if (totalRowCount > 0)
             {
-                rowsRangeID = idManager.AllocateRangedID(static_cast<uint32_t>(totalRowCount));
+                rowsRangeID = app.idManager.AllocateRangedID(static_cast<uint32_t>(totalRowCount));
                 // Stored on TableState so keyboard nav can reach rows outside the window.
                 state.internal.rowsRangeID     = rowsRangeID;
                 state.internal.totalRowCount   = totalRowCount;
@@ -1237,14 +1248,14 @@ namespace tachyon
             }
             if (columnCount > 0)
             {
-                const tachyon::ID bodyRange  = idManager.AllocateRangedID(static_cast<uint32_t>(columnCount), "_table_bodies");
-                const tachyon::ID sizerRange = idManager.AllocateRangedID(static_cast<uint32_t>(columnCount), "_table_sizers");
-                const tachyon::ID hdrRange   = idManager.AllocateRangedID(static_cast<uint32_t>(columnCount), "_table_headers");
+                const tachyon::ID bodyRange  = app.idManager.AllocateRangedID(static_cast<uint32_t>(columnCount), "_table_bodies");
+                const tachyon::ID sizerRange = app.idManager.AllocateRangedID(static_cast<uint32_t>(columnCount), "_table_sizers");
+                const tachyon::ID hdrRange   = app.idManager.AllocateRangedID(static_cast<uint32_t>(columnCount), "_table_headers");
                 for (size_t c = 0; c < columnCount; ++c)
                 {
-                    columns[c].internal.bodyID       = idManager.GetSubID(bodyRange, static_cast<uint32_t>(c));
-                    columns[c].internal.sizerID      = idManager.GetSubID(sizerRange, static_cast<uint32_t>(c));
-                    columns[c].internal.headerCellID = idManager.GetSubID(hdrRange,   static_cast<uint32_t>(c));
+                    columns[c].internal.bodyID       = app.idManager.GetSubID(bodyRange, static_cast<uint32_t>(c));
+                    columns[c].internal.sizerID      = app.idManager.GetSubID(sizerRange, static_cast<uint32_t>(c));
+                    columns[c].internal.headerCellID = app.idManager.GetSubID(hdrRange,   static_cast<uint32_t>(c));
                 }
             }
         }
@@ -1260,11 +1271,11 @@ namespace tachyon
             state.internal.rowOrderDirty    = false;
         }
 
-        state.internal.horzScrollbarID = idManager.AllocateDynamicID("_table_horz_scrollbar");
-        state.internal.vertScrollbarID = idManager.AllocateDynamicID("_table_vert_scrollbar");
-        const tachyon::ID rowID = idManager.AllocateDynamicID("_table_bodies_row");
+        state.internal.horzScrollbarID = app.idManager.AllocateDynamicID("_table_horz_scrollbar");
+        state.internal.vertScrollbarID = app.idManager.AllocateDynamicID("_table_vert_scrollbar");
+        const tachyon::ID rowID = app.idManager.AllocateDynamicID("_table_bodies_row");
 
-        (void)idManager.PopParent();
+        (void)app.idManager.PopParent();
 
         // Lazy-init persisted widths on a fresh state / when columnCount changed.
         if (state.columnWidths.size() != columnCount)
@@ -1293,22 +1304,22 @@ namespace tachyon
 
         // Via EndTable the recording state is already in place (BeginTable stashed the outer one);
         // a direct call stashes whatever table it interrupts.
-        if (!(m_tableEmit && m_tableEmit->isRecording))
-            m_outerTableEmits.push_back(std::move(m_tableEmit));
-        m_tableEmit.emplace();
-        m_tableEmit->columns     = columns.data();
-        m_tableEmit->columnCount = columnCount;
-        m_tableEmit->userState   = &state;
-        TableEmit& emit = *m_tableEmit;
+        if (!(context.tableEmit && context.tableEmit->isRecording))
+            context.outerTableEmits.push_back(std::move(context.tableEmit));
+        context.tableEmit.emplace();
+        context.tableEmit->columns     = columns.data();
+        context.tableEmit->columnCount = columnCount;
+        context.tableEmit->userState   = &state;
+        TableEmit& emit = *context.tableEmit;
         // A column press can't finish if its column is gone (the column set shrank) or it
         // lost its capture (the table wasn't shown when the button went up): cancel it.
-        if (m_columnDrag.tableID == id &&
-            (m_columnDrag.fromCol >= int(columnCount) ||
-             guiStateManager.Interaction().GetCaptureID() == tachyon::ID::Invalid()))
-            m_columnDrag = {};
-        emit.dragActive       = m_columnDrag.IsDragging() && m_columnDrag.tableID == id;
+        if (context.columnDrag.tableID == id &&
+            (context.columnDrag.fromCol >= int(columnCount) ||
+             app.guiStateManager.Interaction().GetCaptureID() == tachyon::ID::Invalid()))
+            context.columnDrag = {};
+        emit.dragActive       = context.columnDrag.IsDragging() && context.columnDrag.tableID == id;
         emit.cellMode         = (state.selectionMode == TableSelectionMode::Cell);
-        emit.draggedCol       = emit.dragActive ? m_columnDrag.fromCol : -1;
+        emit.draggedCol       = emit.dragActive ? context.columnDrag.fromCol : -1;
         emit.showHeaders      = showHeaders;
         emit.columnSeparators = columnSeparators;
         emit.cellStyleRef     = effectiveCellStyle;
@@ -1332,26 +1343,26 @@ namespace tachyon
         if (emit.dragActive && columnCount > 0)
         {
             const size_t lastIdx = columnCount - 1;
-            const int32_t lastW = styleManager.Px(state.columnWidths[lastIdx]);
+            const int32_t lastW = app.styleManager.Px(state.columnWidths[lastIdx]);
             int32_t snapshotW = lastW;
-            if (lastIdx < m_columnDrag.headerRects.size())
-                snapshotW = std::max<int32_t>(snapshotW, m_columnDrag.headerRects[lastIdx].w);
+            if (lastIdx < context.columnDrag.headerRects.size())
+                snapshotW = std::max<int32_t>(snapshotW, context.columnDrag.headerRects[lastIdx].w);
             emit.lastColDragFixedWidth = std::max<int32_t>(
                 lastW,
-                snapshotW - theme.scrollbarThickness);
+                snapshotW - app.theme.scrollbarThickness);
         }
 
         // Pre-compute per-column reorder-drag X offsets.
         if (emit.dragActive && columnCount > 0)
         {
-            const auto& drag = m_columnDrag;
+            const auto& drag = context.columnDrag;
             const int fromCol = drag.fromCol;
             const int toCol   = std::clamp(drag.toCol, 0, int(columnCount) - 1);
             const int32_t draggedWidth = (size_t(fromCol) == columnCount - 1)
                 ? emit.lastColDragFixedWidth
-                : styleManager.Px(state.columnWidths[fromCol]);
+                : app.styleManager.Px(state.columnWidths[fromCol]);
             int32_t gap = 0;
-            if (const tachyon::LayoutStyle* ls = styleManager.GetLayoutStyle(theme.tableScrollableBodyStyleRef.layoutStyleIndex))
+            if (const tachyon::LayoutStyle* ls = app.styleManager.GetLayoutStyle(styles.tableScrollableBodyStyleRef.layoutStyleIndex))
                 gap = ls->layoutData.grid.column.gap;
             const int32_t shiftBy = draggedWidth + gap;
             tachyon::IntRect draggedRect{};
@@ -1380,14 +1391,14 @@ namespace tachyon
             }
         }
 
-        StyleRef containerStyle = (style != StyleRef{}) ? style : theme.tableStyleRef;
+        StyleRef containerStyle = (style != StyleRef{}) ? style : styles.tableStyleRef;
         TableState* statePtr = &state;
 
         tachyon::Element container{
             .id           = id,
-            .eventHandler = BuildTableContainerHandler(statePtr, id),
+            .eventHandler = BuildTableContainerHandler(app, context, statePtr, id),
             .styleRef     = containerStyle,
-            .state        = guiStateManager.GetCurrentState(id),
+            .state        = app.guiStateManager.GetCurrentState(id),
         };
 
         // Resolve the sort indicator. If any column is sortable, snap an
@@ -1414,7 +1425,7 @@ namespace tachyon
         {
             statePtr->EnsureCellLookup();
             emit.sharedCellHandler =
-                [this, statePtr, id](ElementEvent&& event) -> bool
+                [&app, statePtr, id](ElementEvent&& event) -> bool
             {
                 if (event.type != tachyon::EventType::MouseDown) return false;
                 if (!event.state.LeftPressed()) return false;
@@ -1422,8 +1433,8 @@ namespace tachyon
                 if (!hit) return false;
                 statePtr->selectedRowID  = hit->rowID;
                 statePtr->selectedColumn = hit->columnIdx;
-                TakeFocus(guiStateManager, id);
-                guiStateManager.Interaction().SetClicked(hit->rowID);
+                TakeFocus(app.guiStateManager, id);
+                app.guiStateManager.Interaction().SetClicked(hit->rowID);
                 return true;
             };
         }
@@ -1431,33 +1442,33 @@ namespace tachyon
         // The arrow points opposite to the sort direction: ascending (a->z)
         // shows a down arrow, descending (z->a) shows an up arrow.
         const IconID sortIcon = (effectiveSortCol < 0) ? IconID::Invalid
-                                    : (statePtr->sortDescending ? theme.sortArrowUpIcon : theme.sortArrowDownIcon);
+                                    : (statePtr->sortDescending ? styles.sortArrowUpIcon : styles.sortArrowDownIcon);
 
         // Build the shared row-backdrop handler once. The handler reads the
         // row's id from event.id, so a single instance covers every row.
         // (Empty in cell-selection mode - cell backdrops are NoInput.)
         if (!emit.cellMode)
-            emit.sharedRowHandler = BuildRowBackdropHandler(statePtr, id);
+            emit.sharedRowHandler = BuildRowBackdropHandler(app, context, statePtr, id);
 
 
-        RegisterElement(std::move(container), std::move(constraints));
-        RegisterTabStop(id);
+        app.RegisterElement(std::move(container), std::move(constraints));
+        app.RegisterTabStop(id);
 
-        VERIFY(elementStorage.BeginChildren()); // outer wrapper's children
+        VERIFY(app.elementStorage.BeginChildren()); // outer wrapper's children
         {
             // One bodies row holding every section; each section's header (StickyY,
             // row 0) and body share one scrolling grid. The row's ID is state.internal.bodyID,
             // the canonical scroll-Y (kept in sync by MirrorTableScroll).
             state.internal.bodyID = rowID;
-            auto res = elementStorage.Add(
+            auto res = app.elementStorage.Add(
                 tachyon::Element{
                     .id       = rowID,
-                    .styleRef = theme.tableBodiesRowStyleRef,
-                    .state    = guiStateManager.GetCurrentState(rowID),
+                    .styleRef = styles.tableBodiesRowStyleRef,
+                    .state    = app.guiStateManager.GetCurrentState(rowID),
                 }, tachyon::LayoutOverride{});
             VERIFY(res.status);
-            VERIFY(windowRegistry.Add(res.ref));
-            VERIFY(elementStorage.BeginChildren());
+            VERIFY(app.windowRegistry.Add(res.ref));
+            VERIFY(app.elementStorage.BeginChildren());
 
             int sectionIdx   = 0;
             int sectionStart = 0;
@@ -1469,7 +1480,7 @@ namespace tachyon
                                        && sectionIdx + 1 < TableState::kMaxTableSections);
                 if (!boundary) continue;
 
-                if (sectionIdx > 0) EmitTableSectionSeparator();
+                if (sectionIdx > 0) EmitTableSectionSeparator(app, context);
 
                 const int  colEnd     = c;
                 const bool isLast     = (c == int(columnCount));
@@ -1481,7 +1492,7 @@ namespace tachyon
                 int sectionFixedWidth = 0;
                 for (int cc = sectionStart; cc < colEnd; cc++)
                 {
-                    columns[cc].internal.columnTrack = ComputeSectionColumnTrack(
+                    columns[cc].internal.columnTrack = ComputeSectionColumnTrack(app,
                         emit, cc, colEnd, /*isMiddle*/!fitContent, /*fitContent*/fitContent);
                     if (fitContent)
                         sectionFixedWidth += static_cast<int>(columns[cc].internal.columnTrack.value);
@@ -1492,29 +1503,29 @@ namespace tachyon
                 state.internal.sectionCount = static_cast<int8_t>(sectionIdx + 1);
 
                 // Scope IDs under the section body so sections can't collide via the dynamic counter.
-                (void)idManager.PushParent(bodyID);
+                (void)app.idManager.PushParent(bodyID);
 
                 // Body rows are emitted before headers so the sticky header paints on top
                 // (grid rows are explicit, so only paint order changes). The rightmost
                 // section samples the viewport.
-                OpenTableBodySection(emit, bodyID,
-                                     fitContent ? theme.tableFitContentBodyStyleRef
-                                                : theme.tableScrollableBodyStyleRef,
+                OpenTableBodySection(app, context, emit, bodyID,
+                                     fitContent ? styles.tableFitContentBodyStyleRef
+                                                : styles.tableScrollableBodyStyleRef,
                                      fitContent ? tachyon::LayoutOverride{}.Width(Pixels{ sectionFixedWidth })
                                                 : tachyon::LayoutOverride{}.MinWidth(0),
                                      /*sampleViewport*/isLast);
 
                 // Non-dragged content first; EmitDraggedColumnOnTop adds the dragged column last.
-                EmitVirtualBodyRows(emit, sectionStart, colEnd,
+                EmitVirtualBodyRows(app, context, emit, sectionStart, colEnd,
                     totalRowCount, actualRowHeight,
                     firstVisible, lastVisible,
                     rowsRangeID, /*isLastSection*/isLast);
                 if (emit.showHeaders)
                 {
-                    EmitTableHeaderSection(emit, id,
+                    EmitTableHeaderSection(app, context, emit, id,
                                            sectionStart, colEnd, /*lastColIsStretch*/!fitContent,
                                            effectiveSortCol, sortIcon);
-                    EmitColumnSizers(emit, sectionStart, colEnd, /*skipDragged*/true);
+                    EmitColumnSizers(app, context, emit, sectionStart, colEnd, /*skipDragged*/true);
                 }
                 else
                 {
@@ -1522,40 +1533,40 @@ namespace tachyon
                     // still read. Emit thin static separators at each internal
                     // boundary (unless the caller opted out).
                     if (emit.columnSeparators)
-                        EmitColumnSeparators(emit, sectionStart, colEnd);
+                        EmitColumnSeparators(app, context, emit, sectionStart, colEnd);
                 }
                 if (emit.dragActive
                     && emit.draggedCol >= sectionStart && emit.draggedCol < colEnd)
                 {
-                    EmitDraggedColumnOnTop(emit, id,
+                    EmitDraggedColumnOnTop(app, context, emit, id,
                         sectionStart, colEnd,
                         firstVisible, lastVisible, rowsRangeID,
                         /*lastColIsStretch*/!fitContent,
                         effectiveSortCol, sortIcon);
                 }
-                CloseTableBodySection(emit, bodyID,
+                CloseTableBodySection(app, emit, bodyID,
                                       /*emitVerticalScrollbar*/isLast,
                                       /*suppressHorzScrollbar*/fitContent);
 
-                (void)idManager.PopParent();
+                (void)app.idManager.PopParent();
 
                 sectionIdx++;
                 sectionStart = c;
             }
 
-            VERIFY(elementStorage.EndChildren());
+            VERIFY(app.elementStorage.EndChildren());
 
-            MirrorTableScroll(statePtr);
+            MirrorTableScroll(app, statePtr);
         }
-        VERIFY(elementStorage.EndChildren()); // table container
+        VERIFY(app.elementStorage.EndChildren()); // table container
         state.internal.maxContentWidths.resize(columnCount);
         for (size_t c = 0; c < columnCount; c++)
             state.internal.maxContentWidths[c] = columns[c].internal.maxContentWidth;
-        m_tableEmit = std::move(m_outerTableEmits.back());
-        m_outerTableEmits.pop_back();
+        context.tableEmit = std::move(context.outerTableEmits.back());
+        context.outerTableEmits.pop_back();
 
         // Its shortcuts while the focus is in it.
-        ClaimCommandMode(id, state.commandMode);
+        app.ClaimCommandMode(id, state.commandMode);
 
         // The context menu: a shown row's, for that row; the sections' bodies', below the rows.
         if (state.contextMenu)
@@ -1563,15 +1574,15 @@ namespace tachyon
             for (int visualIdx = firstVisible; visualIdx < lastVisible && rowsRangeID != tachyon::ID::Invalid(); visualIdx++)
             {
                 const int datasetIdx = state.VisualToDataset(visualIdx);
-                if (BeginContextMenu(idManager.GetSubID(rowsRangeID, static_cast<uint32_t>(datasetIdx))))
+                if (app.BeginContextMenu(app.idManager.GetSubID(rowsRangeID, static_cast<uint32_t>(datasetIdx))))
                     state.contextMenu(datasetIdx);
-                EndContextMenu();
+                app.EndContextMenu();
             }
             for (int i = 0; i < state.internal.sectionCount; i++)
             {
-                if (BeginContextMenu(state.SectionBodyID(i)))
+                if (app.BeginContextMenu(state.SectionBodyID(i)))
                     state.contextMenu(-1);
-                EndContextMenu();
+                app.EndContextMenu();
             }
         }
     }

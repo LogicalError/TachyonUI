@@ -1,5 +1,20 @@
 # Tables
 
+- Tables are in the views library, not in `GUIApplication`:
+  - link `TachyonUI::gui_views` and include `<gui_views/gui_views.h>`
+  - they're in namespace `tachyon::views`, as are their types (`views::TableState`)
+  - each takes the app first, then a `views::Context` your app owns, for example a member
+    of your app class:
+
+    ```cpp
+    views::Context viewsContext;   // a member of your app class
+    views::VirtualTable(*this, viewsContext, tableID, tableState, columns, rowCount);
+    ```
+
+  - call `views::EndGUI(*this, viewsContext)` last in `OnGUI`: it reports a list, grid or
+    table left open
+  - their styles and sizes are in `views::GetStyles(app, viewsContext)`
+
 A table shows data in rows and columns, with a header row on top. The user can resize,
 sort and reorder the columns, and select rows or single cells.
 
@@ -11,10 +26,10 @@ Two things describe a table:
   - To reorder the columns, reorder the array.
 
 ```cpp
-// members: TableState tableState; std::vector<VirtualTableColumn> columns
+// members: views::TableState tableState; std::vector<views::VirtualTableColumn> columns
 columns = {
     { .column = { .header = "Name", .initialWidth = 160, .sortable = true } },
-    { .column = { .header = "Size", .initialWidth = 80, .sizing = ColumnSizing::Fixed } },
+    { .column = { .header = "Size", .initialWidth = 80, .sizing = views::ColumnSizing::Fixed } },
 };
 ```
 
@@ -57,21 +72,21 @@ columns = {
 Set the options once, or every frame:
 
 ```cpp
-tableState.selectionMode    = TableSelectionMode::Cell;   // a click selects one cell
+tableState.selectionMode    = views::TableSelectionMode::Cell;   // a click selects one cell
 tableState.selectionBar     = true;
 tableState.onRowDoubleClick = [this](ID rowID) { OpenRow(rowID); };
 ```
 
 A plain table, without stripes or lines between the columns:
 
-- `rowStyle = theme.tableRowStyleRef`: every row as the even ones, so no stripes.
+- `rowStyle = views::GetStyles(app, viewsContext).tableRowStyleRef`: every row as the even ones, so no stripes.
 - `columnSeparators = false`: no 1px lines between the columns.
   - Without a header row, none at all.
   - With one, none after the columns that can't be resized (`ColumnSizing::Fixed`, or after a
     Stretch column). A resizable column keeps its sizer, to drag.
 
 ```cpp
-tableState.rowStyle         = theme.tableRowStyleRef;
+tableState.rowStyle         = views::GetStyles(*this, viewsContext).tableRowStyleRef;
 tableState.columnSeparators = false;
 ```
 
@@ -111,7 +126,7 @@ tableState.commandMode = tableMode;
 A log that keeps showing its newest line:
 
 ```cpp
-logTableState.followTail = true;   // member: TableState logTableState
+logTableState.followTail = true;   // member: views::TableState logTableState
 ```
 
 To let the user drag headers to reorder the columns, set `onReorderColumns` and move the
@@ -122,7 +137,7 @@ tableState.onReorderColumns = [this](int from, int to)
 {
     if (from < to) std::rotate(columns.begin() + from, columns.begin() + from + 1, columns.begin() + to + 1);
     else           std::rotate(columns.begin() + to, columns.begin() + from, columns.begin() + from + 1);
-};   // member: std::vector<VirtualTableColumn> columns
+};   // member: std::vector<views::VirtualTableColumn> columns
 ```
 
 Keyboard:
@@ -159,32 +174,32 @@ out.
 - `EndTable` does the layout.
 
 ```cpp
-bool BeginTable(ID id, VirtualTableColumn* columns, size_t columnCount, TableState& state, StyleRef style,
+bool BeginTable(GUIApplication& app, Context& context, ID id, views::VirtualTableColumn* columns, size_t columnCount, views::TableState& state, StyleRef style,
                 LayoutOverride&& constraints = {});
 template <size_t N>
-bool BeginTable(ID id, VirtualTableColumn (&columns)[N], TableState& state, LayoutOverride&& constraints = {});
-void EndTable();
-bool BeginRow();
-void EndRow();
-void Cell(std::string_view text);
-void Cell(std::function<void()> emit);
+bool BeginTable(GUIApplication& app, Context& context, ID id, views::VirtualTableColumn (&columns)[N], views::TableState& state, LayoutOverride&& constraints = {});
+void EndTable(GUIApplication& app, Context& context);
+bool BeginRow(GUIApplication& app, Context& context);
+void EndRow(GUIApplication& app, Context& context);
+void Cell(GUIApplication& app, Context& context, std::string_view text);
+void Cell(GUIApplication& app, Context& context, std::function<void()> emit);
 ```
 
 ```cpp
-VirtualTableColumn columns[] = {
+views::VirtualTableColumn columns[] = {
     { .column = { .header = "Name", .initialWidth = 160 } },
     { .column = { .header = "Size" } },
 };
-if (BeginTable(tableID, columns, tableState, LayoutOverride{}.Size(400, 200)))
+if (views::BeginTable(*this, viewsContext, tableID, columns, tableState, LayoutOverride{}.Size(400, 200)))
 {
     for (const File& file : files)
     {
-        BeginRow();
-        Cell(file.name);
-        Cell(file.sizeText);
-        EndRow();
+        views::BeginRow(*this, viewsContext);
+        views::Cell(*this, viewsContext, file.name);
+        views::Cell(*this, viewsContext, file.sizeText);
+        views::EndRow(*this, viewsContext);
     }
-    EndTable();
+    views::EndTable(*this, viewsContext);
 }
 ```
 
@@ -194,10 +209,10 @@ if (BeginTable(tableID, columns, tableState, LayoutOverride{}.Size(400, 200)))
 - So everything it captures must stay alive until `EndTable`.
 
 ```cpp
-BeginRow();
-Cell(file.name);
-Cell([this, &file] { Button("Open", [this, &file] { Open(file); }); });
-EndRow();
+views::BeginRow(*this, viewsContext);
+views::Cell(*this, viewsContext, file.name);
+views::Cell(*this, viewsContext, [this, &file] { Button("Open", [this, &file] { Open(file); }); });
+views::EndRow(*this, viewsContext);
 ```
 
 ## VirtualTable
@@ -211,7 +226,7 @@ where building every row each frame would be too slow.
 - The sorted order is kept as a list of row indices. Your data isn't moved.
 
 ```cpp
-void VirtualTable(ID id, TableState& state, std::span<VirtualTableColumn> columns, int totalRowCount,
+void VirtualTable(GUIApplication& app, Context& context, ID id, views::TableState& state, std::span<views::VirtualTableColumn> columns, int totalRowCount,
                   CssPx rowHeight = 0, StyleRef style = {}, LayoutOverride&& constraints = {});
 ```
 
@@ -220,12 +235,12 @@ void VirtualTable(ID id, TableState& state, std::span<VirtualTableColumn> column
   layout can handle.
 
 ```cpp
-std::vector<VirtualTableColumn> columns = {
+std::vector<views::VirtualTableColumn> columns = {
     { .column = { .header = "Name", .initialWidth = 160 },
-      .generateCell  = [this](int row) { Cell(rows[row].name); },
+      .generateCell  = [this](int row) { views::Cell(*this, viewsContext, rows[row].name); },
       .sortAscending = [this](int a, int b) { return rows[a].name < rows[b].name; } },
 };
-VirtualTable(tableID, tableState, columns, int(rows.size()), 0, theme.tableFillStyleRef,
+views::VirtualTable(*this, viewsContext, tableID, tableState, columns, int(rows.size()), 0, views::GetStyles(*this, viewsContext).tableFillStyleRef,
              LayoutOverride::Auto().FlexGrow(1).MinHeight(0));
 ```
 
@@ -244,11 +259,11 @@ such as a row number on the left. Columns are grouped into sections for this:
 columns = {
     // Section 0: always in view
     { .column = { .header = "#", .initialWidth = 60, .locked = true },
-      .generateCell = [this](int row) { Cell(std::to_string(row)); },
-      .sectionId = 0, .sectionSizing = SectionSizing::FitContent },
+      .generateCell = [this](int row) { views::Cell(*this, viewsContext, std::to_string(row)); },
+      .sectionId = 0, .sectionSizing = views::SectionSizing::FitContent },
     // Section 1: scrolls sideways
     { .column = { .header = "Name", .initialWidth = 160 },
-      .generateCell = [this](int row) { Cell(rows[row].name); },
+      .generateCell = [this](int row) { views::Cell(*this, viewsContext, rows[row].name); },
       .sectionId = 1 },
 };
 ```
@@ -267,10 +282,10 @@ Clicking the arrow opens or closes the item without selecting the row. Clicking 
 selects the row.
 
 ```cpp
-void TreeCell(std::string_view text, int depth, TreeOpenRef isOpen, IconID icon = IconID::Invalid,
+void TreeCell(GUIApplication& app, Context& context, std::string_view text, int depth, views::TreeOpenRef isOpen, IconID icon = IconID::Invalid,
               uint32_t ancestorLineMask = 0, bool isLastSibling = true,
               std::string* renameBuffer = nullptr, bool reserveExpander = true);
-void TreeCell(std::string_view text, int depth, bool* isOpen, ...);   // the rest as above
+void TreeCell(GUIApplication& app, Context& context, std::string_view text, int depth, bool* isOpen, ...);   // the rest as above
 ```
 
 `isOpen` says where the item's open state lives:
@@ -282,15 +297,15 @@ void TreeCell(std::string_view text, int depth, bool* isOpen, ...);   // the res
 - Nothing on leaf rows, the rows without children: `nullptr`, or an empty `TreeOpenRef`.
 
 ```cpp
-WalkTreeViewVisibility(rows, visibleIdx, tableState);   // members: std::vector<TreeViewRow> rows; std::vector<int> visibleIdx
-std::vector<VirtualTableColumn> columns = {
+views::WalkTreeViewVisibility(rows, visibleIdx, tableState);   // members: std::vector<views::TreeViewRow> rows; std::vector<int> visibleIdx
+std::vector<views::VirtualTableColumn> columns = {
     { .column = { .header = "Name", .initialWidth = 240 }, .generateCell = [this](int i) {
           const size_t flat = size_t(visibleIdx[i]);
-          const TreeViewRow& r = rows[flat];
-          TreeCell(r.name, r.depth, TreeViewOpenRef(rows, flat, tableState), r.icon, r.ancestorLineMask, r.isLastSibling);
+          const views::TreeViewRow& r = rows[flat];
+          views::TreeCell(*this, viewsContext, r.name, r.depth, views::TreeViewOpenRef(rows, flat, tableState), r.icon, r.ancestorLineMask, r.isLastSibling);
       } },
 };
-VirtualTable(tableID, tableState, columns, int(visibleIdx.size()), 0, {}, LayoutOverride{}.FlexGrow(1));
+views::VirtualTable(*this, viewsContext, tableID, tableState, columns, int(visibleIdx.size()), 0, {}, LayoutOverride{}.FlexGrow(1));
 ```
 
 - Pass the table's state to `WalkTreeViewVisibility`: it shows the rows its `openRows` has
@@ -309,8 +324,8 @@ VirtualTable(tableID, tableState, columns, int(visibleIdx.size()), 0, {}, Layout
 columns = {
     { .column = { .header = "Name", .initialWidth = 240 }, .generateCell = [this](int i) {
           const size_t flat = size_t(visibleIdx[i]);
-          TreeViewRow& r = rows[flat];
-          TreeCell(r.name, r.depth, TreeViewOpenRef(rows, flat, tableState), r.icon, r.ancestorLineMask,
+          views::TreeViewRow& r = rows[flat];
+          views::TreeCell(*this, viewsContext, r.name, r.depth, views::TreeViewOpenRef(rows, flat, tableState), r.icon, r.ancestorLineMask,
                    r.isLastSibling, &r.name);   // a rename writes the new name to r.name
       } },
 };

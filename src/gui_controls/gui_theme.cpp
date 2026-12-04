@@ -129,8 +129,6 @@ namespace tachyon
             };
             treeArrowRight  = registerIcon("tree-arrow-right", R"(<path d="m9 18 6-6-6-6"/>)");
             treeArrowDown   = registerIcon("tree-arrow-down",  R"(<path d="m6 9 6 6 6-6"/>)");
-            sortArrowUpIcon   = registerIcon("sort-arrow-up",   R"(<path d="m18 15-6-6-6 6"/>)");
-            sortArrowDownIcon = registerIcon("sort-arrow-down", R"(<path d="m6 9 6 6 6-6"/>)");
             tabCloseIcon    = registerIcon("tab-close",  R"(<path d="M18 6 6 18"/><path d="m6 6 12 12"/>)");
             menuCheckIcon   = registerIcon("menu-check", R"(<path d="M20 6 9 17l-5-5"/>)");
             boldCheckIcon   = registerIcon("bold-check", R"(<path stroke-width="3.5" d="M20 6 9 17l-5-5"/>)");
@@ -437,7 +435,6 @@ namespace tachyon
         lineYellowStyle    = lineColorFromCSS("--warn", color4f{ 1.0f, 0.8f, 0.2f, 1.0f });
         lineWhiteStyle     = lineColorFromCSS("--text-1", color4f{ 1.0f, 1.0f, 1.0f, 1.0f });
         lineDarkStyle      = lineColorFromCSS("--bg-app", color4f{ 0.1f, 0.1f, 0.1f, 1.0f });
-        treeGuideLineStyle = lineColorFromCSS("--tree-guide", color4f{ 0.5f, 0.5f, 0.5f, 1.0f });
         dividerHoverLineStyle = lineColorFromCSS("--divider-hover", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
         tooltipArrowFill      = lineColorFromCSS("--tooltip-bg", color4f{ 0.16f, 0.18f, 0.22f, 1.0f });
         tooltipArrowLine      = lineColorFromCSS("--tooltip-border", color4f{ 0.21f, 0.24f, 0.28f, 1.0f });
@@ -749,22 +746,9 @@ namespace tachyon
         iconButtonStyleRef                = registerCSS("icon-button");
         iconButtonEndStyleRef             = registerCSS("icon-button-end");
 
-        listViewStyleRef                  = registerCSS("list-view");
-        listItemStyleRef                  = registerCSS("list-item");
-        listItemRowStyleRef               = registerCSS("list-item-row");
         listItemDragKnobHorzStyleRef      = registerCSS("list-item-drag-knob-horz");
         listItemDragKnobVertStyleRef      = registerCSS("list-item-drag-knob-vert");
-        listItemBodyStyleRef              = registerCSS("list-item-body");
-        treeViewStyleRef                  = registerCSS("tree-view");
-        gridViewStyleRef                  = registerCSS("grid-view");
-        gridViewItemStyleRef              = registerCSS("grid-view-item");
-        gridViewScrollStyleRef            = registerCSS("grid-view-scroll");
-        gridViewRowStyleRef               = registerCSS("grid-view-row");
         gridViewListItemStyleRef          = registerCSS("grid-view-list-item");
-        gridViewRenameItemStyleRef        = registerCSS("grid-view-rename-item");
-        gridViewRenameListItemStyleRef    = registerCSS("grid-view-rename-list-item");
-        gridViewRenameIconStyleRef        = registerCSS("grid-view-rename-icon");
-        gridViewRenameEditStyleRef        = registerCSS("grid-view-rename-edit");
         flexFillRowStyleRef               = registerCSS("flex-fill-row");
         flexFillColStyleRef               = registerCSS("flex-fill-col");
         flatButtonStyleRef                = registerCSS("flat-button");
@@ -830,33 +814,6 @@ namespace tachyon
         // -------------------------------------------------------------------------
         // Table styles (row x column data grid)
         // -------------------------------------------------------------------------
-        tableStyleRef                     = registerCSS("table");
-        tableFillStyleRef                 = registerCSS("table-fill");
-        tableHeaderSectionStyleRef        = registerCSS("table-header-section");
-        tableBodiesRowStyleRef            = registerCSS("table-bodies-row");
-        tableScrollableBodyStyleRef       = registerCSS("table-scrollable-body");
-        tableFitContentBodyStyleRef       = registerCSS("table-fit-content-body");
-        tableRowStyleRef                  = registerCSS("table-row");
-        tableRowAltStyleRef               = registerCSS("table-row-alt");
-        tableRowBarStyleRef               = registerCSS("table-row-bar");
-        listRowStyleRef                   = registerCSS("list-row");
-        tableHeaderStyleRef               = registerCSS("table-header");
-        tableHeaderLockedStyleRef         = registerCSS("table-header-locked");
-        tableHeaderEndStyleRef            = registerCSS("table-header-end");
-        tableHeaderLockedEndStyleRef      = registerCSS("table-header-locked-end");
-        tableSizerStyleRef                = registerCSS("table-sizer");
-        tableSeparatorStyleRef            = registerCSS("table-separator");
-        tableCellStyleRef                 = registerCSS("table-cell");
-        tableCellNumberStyleRef           = registerCSS("table-cell-number");
-        tableCellCompactStyleRef          = registerCSS("table-cell-compact");
-        treeTableCellStyleRef             = registerCSS("tree-table-cell");
-        treeTableCellRowModeStyleRef      = registerCSS("tree-table-cell-row-mode");
-        treeTableArrowGlyphStyleRef       = registerCSS("tree-table-arrow-glyph");
-        treeTableIndentStyleRef           = registerCSS("tree-table-indent");
-        treeTableArrowStyleRef            = registerCSS("tree-table-arrow");
-        treeTableIconStyleRef             = registerCSS("tree-table-icon");
-        treeTableTextStyleRef             = registerCSS("tree-table-text");
-        treeTableTextEditStyleRef         = registerCSS("tree-table-text-edit");
 
         // -------------------------------------------------------------------------
         // Window and menu styles from CSS
@@ -929,9 +886,6 @@ namespace tachyon
         tooltipPinRowStyleRef             = registerCSS("tooltip-pin-row");
         tooltipPinTypeStyleRef            = registerCSS("tooltip-pin-type");
         tooltipPinValueStyleRef           = registerCSS("tooltip-pin-value");
-        settingsPageSelectionRef          = registerCSS("settings-page-selection");
-        settingsPageStyleRef              = registerCSS("settings-page");
-        settingsSizerStyleRef             = registerCSS("settings-sizer");
         shortcutButtonStyleRef            = registerCSS("shortcut-button");
         keycapStyleRef                    = registerCSS("keycap");
         shortcutMutedStyleRef             = registerCSS("shortcut-muted");
@@ -941,9 +895,7 @@ namespace tachyon
 
     void GUITheme::ComputeRowMetrics(StyleManager& styleManager, ITextSystem& textSystem)
     {
-        // Measure "Mg" (ascender + descender) in both cell styles; the max gives mixed tables
-        // a uniform row height. Must be real metrics: VirtualTable's spacer math uses it
-        // verbatim, and an estimate makes the max scroll oscillate.
+        // "Mg" (ascender + descender) in `style`, with its padding and border.
         auto measure = [&](StyleRef style) -> int32_t {
             const TextID probeID = textSystem.RegisterText(
                 ID::Invalid(), "Mg", style, ElementState::None);
@@ -953,9 +905,6 @@ namespace tachyon
             if (ls) h += ls->padding.Vertical() + ls->borderWidths.Vertical();
             return std::max<int32_t>(1, h);
         };
-        tableRowHeight = std::max(measure(tableCellStyleRef),
-                                  measure(treeTableCellStyleRef));
-
         // Vector component labels share one width, the widest name with its padding and border.
         axisLabelWidth = 1;
         for (const char* name : { "X", "Y", "Z", "W", "R", "G", "B", "A" })
@@ -968,33 +917,12 @@ namespace tachyon
                 axisLabelWidth = std::max(axisLabelWidth, w);
             }
 
-        // Tree-table cell metrics: the stylesheet owns them; a missing value falls back to the
-        // text line height so it still follows the font.
-        {
-            const TextID probeID = textSystem.RegisterText(
-                ID::Invalid(), "Mg", treeTableTextStyleRef, ElementState::None);
-            const int32_t lineHeight = std::max<int32_t>(1, textSystem.GetTextMeasurement(probeID).minHeight);
-            auto cssWidth = [&](StyleRef s) -> int32_t {
-                const LayoutStyle* ls = styleManager.GetLayoutStyle(s.layoutStyleIndex);
-                return (ls && ls->layoutData.width != LayoutData::kAutoSize) ? ls->layoutData.width : lineHeight;
-            };
-            auto cssIconSize = [&](StyleRef s, int32_t fallback) -> int32_t {
-                const LayoutStyle* ls = styleManager.GetLayoutStyle(s.layoutStyleIndex);
-                return (ls && ls->iconSize > 0) ? static_cast<int32_t>(ls->iconSize) : fallback;
-            };
-            treeTableIndent         = cssWidth(treeTableIndentStyleRef);
-            treeTableExpanderWidth  = cssWidth(treeTableArrowStyleRef);
-            treeTableIconSize       = cssIconSize(treeTableIconStyleRef, lineHeight);
-            treeTableArrowGlyphSize = cssIconSize(treeTableArrowGlyphStyleRef, treeTableIconSize);
-        }
-
-        // Same for the files grid (icon-on-top label line, icon-left list row), so names never clip.
+        // A grid view's list-mode row (icon left of its name), so names never clip.
         auto measureText = [&](StyleRef style) -> int32_t {
             const TextID probeID = textSystem.RegisterText(
                 ID::Invalid(), "Mg", style, ElementState::None);
             return std::max<int32_t>(1, textSystem.GetTextMeasurement(probeID).minHeight);
         };
-        gridViewItemLineHeight = measureText(gridViewItemStyleRef);
         {
             const int32_t      listText = measureText(gridViewListItemStyleRef);
             const LayoutStyle* ls       = styleManager.GetLayoutStyle(gridViewListItemStyleRef.layoutStyleIndex);

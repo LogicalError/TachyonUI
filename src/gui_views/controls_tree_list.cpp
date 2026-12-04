@@ -1,10 +1,11 @@
-#include <gui_controls/gui_application.h>
-#include <gui_controls/gui_tree_utils.h>
+#include <gui_views/gui_views.h>
+#include <gui_views/controls_table_internal.h>
+#include <gui_views/gui_tree_utils.h>
 
 #include <algorithm>
 #include <string>
 
-namespace tachyon
+namespace tachyon::views
 {
 
 
@@ -12,19 +13,19 @@ namespace tachyon
     // Tree/List shared helpers
     // ---------------------------------------------------------------------------
 
-    bool GUIApplication::IsTreeItemSelected(tachyon::ID id, int itemIndex) const
+    bool IsTreeItemSelected(const Context& context, tachyon::ID id, int itemIndex)
     {
-        if (m_treeState.multiSelect)
-            return m_treeState.multiSelect->selectedIDs.count(id) > 0;
-        if (m_treeState.selectedID)
-            return *m_treeState.selectedID == id;
-        if (m_treeState.selectedIndex)
-            return *m_treeState.selectedIndex == itemIndex;
+        if (context.treeState.multiSelect)
+            return context.treeState.multiSelect->selectedIDs.count(id) > 0;
+        if (context.treeState.selectedID)
+            return *context.treeState.selectedID == id;
+        if (context.treeState.selectedIndex)
+            return *context.treeState.selectedIndex == itemIndex;
         return false;
     }
 
 
-    tachyon::TextID GUIApplication::TreeItemRegisterText(tachyon::ID id, std::string_view text, IconID icon, StyleRef style, tachyon::ElementState state)
+    tachyon::TextID TreeItemRegisterText(GUIApplication& app, tachyon::ID id, std::string_view text, IconID icon, StyleRef style, tachyon::ElementState state)
     {
         if (icon != IconID::Invalid)
         {
@@ -32,9 +33,9 @@ namespace tachyon
                 { .type = tachyon::ContentRun::Icon, .iconID = icon, .iconWidth = 16.0f, .iconHeight = 16.0f },
                 { .type = tachyon::ContentRun::Text, .text = text }
             };
-            return textSystem->RegisterRichText(id, runs, style, state);
+            return app.textSystem->RegisterRichText(id, runs, style, state);
         }
-        return textSystem->RegisterText(id, text, style, state);
+        return app.textSystem->RegisterText(id, text, style, state);
     }
 
 
@@ -46,9 +47,9 @@ namespace tachyon
     // which primes the drag alongside selection (Chain stops at its `return true`).
     //
     // Zones: branches use thirds (Before/Inside/After), leaves halves (Before/After).
-    tachyon::EventHandler GUIApplication::MakeTreeRowDragDropHandler(tachyon::ID rowID, bool rowHasChildren, ItemDragDropConfig* dd, bool* isOpen)
+    tachyon::EventHandler MakeTreeRowDragDropHandler(GUIApplication& app, Context& context, tachyon::ID rowID, bool rowHasChildren, ItemDragDropConfig* dd, bool* isOpen)
     {
-        return [this, rowID, rowHasChildren, dd, isOpen](tachyon::ElementEvent&& event) -> bool
+        return [&context, &app, rowID, rowHasChildren, dd, isOpen](tachyon::ElementEvent&& event) -> bool
         {
             if (!dd || dd->payloadType == 0) return false;
 
@@ -57,7 +58,7 @@ namespace tachyon
                 if (dd->dropInsideOnly) return TreeDropPosition::InsideLast;
                 // rect is layout-space - convert cursor through any ancestor
                 // contentTransform first (e.g. a node-view canvas).
-                const int32_t cursorY = event.LocalCursor(elementStorage).y;
+                const int32_t cursorY = event.LocalCursor(app.elementStorage).y;
                 int relY = cursorY - rect.position.y;
                 int h    = rect.size.y;
                 if (h <= 0) return TreeDropPosition::None;
@@ -85,8 +86,8 @@ namespace tachyon
                 case tachyon::EventType::MouseMove:
                 {
                     if ((event.state.buttons & tachyon::MouseButtons::Left) == tachyon::MouseButtons::None) break;
-                    guiStateManager.Drag().UpdateFromInput(event.state);
-                    return guiStateManager.Drag().GetDraggedID() == rowID;
+                    app.guiStateManager.Drag().UpdateFromInput(event.state);
+                    return app.guiStateManager.Drag().GetDraggedID() == rowID;
                 }
                 case tachyon::EventType::DragEnter:
                 case tachyon::EventType::DragOver:
@@ -97,26 +98,26 @@ namespace tachyon
                     // rows that refuse this payload (canDrop).
                     if (event.state.dragSourceID == rowID
                         || (dd->canDrop && !dd->canDrop(event.state.dragPayloadValue, rowID))) {
-                        if (m_treeDropState.targetRowID == rowID) m_treeDropState = {};
+                        if (context.treeDrop.targetRowID == rowID) context.treeDrop = {};
                         return true;
                     }
-                    m_treeDropState.targetRowID  = rowID;
-                    m_treeDropState.position     = computeZone(event.rect->rect);
+                    context.treeDrop.targetRowID  = rowID;
+                    context.treeDrop.position     = computeZone(event.rect->rect);
                     return true;
                 }
                 case tachyon::EventType::DragOut:
                 {
                     if (event.state.dragPayloadType != dd->payloadType) return false;
-                    if (m_treeDropState.targetRowID == rowID) m_treeDropState = {};
+                    if (context.treeDrop.targetRowID == rowID) context.treeDrop = {};
                     return true;
                 }
                 case tachyon::EventType::Drop:
                 {
                     if (event.state.dragPayloadType != dd->payloadType) return false;
-                    if (event.state.dragSourceID == rowID) { m_treeDropState = {}; return true; }
+                    if (event.state.dragSourceID == rowID) { context.treeDrop = {}; return true; }
                     if (dd->canDrop && !dd->canDrop(event.state.dragPayloadValue, rowID))
                     {
-                        m_treeDropState = {};
+                        context.treeDrop = {};
                         return true;
                     }
                     TreeDropPosition pos = event.rect
@@ -124,7 +125,7 @@ namespace tachyon
                         : TreeDropPosition::None;
                     if (pos != TreeDropPosition::None && dd->onReorder)
                         dd->onReorder(event.state.dragPayloadValue, rowID, pos);
-                    m_treeDropState = {};
+                    context.treeDrop = {};
                     return true;
                 }
                 default: break;
@@ -135,16 +136,17 @@ namespace tachyon
 
     // One AddCustomDraw for both the guide line and the drop indicator, so both get the
     // row's overflow:visible clip (AddCustomDrawAfter's tighter clip cuts off edge lines).
-    void GUIApplication::TreeItemRowCustomDraw(const tachyon::ElementRef& rowRef, bool hasArrow, tachyon::ID rowID)
+    void TreeItemRowCustomDraw(GUIApplication& app, Context& context, const tachyon::ElementRef& rowRef, bool hasArrow, tachyon::ID rowID)
     {
-        bool drawGuideLine = (m_treeState.depth > 0);
+        const Styles& styles = GetStyles(app, context);
+        bool drawGuideLine = (context.treeState.depth > 0);
 
         [[maybe_unused]]
         auto result =
-        elementStorage.AddCustomDraw(rowRef,
-            [this, hasArrow, rowID, drawGuideLine,
-             lineColor      = theme.treeGuideLineStyle,
-             indicatorColor = theme.treeDropIndicatorStyle]
+        app.elementStorage.AddCustomDraw(rowRef,
+            [&context, &app, hasArrow, rowID, drawGuideLine,
+             lineColor      = styles.treeGuideLineStyle,
+             indicatorColor = app.theme.treeDropIndicatorStyle]
             (tachyon::CustomDrawContext& ctx)
             {
                 // Span the outer rect so lines are continuous between rows. Coords are
@@ -174,9 +176,9 @@ namespace tachyon
                         tachyon::ElementRef nextSibling = ctx.GetNextSiblingRef(ctx.Ref());
                         int32_t bottom = nextSibling.IsValid() ? topY + h : centerY;
 
-                        int32_t tickRight = left + (hasArrow ? 0 : styleManager.Px(10));
+                        int32_t tickRight = left + (hasArrow ? 0 : app.styleManager.Px(10));
 
-                        tachyon::LineStyle style { .colorStyleIndex = lineColor, .lineWidth = styleManager.Px(1.f) };
+                        tachyon::LineStyle style { .colorStyleIndex = lineColor, .lineWidth = app.styleManager.Px(1.f) };
                         ctx.RenderLine({ lineX, topY },    { lineX,     bottom  }, style);
                         ctx.RenderLine({ lineX, centerY }, { tickRight, centerY }, style);
                     }
@@ -184,17 +186,17 @@ namespace tachyon
 
                 // -------- Drop indicator (when this is the current drop target) --------
                 // A cancelled drag fires neither Drop nor DragOut; gate on the live drag.
-                if (guiStateManager.Drag().IsDragging()
-                    && m_treeDropState.targetRowID == rowID
-                    && m_treeDropState.position != TreeDropPosition::None)
+                if (app.guiStateManager.Drag().IsDragging()
+                    && context.treeDrop.targetRowID == rowID
+                    && context.treeDrop.position != TreeDropPosition::None)
                 {
-                    const int32_t kIndent = styleManager.Px(16);  // one visual indent level
-                    const int32_t thick   = styleManager.Px(3);
+                    const int32_t kIndent = app.styleManager.Px(16);  // one visual indent level
+                    const int32_t thick   = app.styleManager.Px(3);
                     const int32_t half    = thick / 2;         // insets that keep the line inside the row
                     tachyon::LineStyle indStyle { .colorStyleIndex = indicatorColor, .lineWidth = float(thick) };
 
                     // InsideLast -> rectangle around the row (drop as last child).
-                    if (m_treeDropState.position == TreeDropPosition::InsideLast)
+                    if (context.treeDrop.position == TreeDropPosition::InsideLast)
                     {
                         const int32_t leftX  = left;
                         const int32_t rightX = left + w - 1;
@@ -211,7 +213,7 @@ namespace tachyon
                     int32_t lineRight = left + w;
                     int32_t y;
 
-                    switch (m_treeDropState.position)
+                    switch (context.treeDrop.position)
                     {
                         case TreeDropPosition::Before:
                             y = topY + half;
@@ -232,38 +234,38 @@ namespace tachyon
             });
     }
 
-    bool GUIApplication::TreeItemRenameCheck(tachyon::ID bodyID, std::string* renameBuffer, StyleRef textStyle)
+    bool TreeItemRenameCheck(GUIApplication& app, Context& context, tachyon::ID bodyID, std::string* renameBuffer, StyleRef textStyle)
     {
         bool modified = false;
-        guiStateManager.Interaction().SetFocusID(bodyID);
-        guiStateManager.TextEditorFocus().Set(bodyID);
+        app.guiStateManager.Interaction().SetFocusID(bodyID);
+        app.guiStateManager.TextEditorFocus().Set(bodyID);
 
         // Escape cancels the rename; everything else goes to the text box handler.
-        tachyon::EventHandler textHandler = MakeTextBoxHandler(guiStateManager);
+        tachyon::EventHandler textHandler = MakeTextBoxHandler(app.guiStateManager);
         tachyon::EventHandler editHandler =
-            [this, inner = std::move(textHandler)](tachyon::ElementEvent&& event) -> bool
+            [&context, &app, inner = std::move(textHandler)](tachyon::ElementEvent&& event) -> bool
             {
                 if (event.type == tachyon::EventType::KeyDown &&
                     event.state.lastKey == tachyon::KeyCode::Escape)
                 {
-                    (*m_renameSub).Cancel();
+                    context.rename.Cancel();
                     return true;
                 }
                 return inner ? inner(std::move(event)) : false;
             };
 
-        RegisterControl(tachyon::Element{ .id = bodyID, .eventHandler = std::move(editHandler), .styleRef = textStyle },
-            [this, &modified, renameBuffer](tachyon::Element& element)
+        app.RegisterControl(tachyon::Element{ .id = bodyID, .eventHandler = std::move(editHandler), .styleRef = textStyle },
+            [&app, &modified, renameBuffer](tachyon::Element& element)
             {
-                return textSystem->RegisterEditableText(element.id, *renameBuffer, tachyon::TextEditBehavior::None, element.styleRef, element.state, modified);
+                return app.textSystem->RegisterEditableText(element.id, *renameBuffer, tachyon::TextEditBehavior::None, element.styleRef, element.state, modified);
             }, tachyon::LayoutOverride::Auto());
 
         // Skip commit check on first frame - SwitchTextEditor(..., Invalid) from a
         // previous deactivation leaves a stale pending_text_committed.
-        if ((*m_renameSub).firstFrame)
-            (*m_renameSub).firstFrame = false;
+        if (context.rename.firstFrame)
+            context.rename.firstFrame = false;
         else if (modified)
-            (*m_renameSub).Cancel();
+            context.rename.Cancel();
 
         return modified;
     }
@@ -272,31 +274,31 @@ namespace tachyon
     // ListView
     // ---------------------------------------------------------------------------
 
-    bool GUIApplication::BeginListView(ID id, int* selectedIndex, int itemCount,
+    bool BeginListView(GUIApplication& app, Context& context, ID id, int* selectedIndex, int itemCount,
                                     ItemDragDropConfig* dragDrop,
                                     StyleRef style, LayoutOverride&& constraints)
     {
-        m_treeState = {};
-        m_treeState.containerID    = id;
-        m_treeState.selectedIndex  = selectedIndex;
-        m_treeState.totalItemCount = itemCount;
-        m_treeState.dragDrop       = dragDrop;
+        context.treeState = {};
+        context.treeState.containerID    = id;
+        context.treeState.selectedIndex  = selectedIndex;
+        context.treeState.totalItemCount = itemCount;
+        context.treeState.dragDrop       = dragDrop;
 
         tachyon::Element container{};
         container.id       = id;
         container.styleRef = style;
-        container.state    = guiStateManager.GetCurrentState(id);
-        container.eventHandler = [this, selectedIndex, itemCount](ElementEvent&& event) -> bool
+        container.state    = app.guiStateManager.GetCurrentState(id);
+        container.eventHandler = [&app, selectedIndex, itemCount](ElementEvent&& event) -> bool
         {
             switch (event.type)
             {
                 case tachyon::EventType::MouseDown:
                     if (!event.state.LeftPressed()) break;
-                    TakeFocus(guiStateManager, event.id);
+                    TakeFocus(app.guiStateManager, event.id);
                     return true;
                 case tachyon::EventType::KeyDown:
                 {
-                    if ((guiStateManager.GetCurrentState(event.id) & ElementState::Focused) == ElementState::None)
+                    if ((app.guiStateManager.GetCurrentState(event.id) & ElementState::Focused) == ElementState::None)
                         break;
                     if (!selectedIndex) break;
                     switch (event.state.lastKey)
@@ -312,76 +314,77 @@ namespace tachyon
             return false;
         };
 
-        RegisterElement(std::move(container), std::move(constraints));
-        RegisterTabStop(id);
-        VERIFY(elementStorage.BeginChildren());
+        app.RegisterElement(std::move(container), std::move(constraints));
+        app.RegisterTabStop(id);
+        VERIFY(app.elementStorage.BeginChildren());
         return true;
     }
 
-    void GUIApplication::EndListView()
+    void EndListView(GUIApplication& app, Context& context)
     {
-        VERIFY(elementStorage.EndChildren());
-        m_treeState = {};
+        VERIFY(app.elementStorage.EndChildren());
+        context.treeState = {};
     }
 
-    bool GUIApplication::ListItem(ID id, const GUIContent& content, StyleRef style, LayoutOverride&& constraints)
+    bool ListItem(GUIApplication& app, Context& context, ID id, const GUIContent& content, StyleRef style, LayoutOverride&& constraints)
     {
+        const Styles& styles = GetStyles(app, context);
         const IconID           icon = content.icon;
         const std::string_view text = content.text;
-        ShowContentTooltip(id, content);
-        if (m_treeState.containerID == ID::Invalid())
+        app.ShowContentTooltip(id, content);
+        if (context.treeState.containerID == ID::Invalid())
         {
-            ReportMisuse("GUIApplication: ListItem outside a list or tree view (ignored)");
+            app.ReportMisuse("GUIApplication: ListItem outside a list or tree view (ignored)");
             return false;
         }
-        int itemIndex = m_treeState.nextItemIndex++;
-        bool selected = IsTreeItemSelected(id, itemIndex);
+        int itemIndex = context.treeState.nextItemIndex++;
+        bool selected = IsTreeItemSelected(context, id, itemIndex);
 
-        // Capture user-owned pointers; m_treeState is gone by the time handlers run.
-        tachyon::ID containerID    = m_treeState.containerID;
-        int* selectedIndex     = m_treeState.selectedIndex;
-        ItemDragDropConfig* dd = m_treeState.dragDrop;
+        // Capture user-owned pointers; context.treeState is gone by the time handlers run.
+        tachyon::ID containerID    = context.treeState.containerID;
+        int* selectedIndex     = context.treeState.selectedIndex;
+        ItemDragDropConfig* dd = context.treeState.dragDrop;
         const bool dragEnabled = (dd && dd->payloadType != 0);
 
         // Record this item's index so end-of-frame onReorder lambdas can resolve target IDs.
-        // This map is on the Application (not m_treeState) so it survives EndListView.
+        // This map is on the Application (not context.treeState) so it survives EndListView.
         if (dd)
-            m_listItemIndexByID[id] = itemIndex;
+            context.listItemIndexByID[id] = itemIndex;
 
-        if (selected) guiStateManager.Construction().PushSelected();
+        if (selected) app.guiStateManager.Construction().PushSelected();
 
         // ---------------------------------------------------------------------
         // Non-draggable path: single leaf element.
         // ---------------------------------------------------------------------
         if (!dragEnabled)
         {
-            if (style == StyleRef{}) style = theme.listItemStyleRef;
+            if (style == StyleRef{}) style = styles.listItemStyleRef;
 
             tachyon::Element item{};
             item.id       = id;
-            item.state    = guiStateManager.GetCurrentState(id);
+            item.state    = app.guiStateManager.GetCurrentState(id);
             item.styleRef = style;
-            item.textID   = TreeItemRegisterText(id, text, icon, style, item.state);
-            item.eventHandler = [this, containerID, id, itemIndex, selectedIndex](ElementEvent&& event) -> bool
+            item.textID   = TreeItemRegisterText(app, id, text, icon, style, item.state);
+            item.eventHandler = [&app, containerID, id, itemIndex, selectedIndex](ElementEvent&& event) -> bool
             {
                 if (event.type == tachyon::EventType::MouseDown && event.state.LeftPressed())
                 {
                     if (selectedIndex) *selectedIndex = itemIndex;
-                    auto& scrollManagement = guiStateManager.GetScrollManagement(); 
-                    scrollManagement.MakeElementVisibleHierarchically(elementStorage, event.elementRef);
-                    TakeFocus(guiStateManager, containerID);
-                    guiStateManager.Interaction().SetClicked(id);
+                    auto& scrollManagement = app.guiStateManager.GetScrollManagement(); 
+                    scrollManagement.MakeElementVisibleHierarchically(app.elementStorage, event.elementRef);
+                    TakeFocus(app.guiStateManager, containerID);
+                    app.guiStateManager.Interaction().SetClicked(id);
                     return true;
                 }
                 return false;
             };
 
-            auto addRes = elementStorage.Add(std::move(item), std::move(constraints));
+            auto addRes = app.elementStorage.Add(std::move(item), std::move(constraints));
             VERIFY(addRes.status);
-            VERIFY(windowRegistry.Add(addRes.ref));
+            VERIFY(app.windowRegistry.Add(addRes.ref));
 
-            if (selected) guiStateManager.Construction().PopSelected();
-            return guiStateManager.Interaction().HasBeenClicked(id);
+            if (selected) app.guiStateManager.Construction().PopSelected();
+            return app.guiStateManager.Interaction().HasBeenClicked(id);
         }
 
         // ---------------------------------------------------------------------
@@ -398,47 +401,47 @@ namespace tachyon
         // 1) Outer row container.
         tachyon::Element row{};
         row.id       = id;
-        row.state    = guiStateManager.GetCurrentState(id);
-        row.styleRef = theme.listItemRowStyleRef;
+        row.state    = app.guiStateManager.GetCurrentState(id);
+        row.styleRef = styles.listItemRowStyleRef;
         // Row handler: only DragDrop events matter here (from children bubbling up).
         // MouseDown on the row itself (margin area) also just selects.
-        row.eventHandler = [this, containerID, id, itemIndex, selectedIndex](ElementEvent&& event) -> bool
+        row.eventHandler = [&app, containerID, id, itemIndex, selectedIndex](ElementEvent&& event) -> bool
         {
             if (event.type == tachyon::EventType::MouseDown && event.state.LeftPressed())
             {
                 if (selectedIndex) *selectedIndex = itemIndex;
-                auto& scrollManagement = guiStateManager.GetScrollManagement(); 
-                scrollManagement.MakeElementVisibleHierarchically(elementStorage, event.elementRef);
-                TakeFocus(guiStateManager, containerID);
-                guiStateManager.Interaction().SetClicked(id);
+                auto& scrollManagement = app.guiStateManager.GetScrollManagement(); 
+                scrollManagement.MakeElementVisibleHierarchically(app.elementStorage, event.elementRef);
+                TakeFocus(app.guiStateManager, containerID);
+                app.guiStateManager.Interaction().SetClicked(id);
                 return true;
             }
             return false;
         };
         row.eventHandler = tachyon::Chain(std::move(row.eventHandler),
-            MakeTreeRowDragDropHandler(id, /*rowHasChildren=*/false, dd));
+            MakeTreeRowDragDropHandler(app, context, id, /*rowHasChildren=*/false, dd));
 
-        auto rowRes = elementStorage.Add(std::move(row), std::move(constraints));
+        auto rowRes = app.elementStorage.Add(std::move(row), std::move(constraints));
         VERIFY(rowRes.status);
-        VERIFY(windowRegistry.Add(rowRes.ref));
+        VERIFY(app.windowRegistry.Add(rowRes.ref));
 
         // Drop indicator line for this row when it's the current drop target.
-        TreeItemRowCustomDraw(rowRes.ref, /*hasArrow=*/false, id);
+        TreeItemRowCustomDraw(app, context, rowRes.ref, /*hasArrow=*/false, id);
 
-        VERIFY(elementStorage.BeginChildren());
+        VERIFY(app.elementStorage.BeginChildren());
 
         // 2) Drag knob child (leftmost). It captures the mouse on MouseDown, so the drag
         //    must be advanced from its own MouseMove.
         {
             // The parts' IDs under the item's own, so they don't depend on what came before.
-            [[maybe_unused]] const bool pushed = idManager.PushParent(id);
-            tachyon::ID knobID = idManager.AllocateDynamicID("list_drag_knob");
-            if (pushed) (void)idManager.PopParent();
+            [[maybe_unused]] const bool pushed = app.idManager.PushParent(id);
+            tachyon::ID knobID = app.idManager.AllocateDynamicID("list_drag_knob");
+            if (pushed) (void)app.idManager.PopParent();
             tachyon::Element knob{};
             knob.id       = knobID;
-            knob.state    = guiStateManager.GetCurrentState(knobID);
-            knob.styleRef = theme.listItemDragKnobVertStyleRef;
-            knob.eventHandler = [this, rowID = id, itemIndex, selectedIndex, dd](ElementEvent&& event) -> bool
+            knob.state    = app.guiStateManager.GetCurrentState(knobID);
+            knob.styleRef = app.theme.listItemDragKnobVertStyleRef;
+            knob.eventHandler = [&app, rowID = id, itemIndex, selectedIndex, dd](ElementEvent&& event) -> bool
             {
                 switch (event.type)
                 {
@@ -449,10 +452,10 @@ namespace tachyon
                         if (selectedIndex) *selectedIndex = itemIndex;
                         // Focus moves on MouseUp, not here, so grabbing the thumb doesn't
                         // interrupt editing another control.
-                        guiStateManager.Interaction().SetClicked(rowID);
+                        app.guiStateManager.Interaction().SetClicked(rowID);
                         // Prime the drag. Payload = source index (via FindListItemIndex).
                         uintptr_t payloadValue = dd->getPayload ? dd->getPayload(rowID) : 0;
-                        guiStateManager.Drag().Begin(rowID, dd->payloadType, payloadValue,
+                        app.guiStateManager.Drag().Begin(rowID, dd->payloadType, payloadValue,
                                                   event.state.screenPos, std::any(),
                                                   dd->visualizer);
                         return true;
@@ -460,22 +463,22 @@ namespace tachyon
                     case tachyon::EventType::MouseMove:
                     {
                         if ((event.state.buttons & tachyon::MouseButtons::Left) == tachyon::MouseButtons::None) break;
-                        guiStateManager.Drag().UpdateFromInput(event.state);
-                        return guiStateManager.Drag().GetDraggedID() == rowID;
+                        app.guiStateManager.Drag().UpdateFromInput(event.state);
+                        return app.guiStateManager.Drag().GetDraggedID() == rowID;
                     }
                     case tachyon::EventType::MouseUp:
                     {
                         if (!event.state.LeftReleased()) break;
                         // Focus the row's first control, if any; otherwise leave focus alone.
-                        const ElementRef rowRef = elementStorage.GetParentRef(event.elementRef);
+                        const ElementRef rowRef = app.elementStorage.GetParentRef(event.elementRef);
                         if (rowRef.IsValid())
                         {
                             const ID firstControl =
-                                LabelBinding::FindFirstControlInSubtree(elementStorage, rowRef);
+                                LabelBinding::FindFirstControlInSubtree(app.elementStorage, rowRef);
                             // Skip the knob itself in case it is ever flagged as a control.
                             if (firstControl != ID::Invalid() && firstControl != event.id)
                             {
-                                TakeFocus(guiStateManager, firstControl);
+                                TakeFocus(app.guiStateManager, firstControl);
                             }
                         }
                         // Don't consume - the drag system also wants to see MouseUp.
@@ -487,51 +490,51 @@ namespace tachyon
             };
 
             // Grip icon, sized by the knob style's -tachyon-icon-size.
-            knob.textID  = textSystem->RegisterText(knobID, theme.dragHandleIcon, "", knob.styleRef, knob.state);
-            auto knobRes = elementStorage.Add(std::move(knob), LayoutOverride{});
+            knob.textID  = app.textSystem->RegisterText(knobID, app.theme.dragHandleIcon, "", knob.styleRef, knob.state);
+            auto knobRes = app.elementStorage.Add(std::move(knob), LayoutOverride{});
             VERIFY(knobRes.status);
-            VERIFY(windowRegistry.Add(knobRes.ref));
+            VERIFY(app.windowRegistry.Add(knobRes.ref));
         }
 
         // 3) Body child (text + icon, flex-grows to fill the remaining width).
         {
-            [[maybe_unused]] const bool pushed = idManager.PushParent(id);
-            tachyon::ID bodyID = idManager.AllocateDynamicID("list_item_body");
-            if (pushed) (void)idManager.PopParent();
+            [[maybe_unused]] const bool pushed = app.idManager.PushParent(id);
+            tachyon::ID bodyID = app.idManager.AllocateDynamicID("list_item_body");
+            if (pushed) (void)app.idManager.PopParent();
             tachyon::Element body{};
             body.id       = bodyID;
-            body.state    = guiStateManager.GetCurrentState(bodyID);
-            body.styleRef = theme.listItemBodyStyleRef;
-            body.textID   = TreeItemRegisterText(bodyID, text, icon, theme.listItemBodyStyleRef, body.state);
-            body.eventHandler = [this, rowID = id, itemIndex, selectedIndex, containerID](ElementEvent&& event) -> bool
+            body.state    = app.guiStateManager.GetCurrentState(bodyID);
+            body.styleRef = styles.listItemBodyStyleRef;
+            body.textID   = TreeItemRegisterText(app, bodyID, text, icon, styles.listItemBodyStyleRef, body.state);
+            body.eventHandler = [&app, rowID = id, itemIndex, selectedIndex, containerID](ElementEvent&& event) -> bool
             {
                 if (event.type == tachyon::EventType::MouseDown && event.state.LeftPressed())
                 {
                     if (selectedIndex) *selectedIndex = itemIndex;
-                    auto& scrollManagement = guiStateManager.GetScrollManagement(); 
-                    scrollManagement.MakeElementVisibleHierarchically(elementStorage, event.elementRef);
-                    TakeFocus(guiStateManager, containerID);
-                    guiStateManager.Interaction().SetClicked(rowID);
+                    auto& scrollManagement = app.guiStateManager.GetScrollManagement(); 
+                    scrollManagement.MakeElementVisibleHierarchically(app.elementStorage, event.elementRef);
+                    TakeFocus(app.guiStateManager, containerID);
+                    app.guiStateManager.Interaction().SetClicked(rowID);
                     return true;
                 }
                 return false;
             };
 
-            auto bodyRes = elementStorage.Add(std::move(body), LayoutOverride::Auto());
+            auto bodyRes = app.elementStorage.Add(std::move(body), LayoutOverride::Auto());
             VERIFY(bodyRes.status);
-            VERIFY(windowRegistry.Add(bodyRes.ref));
+            VERIFY(app.windowRegistry.Add(bodyRes.ref));
         }
 
-        VERIFY(elementStorage.EndChildren());
+        VERIFY(app.elementStorage.EndChildren());
 
-        if (selected) guiStateManager.Construction().PopSelected();
-        return guiStateManager.Interaction().HasBeenClicked(id);
+        if (selected) app.guiStateManager.Construction().PopSelected();
+        return app.guiStateManager.Interaction().HasBeenClicked(id);
     }
 
-    int GUIApplication::FindListItemIndex(tachyon::ID id) const
+    int FindListItemIndex(const Context& context, tachyon::ID id)
     {
-        auto it = m_listItemIndexByID.find(id);
-        return (it != m_listItemIndexByID.end()) ? it->second : -1;
+        auto it = context.listItemIndexByID.find(id);
+        return (it != context.listItemIndexByID.end()) ? it->second : -1;
     }
 
 
@@ -542,12 +545,12 @@ namespace tachyon
     // scroll, and drag-and-drop live on the supplied TableState.
     // -----------------------------------------------------------------------
 
-    void GUIApplication::RebuildTreeViewIndex(std::vector<TreeViewRow>& rows)
+    void RebuildTreeViewIndex(std::vector<TreeViewRow>& rows)
     {
         TreeUtils::RebuildTreeIndex(rows);
     }
 
-    void GUIApplication::WalkTreeViewVisibility(const std::vector<TreeViewRow>& rows,
+    void WalkTreeViewVisibility(const std::vector<TreeViewRow>& rows,
                                                 const std::unordered_set<tachyon::ID>& openRows,
                                                 std::vector<int>& visibleIdx)
     {
@@ -625,7 +628,7 @@ namespace tachyon
         }
     }
 
-    void GUIApplication::WalkTreeViewVisibility(const std::vector<TreeViewRow>& rows,
+    void WalkTreeViewVisibility(const std::vector<TreeViewRow>& rows,
                                                 std::vector<int>& visibleIdx, TableState& state)
     {
         WalkTreeViewVisibility(rows, state.openRows, visibleIdx);
@@ -646,7 +649,7 @@ namespace tachyon
         }
     }
 
-    void GUIApplication::VirtualTreeView(tachyon::ID id,
+    void VirtualTreeView(GUIApplication& app, Context& context, tachyon::ID id,
                                          std::vector<TreeViewRow>& rows,
                                          std::vector<int>& visibleIdx,
                                          TableState& state,
@@ -654,6 +657,7 @@ namespace tachyon
                                          LayoutOverride&& constraints,
                                          std::string_view header)
     {
+        const Styles& styles = GetStyles(app, context);
         // Rebuild the visible-row list each frame from the expand/collapse state.
         WalkTreeViewVisibility(rows, visibleIdx, state);
 
@@ -665,11 +669,11 @@ namespace tachyon
         VirtualTableColumn cols[] = {
             {
                 { .header = header },
-                [this, &rows, &visibleIdx, &state, anyExpandable](int rowIdx) {
+                [&context, &app, &rows, &visibleIdx, &state, anyExpandable](int rowIdx) {
                     if (rowIdx < 0 || rowIdx >= int(visibleIdx.size())) return;
                     const size_t flat = size_t(visibleIdx[rowIdx]);
                     TreeViewRow& r = rows[flat];
-                    TreeCell(r.name, r.depth,
+                    TreeCell(app, context, r.name, r.depth,
                              TreeViewOpenRef(rows, flat, state),
                              r.icon,
                              r.ancestorLineMask,
@@ -680,14 +684,14 @@ namespace tachyon
             }
         };
 
-        const StyleRef tableStyle = (style != StyleRef{}) ? style : theme.treeViewStyleRef;
+        const StyleRef tableStyle = (style != StyleRef{}) ? style : styles.treeViewStyleRef;
 
         // A tree is a list: rounded rows without stripes, unless the caller picked its own.
         const StyleRef callerRowStyle = state.rowStyle;
         if (callerRowStyle.layoutStyleIndex == LayoutStyleIndex::Invalid)
-            state.rowStyle = theme.listRowStyleRef;
+            state.rowStyle = styles.listRowStyleRef;
         state.showHeaders = !header.empty();
-        VirtualTable(id, state,
+        VirtualTable(app, context, id, state,
                      std::span<VirtualTableColumn>(cols, 1),
                      int(visibleIdx.size()), 0, tableStyle,
                      std::move(constraints));

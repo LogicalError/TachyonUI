@@ -1,5 +1,5 @@
 // Integration tests for Table / VirtualTable event handlers: real headless frames,
-// so BeginTable's handlers fire and the resulting TableState can be checked.
+// so BeginTable's handlers fire and the resulting views::TableState can be checked.
 
 #include <gtest/gtest.h>
 
@@ -7,6 +7,7 @@
 
 #include <gui_core/gui_id.h>
 #include <gui_core/gui_id_manager.h>
+#include <gui_views/gui_views.h>
 
 #include <string>
 #include <vector>
@@ -21,10 +22,11 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            views::Context viewsContext;
 
             // A tiny, stable test dataset. Sortable on all three columns so we can
             // exercise click-to-sort paths and verify the sort-column resolution.
-            tachyon::VirtualTableColumn kColumns[3] = {
+            tachyon::views::VirtualTableColumn kColumns[3] = {
                 { {.header = "Name",  .initialWidth = 120, .minWidth = 40, .maxWidth = 400, .sortable = true } },
                 { {.header = "Type",  .initialWidth = 100, .minWidth = 40, .maxWidth = 400, .sortable = true } },
                 { {.header = "Value", .initialWidth = 140, .minWidth = 40, .maxWidth = 400, .sortable = true } },
@@ -47,10 +49,10 @@ namespace tachyon
 
             // Convenience: render a 3-row, 3-column table. Row IDs are allocated
             // with a fixed seed so selectedRowID stays consistent across frames.
-            void EmitSimpleTable(tachyon::TableState& state)
+            void EmitSimpleTable(tachyon::views::TableState& state)
             {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state, LayoutOverride{}.Size(400, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state, LayoutOverride{}.Size(400, 200)))
                 {
                     static const char* rows[][3] = {
                         { "Position", "float3", "1,2,3" },
@@ -59,13 +61,13 @@ namespace tachyon
                     };
                     for (int r = 0; r < 3; r++)
                     {
-                        app.BeginRow();
-                        app.Cell(rows[r][0]);
-                        app.Cell(rows[r][1]);
-                        app.Cell(rows[r][2]);
-                        app.EndRow();
+                        views::BeginRow(app, viewsContext);
+                        views::Cell(app, viewsContext, rows[r][0]);
+                        views::Cell(app, viewsContext, rows[r][1]);
+                        views::Cell(app, viewsContext, rows[r][2]);
+                        views::EndRow(app, viewsContext);
                     }
-                    app.EndTable();
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             }
@@ -79,7 +81,7 @@ namespace tachyon
         {
             // Driving a single frame is enough to verify the table container and
             // header cells actually land in ElementStorage at sensible rects.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             app.Frame([&] { EmitSimpleTable(state); });
             ASSERT_TRUE(app.HasElement(tableID));
             auto rect = app.GetElementRect(tableID);
@@ -94,9 +96,9 @@ namespace tachyon
         TEST_F(TableIntegrationTest, HeaderAndBodyGapMatchAcrossThemes)
         {
             const auto* headerLs = app.styleManager.GetLayoutStyle(
-                app.theme.tableHeaderSectionStyleRef.layoutStyleIndex);
+                views::GetStyles(app, viewsContext).tableHeaderSectionStyleRef.layoutStyleIndex);
             const auto* bodyLs = app.styleManager.GetLayoutStyle(
-                app.theme.tableScrollableBodyStyleRef.layoutStyleIndex);
+                views::GetStyles(app, viewsContext).tableScrollableBodyStyleRef.layoutStyleIndex);
             ASSERT_NE(headerLs, nullptr);
             ASSERT_NE(bodyLs, nullptr);
             EXPECT_EQ(headerLs->layoutData.grid.column.gap,
@@ -108,14 +110,14 @@ namespace tachyon
         // and no row IDs accumulate.
         TEST_F(TableIntegrationTest, EmptyColumnArrayDoesNotCrash)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             app.Frame([&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID,
-                                   /*columns*/static_cast<tachyon::VirtualTableColumn*>(nullptr),
+                if (views::BeginTable(app, viewsContext, tableID,
+                                   /*columns*/static_cast<tachyon::views::VirtualTableColumn*>(nullptr),
                                    /*columnCount*/0u, state,
                                    LayoutOverride{}.Size(200, 100)))
-                    app.EndTable();
+                    views::EndTable(app, viewsContext);
                 app.EndRootWindow();
             });
             EXPECT_TRUE(app.HasElement(tableID));
@@ -126,11 +128,11 @@ namespace tachyon
         // _orderedRowIDs stays empty.
         TEST_F(TableIntegrationTest, ZeroRowsEmitsHeaderButNoBackdrops)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             app.Frame([&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state, LayoutOverride{}.Size(400, 200)))
-                    app.EndTable();
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state, LayoutOverride{}.Size(400, 200)))
+                    views::EndTable(app, viewsContext);
                 app.EndRootWindow();
             });
             EXPECT_TRUE(app.HasElement(tableID));
@@ -140,7 +142,7 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, ColumnWidthsLazyInitFromDefaults)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             EXPECT_TRUE(state.columnWidths.empty());
             app.Frame([&] { EmitSimpleTable(state); });
             ASSERT_EQ(state.columnWidths.size(), 3u);
@@ -152,7 +154,7 @@ namespace tachyon
         // Column widths are CSS pixels: they follow a live UI scale change.
         TEST_F(TableIntegrationTest, ColumnWidthsFollowTheUIScale)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             app.Frame([&] { EmitSimpleTable(state); });
             app.Frame([&] { EmitSimpleTable(state); });
             auto headerWidth = [&] {
@@ -172,7 +174,7 @@ namespace tachyon
         {
             // Default sortColumn is -1. BeginTable should auto-resolve it to the
             // first sortable column (here, col 0).
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             EXPECT_EQ(state.sortColumn, -1);
             app.Frame([&] { EmitSimpleTable(state); });
             EXPECT_EQ(state.sortColumn, 0);
@@ -181,7 +183,7 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, SortColumnClampsToSortableWhenOutOfRange)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.sortColumn = 99;  // absurd value
             app.Frame([&] { EmitSimpleTable(state); });
             // Clamped back to the first sortable column.
@@ -194,7 +196,7 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, ClickingDifferentColumnHeaderChangesSortColumn)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             // Frame 1 establishes the table (default sort = column 0 asc).
             app.Frame([&] { EmitSimpleTable(state); });
             ASSERT_EQ(state.sortColumn, 0);
@@ -215,7 +217,7 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, ClickingSameColumnHeaderTogglesDirection)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             app.Frame([&] { EmitSimpleTable(state); });
             ASSERT_EQ(state.sortColumn, 0);
             ASSERT_FALSE(state.sortDescending);
@@ -250,7 +252,7 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, ClickingRowSelectsIt)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             app.Frame([&] { EmitSimpleTable(state); });
             EXPECT_EQ(state.selectedRowID, tachyon::ID::Invalid());
 
@@ -276,7 +278,7 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, DraggingHeaderFiresReorderCallback)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             struct { int from = -1, to = -1; int calls = 0; } seen;
             state.onReorderColumns = [&](int f, int t) { seen.from = f; seen.to = t; seen.calls++; };
 
@@ -310,7 +312,7 @@ namespace tachyon
             // When onReorderColumns is set, a simple click (no drag) on a sortable
             // header still toggles sort state - the threshold check distinguishes
             // the gestures.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             bool reorderCalled = false;
             state.onReorderColumns = [&](int, int) { reorderCalled = true; };
 
@@ -333,7 +335,7 @@ namespace tachyon
             // Dragging column 0 past column 2 shifts columns 1 and 2 left by
             // (draggedWidth + column-gap) to open the drop slot, as in
             // BeginReorderableGroup. Checked on the final element rects.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.onReorderColumns = [](int, int) {};  // enable reorder path
 
             app.Frame([&] { EmitSimpleTable(state); });
@@ -377,11 +379,11 @@ namespace tachyon
             // and dragging its header must not fire onReorderColumns no matter
             // how far the user drags. Click-to-sort on a sortable locked column
             // still works.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             int reorderCalls = 0;
             state.onReorderColumns = [&](int, int) { reorderCalls++; };
 
-            tachyon::VirtualTableColumn cols[] = {
+            tachyon::views::VirtualTableColumn cols[] = {
                 { {.header = "Pinned", .initialWidth = 120, .sortable = true, .locked = true } },
                 { {.header = "B",      .initialWidth = 100, .sortable = true } },
                 { {.header = "C",      .initialWidth = 100, .sortable = true } },
@@ -389,12 +391,12 @@ namespace tachyon
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, cols, state, LayoutOverride{}.Size(500, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, cols, state, LayoutOverride{}.Size(500, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("a"); app.Cell("b"); app.Cell("c");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
                 };
@@ -419,11 +421,11 @@ namespace tachyon
         {
             // Locked column at index 0 acts as a left barrier: dragging columns
             // to its left should clamp the insertion index to 1, never 0.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             std::pair<int, int> lastReorder{ -1, -1 };
             state.onReorderColumns = [&](int f, int t) { lastReorder = { f, t }; };
 
-            tachyon::VirtualTableColumn cols[] = {
+            tachyon::views::VirtualTableColumn cols[] = {
                 { {.header = "Pinned", .initialWidth = 80,  .locked = true } },
                 { {.header = "B",      .initialWidth = 100 } },
                 { {.header = "C",      .initialWidth = 100 } },
@@ -431,12 +433,12 @@ namespace tachyon
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, cols, state, LayoutOverride{}.Size(500, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, cols, state, LayoutOverride{}.Size(500, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("a"); app.Cell("b"); app.Cell("c");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
                 };
@@ -463,11 +465,11 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, LockedColumnAtEndPreventsOthersFromMovingPast)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             std::pair<int, int> lastReorder{ -1, -1 };
             state.onReorderColumns = [&](int f, int t) { lastReorder = { f, t }; };
 
-            tachyon::VirtualTableColumn cols[] = {
+            tachyon::views::VirtualTableColumn cols[] = {
                 { {.header = "A",      .initialWidth = 100 } },
                 { {.header = "B",      .initialWidth = 100 } },
                 { {.header = "Pinned", .initialWidth = 80,  .locked = true } },
@@ -475,12 +477,12 @@ namespace tachyon
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, cols, state, LayoutOverride{}.Size(500, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, cols, state, LayoutOverride{}.Size(500, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("a"); app.Cell("b"); app.Cell("c");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
                 };
@@ -508,7 +510,7 @@ namespace tachyon
         {
             // If the drag never crosses another column's edge (target == from),
             // onReorderColumns should be skipped even though a real drag happened.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             int reorderCalls = 0;
             state.onReorderColumns = [&](int, int) { reorderCalls++; };
 
@@ -536,7 +538,7 @@ namespace tachyon
         {
             // During a column drag the header holds mouse capture; Escape reaches it
             // through keyboard-to-capture routing, without moving focus.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             int reorderCalls = 0;
             state.onReorderColumns = [&](int, int) { reorderCalls++; };
 
@@ -571,20 +573,20 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, VirtualTableEmitsOnlyVisibleRows)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             int cellsEmitted = 0;
 
-            tachyon::VirtualTableColumn vcols[] = {
+            tachyon::views::VirtualTableColumn vcols[] = {
                 { {.header = "#",     .initialWidth = 80 },
-                  [&](int rowIdx) { char b[16]; std::snprintf(b, sizeof(b), "%d", rowIdx); app.Cell(b); cellsEmitted++; } },
+                  [&](int rowIdx) { char b[16]; std::snprintf(b, sizeof(b), "%d", rowIdx); views::Cell(app, viewsContext, b); cellsEmitted++; } },
                 { {.header = "Name",  .initialWidth = 160 },
-                  [&](int rowIdx) { (void)rowIdx; app.Cell("row"); cellsEmitted++; } },
+                  [&](int rowIdx) { (void)rowIdx; views::Cell(app, viewsContext, "row"); cellsEmitted++; } },
             };
 
             const int totalRows = 50'000;
             app.Frame([&] {
                 app.BeginRootWindow();
-                app.VirtualTable(tableID, state, vcols, totalRows,
+                views::VirtualTable(app, viewsContext, tableID, state, vcols, totalRows,
                     /*rowHeight*/ 28,
                     /*style*/ StyleRef{}, LayoutOverride{}.Size(400, 200));
                 app.EndRootWindow();
@@ -601,19 +603,19 @@ namespace tachyon
             // A VirtualTable body's intrinsic height is enormous (50 000 rows of
             // spacer). With flex-basis honoured its rect stays the same across frames
             // instead of oscillating with the sampled viewport height.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.internal.lastViewportH = 400;
 
-            tachyon::VirtualTableColumn vcols[] = {
+            tachyon::views::VirtualTableColumn vcols[] = {
                 { {.header = "A", .initialWidth = 80 },
-                  [&](int rowIdx) { (void)rowIdx; app.Cell("a"); } },
+                  [&](int rowIdx) { (void)rowIdx; views::Cell(app, viewsContext, "a"); } },
                 { {.header = "B", .initialWidth = 80 },
-                  [&](int rowIdx) { (void)rowIdx; app.Cell("b"); } },
+                  [&](int rowIdx) { (void)rowIdx; views::Cell(app, viewsContext, "b"); } },
             };
 
             auto build = [&] {
                 app.BeginRootWindow();
-                app.VirtualTable(tableID, state, vcols, /*totalRows*/50'000,
+                views::VirtualTable(app, viewsContext, tableID, state, vcols, /*totalRows*/50'000,
                     /*rowHeight*/28, StyleRef{},
                     LayoutOverride{}.Size(400, 400));
                 app.EndRootWindow();
@@ -640,10 +642,10 @@ namespace tachyon
         {
             // In a table wider than its fixed columns, the last (Fractional) column is
             // at least its initialWidth and absorbs the leftover width.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             // Three columns with configured widths summing to 80+100+120 = 300.
             // Table width 600 -> 300px of leftover width should go to the last col.
-            tachyon::VirtualTableColumn cols[] = {
+            tachyon::views::VirtualTableColumn cols[] = {
                 { {.header = "A", .initialWidth = 80 } },
                 { {.header = "B", .initialWidth = 100 } },
                 { {.header = "C", .initialWidth = 120 } },
@@ -651,14 +653,14 @@ namespace tachyon
 
             app.Frame([&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, cols, state, LayoutOverride{}.Size(600, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, cols, state, LayoutOverride{}.Size(600, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("a");
-                    app.Cell("b");
-                    app.Cell("c");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a");
+                    views::Cell(app, viewsContext, "b");
+                    views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
                 });
@@ -681,8 +683,8 @@ namespace tachyon
             // Symmetric: even when the table is NARROWER than the sum of fixed
             // columns, the last column must not collapse - it uses its configured
             // width as a floor and the outer wrapper handles horizontal overflow.
-            tachyon::TableState state{};
-            tachyon::VirtualTableColumn cols[] = {
+            tachyon::views::TableState state{};
+            tachyon::views::VirtualTableColumn cols[] = {
                 { {.header = "A", .initialWidth = 200 } },
                 { {.header = "B", .initialWidth = 200 } },
                 { {.header = "C", .initialWidth = 200 } },
@@ -691,12 +693,12 @@ namespace tachyon
             // Table width 400 - less than sum of 600.
             app.Frame([&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, cols, state, LayoutOverride{}.Size(400, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, cols, state, LayoutOverride{}.Size(400, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("a"); app.Cell("b"); app.Cell("c");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
                 });
@@ -714,19 +716,19 @@ namespace tachyon
         {
             // The header section must not shrink: the body's huge intrinsic height
             // (50 000 spacer rows) would otherwise squeeze the header to ~0px.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.internal.lastViewportH = 400;
 
-            tachyon::VirtualTableColumn vcols[] = {
+            tachyon::views::VirtualTableColumn vcols[] = {
                 { {.header = "A", .initialWidth = 80 },
-                  [&](int rowIdx) { (void)rowIdx; app.Cell("a"); } },
+                  [&](int rowIdx) { (void)rowIdx; views::Cell(app, viewsContext, "a"); } },
                 { {.header = "B", .initialWidth = 80 },
-                  [&](int rowIdx) { (void)rowIdx; app.Cell("b"); } },
+                  [&](int rowIdx) { (void)rowIdx; views::Cell(app, viewsContext, "b"); } },
             };
 
             auto build = [&] {
                 app.BeginRootWindow();
-                app.VirtualTable(tableID, state, vcols, /*totalRows*/50'000,
+                views::VirtualTable(app, viewsContext, tableID, state, vcols, /*totalRows*/50'000,
                     /*rowHeight*/28, StyleRef{},
                     LayoutOverride{}.Size(400, 400));
                 app.EndRootWindow();
@@ -748,19 +750,19 @@ namespace tachyon
         {
             // Header and body are sibling grids, so scrolling the body leaves the
             // header's Y unchanged.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.internal.lastViewportH = 400;
 
-            tachyon::VirtualTableColumn vcols[] = {
+            tachyon::views::VirtualTableColumn vcols[] = {
                 { {.header = "A", .initialWidth = 80 },
-                  [&](int rowIdx) { (void)rowIdx; app.Cell("a"); } },
+                  [&](int rowIdx) { (void)rowIdx; views::Cell(app, viewsContext, "a"); } },
                 { {.header = "B", .initialWidth = 80 },
-                  [&](int rowIdx) { (void)rowIdx; app.Cell("b"); } },
+                  [&](int rowIdx) { (void)rowIdx; views::Cell(app, viewsContext, "b"); } },
             };
 
             auto build = [&] {
                 app.BeginRootWindow();
-                app.VirtualTable(tableID, state, vcols, /*totalRows*/500,
+                views::VirtualTable(app, viewsContext, tableID, state, vcols, /*totalRows*/500,
                     /*rowHeight*/28, StyleRef{},
                     LayoutOverride{}.Size(400, 400));
                 app.EndRootWindow();
@@ -799,9 +801,9 @@ namespace tachyon
         // room) keeps its scroll position for when it comes back.
         TEST_F(TableIntegrationTest, SqueezedTableKeepsItsScrollPosition)
         {
-            tachyon::TableState state{};
-            tachyon::VirtualTableColumn vcols[] = {
-                { {.header = "A", .initialWidth = 80 }, [&](int) { app.Cell("a"); } },
+            tachyon::views::TableState state{};
+            tachyon::views::VirtualTableColumn vcols[] = {
+                { {.header = "A", .initialWidth = 80 }, [&](int) { views::Cell(app, viewsContext, "a"); } },
             };
             int siblingHeight = 100;
             auto build = [&] {
@@ -810,7 +812,7 @@ namespace tachyon
                 app.BeginVertical(LayoutOverride{}.Height(CssPx(siblingHeight)).NoShrink());
                 app.EndVertical();
                 app.BeginHorizontal(app.theme.flexFillRowStyleRef, LayoutOverride{}.FlexGrow(1));
-                app.VirtualTable(tableID, state, vcols, /*totalRows*/500,
+                views::VirtualTable(app, viewsContext, tableID, state, vcols, /*totalRows*/500,
                     /*rowHeight*/28, StyleRef{}, LayoutOverride{}.FlexGrow(1));
                 app.EndHorizontal();
                 app.EndVertical();
@@ -840,19 +842,19 @@ namespace tachyon
         // rather than estimating from the font size.
         TEST_F(TableIntegrationTest, RowHeightFallbackIsMeasured)
         {
-            const TextID probe = app.textSystem->RegisterText(tachyon::ID::Invalid(), "Mg", app.theme.tableCellStyleRef, tachyon::ElementState::None);
+            const TextID probe = app.textSystem->RegisterText(tachyon::ID::Invalid(), "Mg", views::GetStyles(app, viewsContext).tableCellStyleRef, tachyon::ElementState::None);
             int32_t expected = app.textSystem->GetTextMeasurement(probe).minHeight;
-            if (const auto* ls = app.styleManager.GetLayoutStyle(app.theme.tableCellStyleRef.layoutStyleIndex))
+            if (const auto* ls = app.styleManager.GetLayoutStyle(views::GetStyles(app, viewsContext).tableCellStyleRef.layoutStyleIndex))
                 expected += ls->padding.Vertical() + ls->borderWidths.Vertical();
 
-            app.theme.tableRowHeight = 0;
-            tachyon::TableState state{};
-            tachyon::VirtualTableColumn vcols[] = {
-                { {.header = "A", .initialWidth = 80 }, [&](int) { app.Cell("a"); } },
+            viewsContext.styles.tableRowHeight = 0;   // looked up above
+            tachyon::views::TableState state{};
+            tachyon::views::VirtualTableColumn vcols[] = {
+                { {.header = "A", .initialWidth = 80 }, [&](int) { views::Cell(app, viewsContext, "a"); } },
             };
             app.Frame([&] {
                 app.BeginRootWindow();
-                app.VirtualTable(tableID, state, vcols, 10, /*rowHeight*/0, StyleRef{}, LayoutOverride{}.Size(400, 200));
+                views::VirtualTable(app, viewsContext, tableID, state, vcols, 10, /*rowHeight*/0, StyleRef{}, LayoutOverride{}.Size(400, 200));
                 app.EndRootWindow();
             });
             EXPECT_EQ(state.internal.actualRowHeight, expected);
@@ -862,20 +864,20 @@ namespace tachyon
         {
             // The production viewport-height measurement happens in a custom-draw
             // callback that only runs during RENDER. Our headless harness stops at
-            // layout, so we simulate the sampled height directly on the TableState
+            // layout, so we simulate the sampled height directly on the views::TableState
             // and verify VirtualTable uses it on the next frame.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             int cellsEmitted = 0;
             int* counter = &cellsEmitted;
 
-            tachyon::VirtualTableColumn vcols[] = {
+            tachyon::views::VirtualTableColumn vcols[] = {
                 { {.header = "#",     .initialWidth = 80 },
-                  [&](int rowIdx) { (void)rowIdx; app.Cell("n"); (*counter)++; } },
+                  [&](int rowIdx) { (void)rowIdx; views::Cell(app, viewsContext, "n"); (*counter)++; } },
             };
 
             auto build = [&] {
                 app.BeginRootWindow();
-                app.VirtualTable(tableID, state, vcols, 
+                views::VirtualTable(app, viewsContext, tableID, state, vcols, 
                     /*totalRows*/50'000, /*rowHeight*/28,
                     StyleRef{}, LayoutOverride{}.Size(400, 400));
                 app.EndRootWindow();
@@ -905,7 +907,7 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, DownArrowAdvancesSelectedRow)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             app.Frame([&] { EmitSimpleTable(state); });
             ASSERT_EQ(state.internal.totalRowCount, 3);
 
@@ -937,7 +939,7 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, HomeAndEndJumpToBoundaryRows)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             app.Frame([&] { EmitSimpleTable(state); });
             ASSERT_EQ(state.internal.totalRowCount, 3);
 
@@ -969,23 +971,24 @@ namespace tachyon
         struct PagingTable
         {
             HeadlessGUIApp& app;
+            views::Context& viewsContext;
             tachyon::ID tableID;
-            tachyon::VirtualTableColumn* cols;
+            tachyon::views::VirtualTableColumn* cols;
             size_t colCount;
             int rowCount;
-            void emit(tachyon::TableState& state) const
+            void emit(tachyon::views::TableState& state) const
             {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, cols, colCount, state,
+                if (views::BeginTable(app, viewsContext, tableID, cols, colCount, state,
                                    LayoutOverride{}.Size(400, 200)))
                 {
                     for (int r = 0; r < rowCount; r++)
                     {
-                        app.BeginRow();
-                        app.Cell("a"); app.Cell("b"); app.Cell("c");
-                        app.EndRow();
+                        views::BeginRow(app, viewsContext);
+                        views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                        views::EndRow(app, viewsContext);
                     }
-                    app.EndTable();
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             }
@@ -993,8 +996,8 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, PageDownAdvancesByVisibleRowCount)
         {
-            tachyon::TableState state{};
-            PagingTable t{ app, tableID, kColumns, 3, 30 };
+            tachyon::views::TableState state{};
+            PagingTable t{ app, viewsContext, tableID, kColumns, 3, 30 };
             auto build = [&] { t.emit(state); };
             app.Frame(build);
             // Headless never renders, so simulate the render-time viewport
@@ -1023,8 +1026,8 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, PageUpRetreatsByVisibleRowCount)
         {
-            tachyon::TableState state{};
-            PagingTable t{ app, tableID, kColumns, 3, 30 };
+            tachyon::views::TableState state{};
+            PagingTable t{ app, viewsContext, tableID, kColumns, 3, 30 };
             auto build = [&] { t.emit(state); };
             app.Frame(build);
             state.internal.lastViewportH = 200;   // simulate render-time sampling
@@ -1053,8 +1056,8 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, PageDownStopsAtLastRow)
         {
-            tachyon::TableState state{};
-            PagingTable t{ app, tableID, kColumns, 3, 30 };
+            tachyon::views::TableState state{};
+            PagingTable t{ app, viewsContext, tableID, kColumns, 3, 30 };
             auto build = [&] { t.emit(state); };
             app.Frame(build);
             state.internal.lastViewportH = 200;   // simulate render-time sampling
@@ -1078,8 +1081,8 @@ namespace tachyon
 
         TEST_F(TableIntegrationTest, PageUpStopsAtFirstRow)
         {
-            tachyon::TableState state{};
-            PagingTable t{ app, tableID, kColumns, 3, 30 };
+            tachyon::views::TableState state{};
+            PagingTable t{ app, viewsContext, tableID, kColumns, 3, 30 };
             auto build = [&] { t.emit(state); };
             app.Frame(build);
             state.internal.lastViewportH = 200;   // simulate render-time sampling

@@ -1,12 +1,13 @@
 #include "application.h"
 
 // The showcase's Settings pages and their registration with `showcase.settings`. The panel
-// chrome lives in gui_controls/controls_settings.cpp.
+// chrome lives in gui_views/controls_settings.cpp.
 
 #include <gui_controls/gui_view_state.h>
 #include <gui_core/diagnostics/gui_logging.h>
 #include <gui_core/diagnostics/gui_profiler.h>
 #include <gui_core/gui_version.h>
+#include <gui_views/gui_views.h>
 
 #include <algorithm>
 #include <cmath>
@@ -55,7 +56,7 @@ namespace tachyon
         auto view = std::make_shared<SettingsView>();
         view->ids = &idManager;
         InitSettingsPages(*view);
-        const ID id = CreatePanel(panels, std::move(title), showcase.panelSettingsIcon, [this, view] { RenderSettingsPanel(view->settings); });
+        const ID id = CreatePanel(panels, std::move(title), showcase.panelSettingsIcon, [this, view] { views::RenderSettingsPanel(*this, viewsContext, view->settings); });
         // The page it shows, kept with the layout.
         panels[id].saveState    = [view] { return SaveViewState(view->settings); };
         panels[id].restoreState = [view](std::string_view state) { (void)RestoreViewState(view->settings, state); };
@@ -272,7 +273,7 @@ namespace tachyon
         catRows.clear();
         catRows.reserve(1 + cappedCount);
         {
-            TreeViewRow r{};
+            views::TreeViewRow r{};
             r.id   = allCatID;
             r.name = "All";
             r.icon = tachyon::IconID::Invalid;
@@ -280,13 +281,13 @@ namespace tachyon
         }
         for (uint32_t m = 0; m < cappedCount; m++)
         {
-            TreeViewRow r{};
+            views::TreeViewRow r{};
             r.id   = catIDs[m];
             r.name = commandManager.GetModeName(tachyon::CommandMode(m));
             r.icon = tachyon::IconID::Invalid;
             catRows.push_back(std::move(r));
         }
-        RebuildTreeViewIndex(catRows);
+        views::RebuildTreeViewIndex(catRows);
 
         // Reverse sync (catInternal -> selection) must run before the forward
         // sync: clicks only mutate catInternal, and the forward sync would
@@ -321,7 +322,7 @@ namespace tachyon
 
         const bool allSelected = selection.selectedIDs.count(allCatID) > 0;
 
-        VirtualTreeView(idManager.AllocateDynamicID("shortcutCatTree"),
+        views::VirtualTreeView(*this, viewsContext, idManager.AllocateDynamicID("shortcutCatTree"),
                         catRows, catVisibleIdx, catTableState,
                         shortcutCategoryStyleRef,
                         tachyon::LayoutOverride::Auto().FixedWidth(CssPx(page.categoryWidth)).NoGrow(),
@@ -331,7 +332,7 @@ namespace tachyon
             tachyon::ID sizerID = idManager.AllocateDynamicID("shortcutSizer");
             tachyon::Element sizer{};
             sizer.id       = sizerID;
-            sizer.styleRef = theme.settingsSizerStyleRef;
+            sizer.styleRef = views::GetStyles(*this, viewsContext).settingsSizerStyleRef;
             sizer.state    = guiStateManager.GetCurrentState(sizerID);
             sizer.eventHandler = tachyon::MakeHorizontalSizerHandler(
                 guiStateManager, elementStorage, page.categoryWidth, 100, 400, nullptr, nullptr, false, styleManager.GetUIScale());
@@ -401,7 +402,7 @@ namespace tachyon
             // Command - optional per-command icon shown inline before the name. It takes the
             // width the other columns leave.
             cols[0].column = { .header = "Command", .initialWidth = 180, .minWidth = 80, .maxWidth = 600,
-                               .sizing = ColumnSizing::Stretch };
+                               .sizing = views::ColumnSizing::Stretch };
             cols[0].sortAscending = [this, &page](int a, int b) {
                 const auto& vr   = page.visRows;
                 const auto& cmds = commandManager.GetCommands();
@@ -423,7 +424,7 @@ namespace tachyon
                 const tachyon::IconID icon = e.icon;
                 const tachyon::StyleRef labelStyle = (icon != tachyon::IconID::Invalid)
                     ? theme.iconLabelStyleRef : theme.iconLabelNoIconStyleRef;
-                Cell([this, icon, labelStyle, label = std::move(label)]() {
+                views::Cell(*this, viewsContext, [this, icon, labelStyle, label = std::move(label)]() {
                     const tachyon::ID id = idManager.AllocateDynamicID();
                     tachyon::Element el{};
                     el.id       = id;
@@ -448,7 +449,7 @@ namespace tachyon
             cols[1].generateCell = [this, &page](int rowIdx) {
                 auto& vr = page.visRows;
                 if (rowIdx < 0 || rowIdx >= int(vr.size())) return;
-                Cell(commandManager.GetModeName(tachyon::CommandMode(vr[rowIdx].mode)));
+                views::Cell(*this, viewsContext, commandManager.GetModeName(tachyon::CommandMode(vr[rowIdx].mode)));
             };
 
             // Shortcut - the bound keys as keycaps; a click rebinds them.
@@ -465,7 +466,7 @@ namespace tachyon
                 const uint32_t i = vr[rowIdx].entryIdx;
                 // A click starts a rebind, or cancels the one in progress; while one is, the
                 // cell asks for the keys.
-                Cell([this, i]() {
+                views::Cell(*this, viewsContext, [this, i]() {
                     auto toggleRebind = [this, i]() {
                         if (commandManager.RebindTarget() == CommandManager::IDAt(i))
                             commandManager.CancelRebind();
@@ -492,7 +493,7 @@ namespace tachyon
             cols[3].generateCell = [this, &page](int rowIdx) {
                 auto& vr = page.visRows;
                 if (rowIdx < 0 || rowIdx >= int(vr.size())) return;
-                Cell(commandManager.GetCommands()[vr[rowIdx].entryIdx].IsHeld() ? "Hold" : "Instant");
+                views::Cell(*this, viewsContext, commandManager.GetCommands()[vr[rowIdx].entryIdx].IsHeld() ? "Hold" : "Instant");
             };
         }
 
@@ -517,9 +518,9 @@ namespace tachyon
         }
 
         page.tableState.cellStyle = shortcutCellStyleRef;
-        VirtualTable(idManager.AllocateDynamicID("shortcutTable"),
+        views::VirtualTable(*this, viewsContext, idManager.AllocateDynamicID("shortcutTable"),
                      page.tableState,
-                     std::span<VirtualTableColumn>(active.data(), colCount),
+                     std::span<views::VirtualTableColumn>(active.data(), colCount),
                      int(visRows.size()),
                      /*rowHeight*/0,
                      shortcutTableStyleRef,   // bound to the pane; columns scroll instead of growing the table

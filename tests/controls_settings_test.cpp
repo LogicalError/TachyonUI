@@ -6,6 +6,7 @@
 #include "headless_gui_app.h"
 
 #include <gui_core/elements/gui_element_storage.h>
+#include <gui_views/gui_views.h>
 
 #include <string>
 #include <vector>
@@ -16,18 +17,17 @@ namespace tachyon
 
     namespace
     {
-        // SettingsPanelState is protected on GUIApplication; reach it as an app does.
         class SettingsApp : public HeadlessGUIApp
         {
         public:
-            using SettingsState = GUIApplication::SettingsPanelState;
-            using GUIApplication::RenderSettingsPanel;
+            using SettingsState = views::SettingsPanelState;
         };
 
         class ControlsSettingsTest : public ::testing::Test
         {
         protected:
             SettingsApp app;
+            views::Context viewsContext;
             void SetUp() override { ASSERT_TRUE(app.Initialize()); }
             void TearDown() override { app.Cleanup(); }
 
@@ -55,7 +55,7 @@ namespace tachyon
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    app.RenderSettingsPanel(settings);
+                    views::RenderSettingsPanel(app, viewsContext, settings);
                     app.EndRootWindow();
                 });
             };

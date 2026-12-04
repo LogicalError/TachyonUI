@@ -9,6 +9,7 @@
 #include <gui_controls/gui_application.h>
 #include <gui_core/state/gui_state_manager.h>
 #include <gui_core/state/gui_scroll_management.h>
+#include <gui_views/gui_views.h>
 
 #include <functional>
 
@@ -25,10 +26,11 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            views::Context viewsContext;
             tachyon::ID tableID{};
 
             // 4 columns wider than the body so the H-scrollbar shows up.
-            std::vector<tachyon::VirtualTableColumn> columns;
+            std::vector<tachyon::views::VirtualTableColumn> columns;
 
             void SetUp() override
             {
@@ -37,32 +39,32 @@ namespace tachyon
 
                 columns.clear();
                 columns.push_back({ { .header = "A", .initialWidth = 200, .minWidth = 60, .maxWidth = 400 },
-                                    [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "A%05d", r); app.Cell(b); } });
+                                    [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "A%05d", r); views::Cell(app, viewsContext, b); } });
                 columns.push_back({ { .header = "B", .initialWidth = 200, .minWidth = 60, .maxWidth = 400 },
-                                    [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "B%05d", r); app.Cell(b); } });
+                                    [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "B%05d", r); views::Cell(app, viewsContext, b); } });
                 columns.push_back({ { .header = "C", .initialWidth = 200, .minWidth = 60, .maxWidth = 400 },
-                                    [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "C%05d", r); app.Cell(b); } });
+                                    [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "C%05d", r); views::Cell(app, viewsContext, b); } });
                 columns.push_back({ { .header = "D", .initialWidth = 200, .minWidth = 60, .maxWidth = 400 },
-                                    [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "D%05d", r); app.Cell(b); } });
+                                    [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "D%05d", r); views::Cell(app, viewsContext, b); } });
             }
             void TearDown() override { app.Cleanup(); }
 
             // Body container 400x300; columns total ~800 -> overflow X.
             // 200 rows x ~24 px -> overflow Y.
-            void Emit(tachyon::TableState& state, int rowCount = 200,
+            void Emit(tachyon::views::TableState& state, int rowCount = 200,
                       int width = 400, int height = 300)
             {
                 app.BeginRootWindow();
-                std::span<tachyon::VirtualTableColumn> span(columns.data(), columns.size());
-                app.VirtualTable(tableID, state, span, rowCount, /*rowHeight*/0,
-                                 app.theme.tableStyleRef,
+                std::span<tachyon::views::VirtualTableColumn> span(columns.data(), columns.size());
+                views::VirtualTable(app, viewsContext, tableID, state, span, rowCount, /*rowHeight*/0,
+                                 views::GetStyles(app, viewsContext).tableStyleRef,
                                  LayoutOverride{}.Size(CssPx(width), CssPx(height)));
                 app.EndRootWindow();
             }
 
             // A panel-sized pane holding a mode bar and a 50k-row table, like the showcase's Table panel.
             tachyon::ID paneID = tachyon::ID::Invalid();
-            IntRect EmitInPane(tachyon::TableState& state, StyleRef tableStyle, LayoutOverride&& tableLayout)
+            IntRect EmitInPane(tachyon::views::TableState& state, StyleRef tableStyle, LayoutOverride&& tableLayout)
             {
                 if (paneID == tachyon::ID::Invalid())
                     paneID = app.idManager.CreateStaticID();
@@ -70,15 +72,15 @@ namespace tachyon
                     app.BeginRootWindow();
                     app.BeginArea(paneID, app.theme.emptyVertStyleRef, LayoutOverride{}.Size(530, 400));
                     app.Button(app.idManager.AllocateDynamicID("mode"), "Row", [] {}, LayoutOverride{}.NoGrow().NoShrink());
-                    std::span<tachyon::VirtualTableColumn> span(columns.data(), columns.size());
-                    app.VirtualTable(tableID, state, span, 50000, 0, tableStyle, std::move(tableLayout));
+                    std::span<tachyon::views::VirtualTableColumn> span(columns.data(), columns.size());
+                    views::VirtualTable(app, viewsContext, tableID, state, span, 50000, 0, tableStyle, std::move(tableLayout));
                     app.EndArea();
                     app.EndRootWindow();
                 });
                 return app.GetElementRect(tableID);
             }
 
-            int2 SectionScroll(tachyon::TableState& state, int sectionIdx = 0)
+            int2 SectionScroll(tachyon::views::TableState& state, int sectionIdx = 0)
             {
                 auto& sm = app.guiStateManager.GetScrollManagement();
                 const tachyon::ID id = state.SectionBodyID(sectionIdx);
@@ -90,7 +92,7 @@ namespace tachyon
 
             // Headless skips render, so pin internal.lastViewportH/W and the overflow flags
             // that its custom-draw would set.
-            void PinViewport(tachyon::TableState& state,
+            void PinViewport(tachyon::views::TableState& state,
                              bool xOverflow = true, bool yOverflow = true)
             {
                 state.internal.lastViewportH = 298;
@@ -106,7 +108,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, WheelAtBottomDoesNotOscillate)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -144,7 +146,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, ScrollbarJumpUpdatesRowWindowSameFrame)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -180,7 +182,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, LastRowClearsHorizontalScrollbarAtMaxScroll)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -230,16 +232,16 @@ namespace tachyon
             columns.push_back({ { .header = "Name", .initialWidth = 240, .minWidth = 80, .maxWidth = 600, .locked = true },
                                 [this](int r) {
                                     char b[24]; std::snprintf(b, sizeof(b), "Item%05d", r);
-                                    app.TreeCell(b, /*depth*/0, /*isOpen*/nullptr,
+                                    views::TreeCell(app, viewsContext, b, /*depth*/0, /*isOpen*/nullptr,
                                                  IconID::Invalid, /*ancestorMask*/0,
                                                  /*isLastSibling*/true, /*renameBuffer*/nullptr);
                                 } });
             columns.push_back({ { .header = "Size", .initialWidth = 100, .minWidth = 40, .maxWidth = 200 },
-                                [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "%dKB", r); app.Cell(b); } });
+                                [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "%dKB", r); views::Cell(app, viewsContext, b); } });
             columns.push_back({ { .header = "Type", .initialWidth = 120, .minWidth = 40, .maxWidth = 200 },
-                                [this](int r) { app.Cell((r % 2) ? "File" : "Folder"); } });
+                                [this](int r) { views::Cell(app, viewsContext, (r % 2) ? "File" : "Folder"); } });
 
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -273,7 +275,7 @@ namespace tachyon
         TEST_F(TableVirtualScrollTest, PlainAndTreeCellsRenderAtSameHeight)
         {
             // Plain table.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -286,14 +288,14 @@ namespace tachyon
             columns.push_back({ { .header = "Name", .initialWidth = 240, .minWidth = 80, .maxWidth = 600, .locked = true },
                                 [this](int r) {
                                     char b[24]; std::snprintf(b, sizeof(b), "Item%05d", r);
-                                    app.TreeCell(b, /*depth*/0, /*isOpen*/nullptr,
+                                    views::TreeCell(app, viewsContext, b, /*depth*/0, /*isOpen*/nullptr,
                                                  IconID::Invalid, /*ancestorMask*/0,
                                                  /*isLastSibling*/true, /*renameBuffer*/nullptr);
                                 } });
             columns.push_back({ { .header = "Size", .initialWidth = 100, .minWidth = 40, .maxWidth = 200 },
-                                [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "%d", r); app.Cell(b); } });
+                                [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "%d", r); views::Cell(app, viewsContext, b); } });
 
-            tachyon::TableState state2{};
+            tachyon::views::TableState state2{};
             auto pin2 = [&]{ PinViewport(state2); };
             pin2();
             app.Frame([&]{ Emit(state2); pin2(); });
@@ -306,11 +308,11 @@ namespace tachyon
                 << " px — mixing cell types in one table requires uniform row height";
         }
 
-        // A table's context menu (TableState::contextMenu) opens on a right-click on a row, for
+        // A table's context menu (views::TableState::contextMenu) opens on a right-click on a row, for
         // that row, and on the empty space below the rows, for none (-1).
         TEST_F(TableVirtualScrollTest, ARightClickOpensTheTablesContextMenuForTheRowUnderIt)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             int menuRow = -2;
             state.contextMenu = [this, &menuRow](int row) {
                 menuRow = row;
@@ -339,7 +341,7 @@ namespace tachyon
             EXPECT_EQ(menuRow, -1) << "below the rows: no row";
         }
 
-        // A table's command mode (TableState::commandMode) is the command manager's while the
+        // A table's command mode (views::TableState::commandMode) is the command manager's while the
         // focus is in the table: its shortcuts (Delete) work there and nowhere else.
         TEST_F(TableVirtualScrollTest, ATablesCommandModeIsOnWhileItHasTheFocus)
         {
@@ -347,7 +349,7 @@ namespace tachyon
             const CommandMode mode = app.commandManager.RegisterMode("Table");
             int deletes = 0;
             app.commandManager.RegisterCommand(mode, KeyCode::Delete, KeyModifier::None, [&deletes] { ++deletes; }, "Delete rows");
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.commandMode = mode;
             auto frame = [&] { app.Frame([&] { Emit(state, 3); }); };
             frame();
@@ -376,7 +378,7 @@ namespace tachyon
         // row is as tall as a plain one and the button's text sits where plain text does.
         TEST_F(TableVirtualScrollTest, AFlatButtonCellLinesUpWithPlainCells)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -388,7 +390,7 @@ namespace tachyon
             std::function<void(ElementRef)> findCell = [&](ElementRef ref) {
                 if (!app.elementStorage.IsValidRef(ref)) return;
                 const ElementRect& r = app.elementStorage.GetElementRectUnsafe(ref);
-                if (app.elementStorage.GetElementUnsafe(ref).styleRef == app.theme.tableCellStyleRef &&
+                if (app.elementStorage.GetElementUnsafe(ref).styleRef == views::GetStyles(app, viewsContext).tableCellStyleRef &&
                     r.rect.y == plainRow.y && plainTextY < 0)
                     plainTextY = r.innerRect.y - plainRow.y;
                 const auto children = app.elementStorage.GetChildRange(ref);
@@ -400,12 +402,12 @@ namespace tachyon
 
             const ID buttonID = app.idManager.CreateStaticID();
             columns[0].generateCell = [this, buttonID](int r) {
-                app.Cell([this, buttonID, r]() {
+                views::Cell(app, viewsContext, [this, buttonID, r]() {
                     app.Button(r == 0 ? buttonID : app.idManager.AllocateDynamicID("btn"), "Ctrl S", []() {},
                                app.theme.flatButtonStyleRef);
                 });
             };
-            tachyon::TableState state2{};
+            tachyon::views::TableState state2{};
             auto pin2 = [&]{ PinViewport(state2); };
             pin2();
             app.Frame([&]{ Emit(state2); pin2(); });
@@ -436,7 +438,7 @@ namespace tachyon
         TEST_F(TableVirtualScrollTest, VScrollbarOnlyEmittedWhenContentOverflowsY)
         {
             // No-Y-overflow: pin yOverflow=false. Bar must NOT exist.
-            tachyon::TableState stateA{};
+            tachyon::views::TableState stateA{};
             auto pinA = [&]{ PinViewport(stateA, /*xOverflow*/true, /*yOverflow*/false); };
             pinA();
             app.Frame([&]{ Emit(stateA); pinA(); });
@@ -445,7 +447,7 @@ namespace tachyon
                 << "V-scrollbar must not be emitted when content fits vertically";
 
             // Y-overflow: pin yOverflow=true. Bar must exist.
-            tachyon::TableState stateB{};
+            tachyon::views::TableState stateB{};
             auto pinB = [&]{ PinViewport(stateB, /*xOverflow*/true, /*yOverflow*/true); };
             pinB();
             app.Frame([&]{ Emit(stateB); pinB(); });
@@ -459,7 +461,7 @@ namespace tachyon
         TEST_F(TableVirtualScrollTest, HScrollbarOnlyEmittedWhenAnySectionOverflows)
         {
             // No-overflow: pin xOverflow=false. Bar must NOT exist.
-            tachyon::TableState stateA{};
+            tachyon::views::TableState stateA{};
             auto pinA = [&]{ PinViewport(stateA, /*xOverflow*/false); };
             pinA();
             app.Frame([&]{ Emit(stateA); pinA(); });
@@ -468,7 +470,7 @@ namespace tachyon
                 << "H-scrollbar must not be emitted when no section overflows X";
 
             // Overflow: pin xOverflow=true. Bar must exist.
-            tachyon::TableState stateB{};
+            tachyon::views::TableState stateB{};
             auto pinB = [&]{ PinViewport(stateB, /*xOverflow*/true); };
             pinB();
             app.Frame([&]{ Emit(stateB); pinB(); });
@@ -482,7 +484,7 @@ namespace tachyon
             // Same table with and without X overflow.
 
             // Scenario A: NO X-overflow - flag false, no pad expected.
-            tachyon::TableState stateA{};
+            tachyon::views::TableState stateA{};
             auto pinA = [&]{ PinViewport(stateA, /*xOverflow*/false); };
             pinA();
             app.Frame([&]{ Emit(stateA); pinA(); });
@@ -491,7 +493,7 @@ namespace tachyon
             ASSERT_GT(rangeNoOverflow, 0);
 
             // Scenario B: X-overflow - flag true, pad expected.
-            tachyon::TableState stateB{};
+            tachyon::views::TableState stateB{};
             auto pinB = [&]{ PinViewport(stateB, /*xOverflow*/true); };
             pinB();
             app.Frame([&]{ Emit(stateB); pinB(); });
@@ -512,7 +514,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, HeadersEmittedAfterBodyRowsForCorrectPaintOrder)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -549,7 +551,7 @@ namespace tachyon
         {
             // Render a normal (non-virtual) cell so layout produces a
             // real row height, then compare against theme.tableRowHeight.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -558,10 +560,10 @@ namespace tachyon
             ASSERT_GT(state.internal.totalRowCount, 0);
             const auto rowRect = app.GetElementRect(state.RowIDForIndex(0));
 
-            EXPECT_GT(app.theme.tableRowHeight, 0)
+            EXPECT_GT(views::GetStyles(app, viewsContext).tableRowHeight, 0)
                 << "theme.tableRowHeight must be initialized by ComputeRowMetrics";
-            EXPECT_EQ(app.theme.tableRowHeight, rowRect.h)
-                << "theme.tableRowHeight (" << app.theme.tableRowHeight
+            EXPECT_EQ(views::GetStyles(app, viewsContext).tableRowHeight, rowRect.h)
+                << "theme.tableRowHeight (" << views::GetStyles(app, viewsContext).tableRowHeight
                 << ") must match the actual rendered row height ("
                 << rowRect.h << ") — drift here is what causes scroll "
                 << "oscillation";
@@ -574,7 +576,7 @@ namespace tachyon
         TEST_F(TableVirtualScrollTest, ColumnReorderRespectsHorizontalScroll)
         {
             int reorderFrom = -1, reorderTo = -1;
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.onReorderColumns = [&](int f, int t){ reorderFrom = f; reorderTo = t; };
             auto pin = [&]{ PinViewport(state); };
             pin();
@@ -640,7 +642,7 @@ namespace tachyon
                 return int(app.elementStorage.GetChildrenSpan(ref).size());
             };
 
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.onReorderColumns = [](int, int){};
             auto pin = [&]{ PinViewport(state); };
             pin();
@@ -692,7 +694,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, DraggedColumnPaintsOnTopOfSizers)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.onReorderColumns = [](int, int){};
             auto pin = [&]{ PinViewport(state); };
             pin();
@@ -738,7 +740,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, ColumnDragAutoScrollsNearEdges)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.onReorderColumns = [](int, int){};
             auto pin = [&]{ PinViewport(state); };
             pin();
@@ -801,7 +803,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, KeyboardHomeEndJumpToDatasetBoundsNotVisibleWindow)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -850,7 +852,7 @@ namespace tachyon
         // virtualized window.
         TEST_F(TableVirtualScrollTest, KeyboardUpStepsBeyondVirtualizedTopBuffer)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -891,7 +893,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, SizersStayPresentWhenScrolling)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -929,17 +931,17 @@ namespace tachyon
         {
             columns[0].sortAscending = [](int a, int b) { return a < b; };   // a sortable header, with its chevron
             columns[0].column.locked = true;                                  // a landmark that doesn't move
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.sortColumn = 0;
             state.selectionBar = true;
             state.onReorderColumns = [](int, int) {};
             for (size_t c = 1; c < columns.size(); ++c)
-                columns[c].column.cellStyle = app.theme.tableCellNumberStyleRef;   // numbers, as a data table's
+                columns[c].column.cellStyle = views::GetStyles(app, viewsContext).tableCellNumberStyleRef;   // numbers, as a data table's
             auto emit = [&] {
                 app.BeginRootWindow();
                 app.BeginVertical(app.idManager.AllocateDynamicID("pane"), app.theme.emptyVertStyleRef, LayoutOverride{}.Size(500, 400));
-                std::span<tachyon::VirtualTableColumn> span(columns.data(), columns.size());
-                app.VirtualTable(tableID, state, span, 200, 0, app.theme.tableFillStyleRef,
+                std::span<tachyon::views::VirtualTableColumn> span(columns.data(), columns.size());
+                views::VirtualTable(app, viewsContext, tableID, state, span, 200, 0, views::GetStyles(app, viewsContext).tableFillStyleRef,
                                  LayoutOverride::Auto().FlexGrow(1).MinHeight(0));
                 app.EndVertical();
                 app.EndRootWindow();
@@ -958,26 +960,26 @@ namespace tachyon
         // the header sits over its values; a text column's header stays at the start.
         TEST_F(TableVirtualScrollTest, AHeaderIsAlignedAsItsColumnsCells)
         {
-            columns[1].column.cellStyle = app.theme.tableCellNumberStyleRef;   // right-aligned numbers
+            columns[1].column.cellStyle = views::GetStyles(app, viewsContext).tableCellNumberStyleRef;   // right-aligned numbers
             columns[2].sortAscending = [](int a, int b) { return a < b; };       // sortable
-            columns[2].column.cellStyle = app.theme.tableCellNumberStyleRef;
-            tachyon::TableState state{};
+            columns[2].column.cellStyle = views::GetStyles(app, viewsContext).tableCellNumberStyleRef;
+            tachyon::views::TableState state{};
             app.Frame([&] { Emit(state); });
             app.Frame([&] { Emit(state); });
             auto headerStyle = [&](size_t c) { return app.elementStorage.GetElementUnsafe(columns[c].internal.headerRef).styleRef; };
-            EXPECT_EQ(headerStyle(0), app.theme.tableHeaderLockedStyleRef) << "text: at the start";
-            EXPECT_EQ(headerStyle(1), app.theme.tableHeaderLockedEndStyleRef) << "numbers: at the end";
-            EXPECT_EQ(headerStyle(2), app.theme.tableHeaderEndStyleRef) << "numbers, sortable: at the end";
+            EXPECT_EQ(headerStyle(0), views::GetStyles(app, viewsContext).tableHeaderLockedStyleRef) << "text: at the start";
+            EXPECT_EQ(headerStyle(1), views::GetStyles(app, viewsContext).tableHeaderLockedEndStyleRef) << "numbers: at the end";
+            EXPECT_EQ(headerStyle(2), views::GetStyles(app, viewsContext).tableHeaderEndStyleRef) << "numbers, sortable: at the end";
         }
 
         // With columnSeparators off, a table with headers draws no line between columns that
         // can't be resized; a column that can keeps its sizer, to drag.
         TEST_F(TableVirtualScrollTest, NoSeparatorsLeaveOnlyTheSizersToDrag)
         {
-            columns[0].column.sizing = ColumnSizing::Resizable;
-            columns[1].column.sizing = ColumnSizing::Fixed;
-            columns[2].column.sizing = ColumnSizing::Fixed;
-            tachyon::TableState state{};
+            columns[0].column.sizing = views::ColumnSizing::Resizable;
+            columns[1].column.sizing = views::ColumnSizing::Fixed;
+            columns[2].column.sizing = views::ColumnSizing::Fixed;
+            tachyon::views::TableState state{};
             auto frames = [&] { app.Frame([&] { Emit(state); }); app.Frame([&] { Emit(state); }); };
             frames();
             EXPECT_TRUE(app.HasElement(columns[1].internal.sizerID)) << "separators are on by default";
@@ -995,7 +997,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, KeyboardEndFullyShowsLastRowAboveHScrollbar)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -1043,7 +1045,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, KeyboardUpScrollsSelectedRowBelowStickyHeader)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -1098,7 +1100,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, KeyboardDownScrollsLastVisibleRowAboveHScrollbar)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -1140,7 +1142,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, KeyboardPageDownLandsAboveHScrollbar)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state); };
             pin();
             app.Frame([&]{ Emit(state); pin(); });
@@ -1183,7 +1185,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, KeyboardPageDownClearsHScrollbarWithoutPinningOverflowFlag)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             // Pin only the viewport size; the overflow flag stays false as at dispatch.
             auto pin = [&]{
                 state.internal.lastViewportH = 298;
@@ -1238,7 +1240,7 @@ namespace tachyon
         TEST_F(TableVirtualScrollTest, SortIndicatorFollowsDraggedColumn)
         {
             int reorderFrom = -1, reorderTo = -1;
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             // The caller rotates its columns vector on reorder.
             state.onReorderColumns = [&](int f, int t){
                 reorderFrom = f; reorderTo = t;
@@ -1292,7 +1294,7 @@ namespace tachyon
         TEST_F(TableVirtualScrollTest, TheKeyboardSortsAndMovesColumns)
         {
             for (auto& c : columns) c.column.sortable = true;
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             int reorderFrom = -1, reorderTo = -1;
             state.onReorderColumns = [&](int f, int t) {
                 reorderFrom = f; reorderTo = t;
@@ -1336,7 +1338,7 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, ColumnWidthsFollowDraggedColumn)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.onReorderColumns = [&](int f, int t){
                 if (f == t) return;
                 if (f < t) std::rotate(columns.begin() + f, columns.begin() + f + 1, columns.begin() + t + 1);
@@ -1384,7 +1386,7 @@ namespace tachyon
         // land in the multi-select set (that is what row highlighting reads).
         TEST_F(TableVirtualScrollTest, FollowTailSelectsTheBottomRowWhenSortedAndMultiSelect)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             tachyon::MultiSelectState multi{};
             state.multiSelect = &multi;
             state.followTail  = true;
@@ -1394,17 +1396,17 @@ namespace tachyon
             // Keys ascending by dataset index, sorted descending: the bottom
             // visual row holds dataset row 0.
             const int kRows = 50;
-            std::vector<tachyon::VirtualTableColumn> cols;
+            std::vector<tachyon::views::VirtualTableColumn> cols;
             cols.push_back({
                 .column = { .header = "V", .initialWidth = 200, .minWidth = 60, .maxWidth = 400 },
-                .generateCell  = [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "%d", r); app.Cell(b); },
+                .generateCell  = [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "%d", r); views::Cell(app, viewsContext, b); },
                 .sortAscending = [](int a, int b) { return a < b; },
             });
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    std::span<tachyon::VirtualTableColumn> sp(cols.data(), cols.size());
-                    app.VirtualTable(tableID, state, sp, kRows, 0, app.theme.tableStyleRef,
+                    std::span<tachyon::views::VirtualTableColumn> sp(cols.data(), cols.size());
+                    views::VirtualTable(app, viewsContext, tableID, state, sp, kRows, 0, views::GetStyles(app, viewsContext).tableStyleRef,
                                      LayoutOverride{}.Size(400, 300));
                     app.EndRootWindow();
                 });
@@ -1435,7 +1437,7 @@ namespace tachyon
         // (onto whatever data row then sits there) when rows are added again.
         TEST_F(TableVirtualScrollTest, SelectionPastTheEndIsDroppedWhenRowsShrink)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             tachyon::MultiSelectState multi{};
             auto pin = [&]{ PinViewport(state); };
             app.Frame([&]{ Emit(state, 50); pin(); });
@@ -1452,8 +1454,8 @@ namespace tachyon
         }
 
         // Begin a column drag on column `col` (press + move past the threshold).
-        static void BeginColumnDrag(HeadlessGUIApp& app, tachyon::TableState& state,
-                                    std::vector<tachyon::VirtualTableColumn>& columns, int col,
+        static void BeginColumnDrag(HeadlessGUIApp& app, tachyon::views::TableState& state,
+                                    std::vector<tachyon::views::VirtualTableColumn>& columns, int col,
                                     const std::function<void()>& emit)
         {
             const auto r = app.elementStorage.GetElementRectUnsafe(columns[size_t(col)].internal.headerRef).rect;
@@ -1468,30 +1470,30 @@ namespace tachyon
 
         TEST_F(TableVirtualScrollTest, ColumnDragIsCancelledWhenItsColumnDisappears)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.onReorderColumns = [](int, int) {};
             auto pin  = [&]{ PinViewport(state); };
             auto emit = [&]{ Emit(state); pin(); };
             app.Frame(emit);
             app.Frame(emit);
             BeginColumnDrag(app, state, columns, 1, emit);
-            ASSERT_TRUE(app.m_columnDrag.IsDragging());
+            ASSERT_TRUE(viewsContext.columnDrag.IsDragging());
 
             columns.resize(1);   // the dragged column (and the ones after it) went away
             app.Frame(emit);
-            EXPECT_FALSE(app.m_columnDrag.IsDragging());
+            EXPECT_FALSE(viewsContext.columnDrag.IsDragging());
         }
 
         TEST_F(TableVirtualScrollTest, ColumnDragIsCancelledAfterTheTableWasHidden)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             state.onReorderColumns = [](int, int) {};
             auto pin  = [&]{ PinViewport(state); };
             auto emit = [&]{ Emit(state); pin(); };
             app.Frame(emit);
             app.Frame(emit);
             BeginColumnDrag(app, state, columns, 1, emit);
-            ASSERT_TRUE(app.m_columnDrag.IsDragging());
+            ASSERT_TRUE(viewsContext.columnDrag.IsDragging());
 
             // The table is not emitted while the button is released elsewhere.
             auto empty = [&]{ app.BeginRootWindow(); app.EndRootWindow(); };
@@ -1500,30 +1502,30 @@ namespace tachyon
             app.Frame(empty);
 
             app.Frame(emit);
-            EXPECT_FALSE(app.m_columnDrag.IsDragging());
+            EXPECT_FALSE(viewsContext.columnDrag.IsDragging());
         }
 
         TEST_F(TableVirtualScrollTest, SortAscendingBuildsPermutationAndKeepsSelection)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
 
             // Dataset whose index order isn't its sorted order.
             std::vector<int> data = { 30, 10, 50, 20, 40 };
 
-            std::vector<tachyon::VirtualTableColumn> sortedColumns;
+            std::vector<tachyon::views::VirtualTableColumn> sortedColumns;
             sortedColumns.push_back({
                 .column = { .header = "V", .initialWidth = 200, .minWidth = 60, .maxWidth = 400 },
                 .generateCell  = [this, &data](int r) {
-                    char b[16]; std::snprintf(b, sizeof(b), "%d", data[r]); app.Cell(b);
+                    char b[16]; std::snprintf(b, sizeof(b), "%d", data[r]); views::Cell(app, viewsContext, b);
                 },
                 .sortAscending = [&data](int a, int b) { return data[a] < data[b]; },
             });
 
             auto emitSorted = [&]{
                 app.BeginRootWindow();
-                std::span<tachyon::VirtualTableColumn> sp(sortedColumns.data(), sortedColumns.size());
-                app.VirtualTable(tableID, state, sp, int(data.size()), 0,
-                                 app.theme.tableStyleRef,
+                std::span<tachyon::views::VirtualTableColumn> sp(sortedColumns.data(), sortedColumns.size());
+                views::VirtualTable(app, viewsContext, tableID, state, sp, int(data.size()), 0,
+                                 views::GetStyles(app, viewsContext).tableStyleRef,
                                  LayoutOverride{}.Size(400, 300));
                 app.EndRootWindow();
             };
@@ -1577,12 +1579,12 @@ namespace tachyon
         // ---------------------------------------------------------------
         TEST_F(TableVirtualScrollTest, ColumnWithoutSortLambdaDoesNotBuildPermutation)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
 
-            std::vector<tachyon::VirtualTableColumn> noLambdaCols;
+            std::vector<tachyon::views::VirtualTableColumn> noLambdaCols;
             noLambdaCols.push_back({
                 .column = { .header = "X", .initialWidth = 200, .minWidth = 60, .maxWidth = 400, .sortable = true },
-                .generateCell = [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "%d", r); app.Cell(b); },
+                .generateCell = [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "%d", r); views::Cell(app, viewsContext, b); },
                 // sortAscending intentionally omitted
             });
 
@@ -1590,9 +1592,9 @@ namespace tachyon
             state.sortDescending = true;
             app.Frame([&]{
                 app.BeginRootWindow();
-                std::span<tachyon::VirtualTableColumn> sp(noLambdaCols.data(), noLambdaCols.size());
-                app.VirtualTable(tableID, state, sp, 10, 0,
-                                 app.theme.tableStyleRef,
+                std::span<tachyon::views::VirtualTableColumn> sp(noLambdaCols.data(), noLambdaCols.size());
+                views::VirtualTable(app, viewsContext, tableID, state, sp, 10, 0,
+                                 views::GetStyles(app, viewsContext).tableStyleRef,
                                  LayoutOverride{}.Size(400, 300));
                 app.EndRootWindow();
             });
@@ -1610,24 +1612,24 @@ namespace tachyon
         TEST_F(TableVirtualScrollTest, TreeCellPopulatesHasChildrenForBranches)
         {
             bool branchOpen = true;
-            std::vector<tachyon::VirtualTableColumn> cols;
+            std::vector<tachyon::views::VirtualTableColumn> cols;
             cols.push_back({ { .header = "Name", .initialWidth = 240, .minWidth = 80, .maxWidth = 600 },
                              [&](int r) {
                                  if (r == 0)
-                                     app.TreeCell("Branch", /*depth*/0, &branchOpen,
+                                     views::TreeCell(app, viewsContext, "Branch", /*depth*/0, &branchOpen,
                                                   IconID::Invalid, 0, true, nullptr);
                                  else
-                                     app.TreeCell("Leaf", /*depth*/1, /*isOpen*/nullptr,
+                                     views::TreeCell(app, viewsContext, "Leaf", /*depth*/1, /*isOpen*/nullptr,
                                                   IconID::Invalid, 0, true, nullptr);
                              } });
 
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state, /*xOverflow*/false, /*yOverflow*/false); };
             auto emit = [&]{
                 app.BeginRootWindow();
-                std::span<tachyon::VirtualTableColumn> sp(cols.data(), cols.size());
-                app.VirtualTable(tableID, state, sp, 2, 0,
-                                 app.theme.tableStyleRef,
+                std::span<tachyon::views::VirtualTableColumn> sp(cols.data(), cols.size());
+                views::VirtualTable(app, viewsContext, tableID, state, sp, 2, 0,
+                                 views::GetStyles(app, viewsContext).tableStyleRef,
                                  LayoutOverride{}.Size(400, 200));
                 app.EndRootWindow();
             };
@@ -1648,22 +1650,22 @@ namespace tachyon
         TEST_F(TableVirtualScrollTest, TreeCellIconDoubleClickTogglesBranch)
         {
             bool branchOpen = false;
-            std::vector<tachyon::VirtualTableColumn> cols;
+            std::vector<tachyon::views::VirtualTableColumn> cols;
             cols.push_back({ { .header = "Name", .initialWidth = 240, .minWidth = 80, .maxWidth = 600 },
                              [&](int r) {
                                  (void)r;
                                  // A valid icon so the hittable icon element is emitted.
-                                 app.TreeCell("Branch", /*depth*/0, &branchOpen,
-                                              app.theme.sortArrowDownIcon, 0, true, nullptr);
+                                 views::TreeCell(app, viewsContext, "Branch", /*depth*/0, &branchOpen,
+                                              views::GetStyles(app, viewsContext).sortArrowDownIcon, 0, true, nullptr);
                              } });
 
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto pin = [&]{ PinViewport(state, false, false); };
             auto emit = [&]{
                 app.BeginRootWindow();
-                std::span<tachyon::VirtualTableColumn> sp(cols.data(), cols.size());
-                app.VirtualTable(tableID, state, sp, 1, 0,
-                                 app.theme.tableStyleRef,
+                std::span<tachyon::views::VirtualTableColumn> sp(cols.data(), cols.size());
+                views::VirtualTable(app, viewsContext, tableID, state, sp, 1, 0,
+                                 views::GetStyles(app, viewsContext).tableStyleRef,
                                  LayoutOverride{}.Size(400, 200));
                 app.EndRootWindow();
             };
@@ -1689,14 +1691,14 @@ namespace tachyon
     
         // A resizable column's sizer takes the hover (it highlights like other dividers),
         // rather than the header cell under it.
-        std::vector<tachyon::ID> SelectionBars(const HeadlessGUIApp& app)
+        std::vector<tachyon::ID> SelectionBars(HeadlessGUIApp& app, views::Context& viewsContext)
         {
             std::vector<tachyon::ID> bars;
             const auto& storage = app.elementStorage;
             for (auto it = storage.TopDownDepthScanBegin(); it != storage.TopDownDepthScanEnd(); ++it)
                 for (const tachyon::Element& e : it->GetChildren(storage))
-                    if (e.styleRef.visualBoxStyleIndex == app.theme.tableRowBarStyleRef.visualBoxStyleIndex
-                        && e.styleRef.layoutStyleIndex == app.theme.tableRowBarStyleRef.layoutStyleIndex)
+                    if (e.styleRef.visualBoxStyleIndex == views::GetStyles(app, viewsContext).tableRowBarStyleRef.visualBoxStyleIndex
+                        && e.styleRef.layoutStyleIndex == views::GetStyles(app, viewsContext).tableRowBarStyleRef.layoutStyleIndex)
                         bars.push_back(e.id);
             return bars;
         }
@@ -1704,14 +1706,14 @@ namespace tachyon
         // With selectionBar on, a selected row has an accent bar on its left, over its cells.
         TEST_F(TableVirtualScrollTest, ASelectedRowHasAnAccentBar)
         {
-            tachyon::TableState state;
+            tachyon::views::TableState state;
             state.selectionBar = true;
             app.Frame([&] { Emit(state); });
             state.selectedRowID = state.RowIDInRange(3);
             ASSERT_NE(state.selectedRowID, tachyon::ID::Invalid());
             app.Frame([&] { Emit(state); });
 
-            const std::vector<tachyon::ID> bars = SelectionBars(app);
+            const std::vector<tachyon::ID> bars = SelectionBars(app, viewsContext);
             ASSERT_EQ(bars.size(), 1u) << "one bar, on the selected row";
 
             const IntRect bar = app.GetElementRect(bars[0]);
@@ -1724,31 +1726,31 @@ namespace tachyon
 
         TEST_F(TableVirtualScrollTest, TablesHaveNoSelectionBarByDefault)
         {
-            tachyon::TableState state;
+            tachyon::views::TableState state;
             app.Frame([&] { Emit(state); });
             state.selectedRowID = state.RowIDInRange(3);
             app.Frame([&] { Emit(state); });
-            EXPECT_TRUE(SelectionBars(app).empty());
+            EXPECT_TRUE(SelectionBars(app, viewsContext).empty());
         }
 
         // A table's own row style replaces the striped pair on every row.
         TEST_F(TableVirtualScrollTest, ARowStyleReplacesTheStripes)
         {
-            tachyon::TableState state;
-            state.rowStyle = app.theme.tableRowBarStyleRef;   // any style will do
+            tachyon::views::TableState state;
+            state.rowStyle = views::GetStyles(app, viewsContext).tableRowBarStyleRef;   // any style will do
             app.Frame([&] { Emit(state); });
             for (int row : { 0, 1 })
             {
                 const auto ref = app.elementStorage.FindElementRefByID(state.RowIDInRange(row));
                 ASSERT_TRUE(ref.IsValid());
                 EXPECT_EQ(app.elementStorage.GetElementUnsafe(ref).styleRef.visualBoxStyleIndex,
-                          app.theme.tableRowBarStyleRef.visualBoxStyleIndex) << row;
+                          views::GetStyles(app, viewsContext).tableRowBarStyleRef.visualBoxStyleIndex) << row;
             }
         }
 
         TEST_F(TableVirtualScrollTest, AColumnSizerTakesTheHover)
         {
-            tachyon::TableState state;
+            tachyon::views::TableState state;
             app.Frame([&] { Emit(state); });
             const tachyon::ID sizer = columns[0].internal.sizerID;
             ASSERT_TRUE(app.HasElement(sizer));
@@ -1763,7 +1765,7 @@ namespace tachyon
         // A column sizer runs the table's full height, not a sliver at its top.
         TEST_F(TableVirtualScrollTest, AColumnSizerRunsTheTablesHeight)
         {
-            tachyon::TableState state;
+            tachyon::views::TableState state;
             app.Frame([&] { Emit(state); });
             app.Frame([&] { Emit(state); });
             const tachyon::ID sizer = columns[0].internal.sizerID;
@@ -1780,8 +1782,8 @@ namespace tachyon
         // Filling its panel, the table stays inside it and scrolls.
         TEST_F(TableVirtualScrollTest, AManyRowTableFillingItsPanelStaysInsideIt)
         {
-            tachyon::TableState state;
-            const IntRect table = EmitInPane(state, app.theme.tableFillStyleRef, LayoutOverride::Auto().FlexGrow(1).MinHeight(0));
+            tachyon::views::TableState state;
+            const IntRect table = EmitInPane(state, views::GetStyles(app, viewsContext).tableFillStyleRef, LayoutOverride::Auto().FlexGrow(1).MinHeight(0));
             const IntRect pane  = app.GetElementRect(paneID);
             EXPECT_GT(table.h, 100);
             EXPECT_GE(table.y, pane.y);
@@ -1793,26 +1795,26 @@ namespace tachyon
         // own ID and gets its clicks. No element shares an ID by accident.
         TEST_F(TableVirtualScrollTest, AWidgetInARowKeepsTheRowHoveredAndGetsItsClicks)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             std::vector<ID> buttonIDs(5);
             for (ID& id : buttonIDs) id = app.idManager.CreateStaticID();
             int clicked = -1;
-            std::vector<tachyon::VirtualTableColumn> cols;
+            std::vector<tachyon::views::VirtualTableColumn> cols;
             cols.push_back({
                 .column = { .header = "Eye", .initialWidth = 60, .minWidth = 60, .maxWidth = 60, .interactiveContent = true },
                 .generateCell = [&](int r) {
-                    app.Cell([&, r] { app.Button(buttonIDs[size_t(r)], "o", [&clicked, r] { clicked = r; }); });
+                    views::Cell(app, viewsContext, [&, r] { app.Button(buttonIDs[size_t(r)], "o", [&clicked, r] { clicked = r; }); });
                 },
             });
             cols.push_back({
                 .column = { .header = "Name", .initialWidth = 200, .minWidth = 60, .maxWidth = 400 },
-                .generateCell = [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "Row %d", r); app.Cell(b); },
+                .generateCell = [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "Row %d", r); views::Cell(app, viewsContext, b); },
             });
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    std::span<tachyon::VirtualTableColumn> sp(cols.data(), cols.size());
-                    app.VirtualTable(tableID, state, sp, int(buttonIDs.size()), 0, app.theme.tableStyleRef,
+                    std::span<tachyon::views::VirtualTableColumn> sp(cols.data(), cols.size());
+                    views::VirtualTable(app, viewsContext, tableID, state, sp, int(buttonIDs.size()), 0, views::GetStyles(app, viewsContext).tableStyleRef,
                                      LayoutOverride{}.Size(400, 300));
                     app.EndRootWindow();
                 });

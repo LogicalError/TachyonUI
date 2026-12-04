@@ -13,6 +13,7 @@
 #include <gui_core/state/gui_state_atomic_values.h>
 #include <gui_core/state/gui_state_manager.h>
 #include <gui_core/gui_id_manager.h>
+#include <gui_views/gui_views.h>
 
 #include "headless_gui_app.h"
 
@@ -55,6 +56,7 @@ namespace tachyon
     TEST(ColorContextTest, AThemeLoadDropsEveryHeldStyle)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         color::Context context;
         color::GetStyles(app, context);   // looked up at this load
@@ -80,6 +82,7 @@ namespace tachyon
     TEST(SwatchSlotsTest, AThemeReloadDropsTheirStyles)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID swatch = ID{ .value{ .integer = 42 } };
         app.Frame([&] { app.BeginRootWindow(); app.AppColorStyle(swatch, color4f{ 1, 0, 0, 1 }); app.EndRootWindow(); });
@@ -104,6 +107,7 @@ namespace tachyon
     TEST(LabelGroupSubsystemTest, OnPreConstructResetsTransientsButKeepsPersistent)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         auto ctx = MakeCtx(app);
 
@@ -141,6 +145,7 @@ namespace tachyon
     TEST(LabelGroupSubsystemTest, OnPostConstructClearsEdgeHoveredOnlyWhenNotHoveredOrDragging)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         auto ctx = MakeCtx(app);
 
@@ -186,6 +191,7 @@ namespace tachyon
     TEST(LabelGroupSubsystemTest, NonResizableAutoSizesLabelWidthFromAccumulator)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         auto ctx = MakeCtx(app);
 
@@ -226,6 +232,7 @@ namespace tachyon
     TEST(LabelGroupSubsystemTest, GetActiveGroupReturnsNullOutsideNestingDepth)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -245,6 +252,7 @@ namespace tachyon
     TEST(LabelGroupSubsystemTest, IsBalancedTracksStack)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -274,6 +282,7 @@ namespace tachyon
     TEST(ButtonGroupSubsystemTest, EveryItemTakesTheItemStyle)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -293,6 +302,7 @@ namespace tachyon
     TEST(ButtonGroupSubsystemTest, GetActiveReturnsNullOutsideStack)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -312,6 +322,7 @@ namespace tachyon
     {
         // The solo-style revert must no-op on an Invalid firstRef, not dereference it.
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -330,6 +341,7 @@ namespace tachyon
     TEST(ButtonGroupSubsystemTest, IsBalancedTracksBothStacks)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
 
         FramePipeline pipeline;
@@ -350,7 +362,7 @@ namespace tachyon
 
 
     // ---------------------------------------------------------------------
-    // RenameSubsystem - verify the Start/Cancel state machine.
+    // views::RenameState - verify the Start/Cancel state machine.
     //
     // Start writes all four fields atomically (targetID, isActive,
     // firstFrame, editBuffer) and seeds the buffer text. Cancel resets the
@@ -358,18 +370,18 @@ namespace tachyon
     // buffer contents, since the caller still owns the string.
     // ---------------------------------------------------------------------
 
-    TEST(RenameSubsystemTest, DefaultStateIsInactive)
+    TEST(RenameStateTest, DefaultStateIsInactive)
     {
-        RenameSubsystem r;
+        views::RenameState r;
         EXPECT_EQ(r.targetID, tachyon::ID::Invalid());
         EXPECT_FALSE(r.isActive);
         EXPECT_FALSE(r.firstFrame);
         EXPECT_EQ(r.editBuffer, nullptr);
     }
 
-    TEST(RenameSubsystemTest, StartSetsAllFieldsAndSeedsBuffer)
+    TEST(RenameStateTest, StartSetsAllFieldsAndSeedsBuffer)
     {
-        RenameSubsystem r;
+        views::RenameState r;
         std::string buf = "old text";
         tachyon::ID id{};
         id.value.dynamicParts.mode      = tachyon::IDMode::Static;
@@ -384,9 +396,9 @@ namespace tachyon
         EXPECT_EQ(buf, "new seed");   // seed text overwrites prior contents
     }
 
-    TEST(RenameSubsystemTest, CancelResetsStateButLeavesBufferContents)
+    TEST(RenameStateTest, CancelResetsStateButLeavesBufferContents)
     {
-        RenameSubsystem r;
+        views::RenameState r;
         std::string buf;
         tachyon::ID id{};
         id.value.dynamicParts.mode      = tachyon::IDMode::Static;
@@ -468,6 +480,7 @@ namespace tachyon
     TEST(ListViewItemIndexTest, SecondListInFrameKeepsFirstListsIndices)
     {
         GUITest::HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID listA = app.idManager.CreateStaticID();
         const ID listB = app.idManager.CreateStaticID();
@@ -480,22 +493,22 @@ namespace tachyon
 
         app.Frame([&] {
             app.BeginRootWindow();
-            if (app.BeginListView(listA, &selA, 2, &dd))
+            if (views::BeginListView(app, viewsContext, listA, &selA, 2, &dd))
             {
-                app.ListItem(itemA0, "a0", LayoutOverride{});
-                app.ListItem(itemA1, "a1", LayoutOverride{});
-                app.EndListView();
+                views::ListItem(app, viewsContext, itemA0, "a0", LayoutOverride{});
+                views::ListItem(app, viewsContext, itemA1, "a1", LayoutOverride{});
+                views::EndListView(app, viewsContext);
             }
-            if (app.BeginListView(listB, &selB, 1, &dd))
+            if (views::BeginListView(app, viewsContext, listB, &selB, 1, &dd))
             {
-                app.ListItem(itemB0, "b0", LayoutOverride{});
-                app.EndListView();
+                views::ListItem(app, viewsContext, itemB0, "b0", LayoutOverride{});
+                views::EndListView(app, viewsContext);
             }
             app.EndRootWindow();
         });
 
-        EXPECT_EQ(app.FindListItemIndex(itemA1), 1);
-        EXPECT_EQ(app.FindListItemIndex(itemB0), 0);
+        EXPECT_EQ(views::FindListItemIndex(viewsContext, itemA1), 1);
+        EXPECT_EQ(views::FindListItemIndex(viewsContext, itemB0), 0);
         app.Cleanup();
     }
 
@@ -508,6 +521,7 @@ namespace tachyon
     TEST(WidgetBalanceTest, BeginAreaWithoutEndAreaIsSurvived)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         app.Frame([&]{
@@ -526,6 +540,7 @@ namespace tachyon
     TEST(WidgetBalanceTest, EndAreaWithoutBeginAreaIsSurvived)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         app.Frame([&]{

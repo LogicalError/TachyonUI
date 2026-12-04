@@ -1,3 +1,4 @@
+#include <gui_views/gui_views.h>
 // Event-handler builders attached by BeginTable / BeginRow:
 //   - BuildTableContainerHandler: MouseDown (focus), MouseScroll (routed to the
 //     section body under the cursor), KeyDown (keyboard nav).
@@ -7,27 +8,27 @@
 // Cell-emission: controls_table_cells.cpp. Structural emission:
 // controls_table.cpp. Shared helpers: controls_table_internal.h.
 
-#include "controls_table_internal.h"
+#include <gui_views/controls_table_internal.h>
 
 #include <gui_core/layout/gui_layout_helpers.h>
 
 #include <algorithm>
 
-namespace tachyon
+namespace tachyon::views
 {
-    using namespace tachyon::TableInternal;
+    using namespace tachyon::views::TableInternal;
 
-    tachyon::EventHandler GUIApplication::BuildTableContainerHandler(TableState* state,
+    tachyon::EventHandler BuildTableContainerHandler(GUIApplication& app, Context& context, TableState* state,
                                                                  tachyon::ID /*containerID*/)
     {
         TableState* statePtr = state;
-        return [this, statePtr](ElementEvent&& event) -> bool
+        return [&context, &app, statePtr](ElementEvent&& event) -> bool
         {
             switch (event.type)
             {
                 case tachyon::EventType::MouseDown:
                     if (!event.state.LeftPressed()) break;
-                    TakeFocus(guiStateManager, event.id);
+                    TakeFocus(app.guiStateManager, event.id);
                     return true;
 
                 case tachyon::EventType::MouseScroll:
@@ -37,7 +38,7 @@ namespace tachyon
                     // gets mirrored across all sections by MirrorTableScroll.
                     const int n = statePtr->internal.sectionCount;
                     if (n <= 0) break;
-                    const float step = styleManager.Px(kWheelScrollStep);
+                    const float step = app.styleManager.Px(kWheelScrollStep);
                     const int2 delta {
                         static_cast<int32_t>(event.state.scroll.x * step),
                         static_cast<int32_t>(event.state.scroll.y * step)
@@ -47,13 +48,13 @@ namespace tachyon
                     tachyon::ID targetBodyID = tachyon::ID::Invalid();
                     // Compare against rect coords in layout space - convert the
                     // screen cursor through any ancestor contentTransform first.
-                    const int2 localCursor = event.LocalCursor(elementStorage);
+                    const int2 localCursor = event.LocalCursor(app.elementStorage);
                     for (int i = 0; i < n; i++)
                     {
                         const tachyon::ID id = statePtr->SectionBodyID(i);
-                        auto ref = elementStorage.FindElementRefByID(id);
+                        auto ref = app.elementStorage.FindElementRefByID(id);
                         if (!ref.IsValid()) continue;
-                        const auto& r = elementStorage.GetElementRectUnsafe(ref).rect;
+                        const auto& r = app.elementStorage.GetElementRectUnsafe(ref).rect;
                         if (localCursor.x >= r.x && localCursor.x < r.x + r.w
                          && localCursor.y >= r.y && localCursor.y < r.y + r.h)
                         {
@@ -64,11 +65,11 @@ namespace tachyon
                     if (targetBodyID == tachyon::ID::Invalid())
                         targetBodyID = statePtr->SectionBodyID(0);
 
-                    auto bodyRef = elementStorage.FindElementRefByID(targetBodyID);
+                    auto bodyRef = app.elementStorage.FindElementRefByID(targetBodyID);
                     if (!bodyRef.IsValid()) return false;
-                    const auto& bodyRect = elementStorage.GetElementRectUnsafe(bodyRef);
+                    const auto& bodyRect = app.elementStorage.GetElementRectUnsafe(bodyRef);
 
-                    auto& scrollManagement = guiStateManager.GetScrollManagement();
+                    auto& scrollManagement = app.guiStateManager.GetScrollManagement();
                     auto handle = scrollManagement.GetOrCreateScrollOffsetHandle(targetBodyID);
                     const int2 offset = scrollManagement.GetScrollOffset(handle);
                     const int2 requested { offset.x + delta.x, offset.y + delta.y };
@@ -120,9 +121,9 @@ namespace tachyon
                         {
                             const tachyon::ID sid = statePtr->SectionBodyID(i);
                             if (sid == tachyon::ID::Invalid()) continue;
-                            auto sref = elementStorage.FindElementRefByID(sid);
+                            auto sref = app.elementStorage.FindElementRefByID(sid);
                             if (!sref.IsValid()) continue;
-                            const auto& sr = elementStorage.GetElementRectUnsafe(sref);
+                            const auto& sr = app.elementStorage.GetElementRectUnsafe(sref);
                             if (sr.contentBounds.w > sr.innerRect.w)
                             {
                                 hOverflow = true;
@@ -131,13 +132,13 @@ namespace tachyon
                         }
                     }
                     const int32_t hPadKb = hOverflow
-                        ? theme.scrollbarThickness : 0;
+                        ? app.theme.scrollbarThickness : 0;
                     const int32_t headerRowH = statePtr->internal.hasHeaders ? rh : 0;
                     const int     rowsPerPage = std::max(1, (innerH - headerRowH - hPadKb) / rh);
                     // First fully visible row, from the body's scroll-Y.
                     int firstFullVis = 0;
                     {
-                        auto& sm = guiStateManager.GetScrollManagement();
+                        auto& sm = app.guiStateManager.GetScrollManagement();
                         const auto h = sm.GetScrollOffsetHandle(statePtr->internal.bodyID);
                         if (sm.IsScrollOffsetHandleValid(h))
                             firstFullVis = std::max(0, -sm.GetScrollOffset(h).y / rh);
@@ -183,7 +184,7 @@ namespace tachyon
                             {
                                 const auto* info = statePtr->FindTreeRow(statePtr->selectedRowID);
                                 if (info && info->isOpen)
-                                    { info->isOpen.Toggle(); guiStateManager.Interaction().SuppressHover(); return true; }
+                                    { info->isOpen.Toggle(); app.guiStateManager.Interaction().SuppressHover(); return true; }
                             }
                             return false;
                         case tachyon::KeyCode::F2:
@@ -192,10 +193,10 @@ namespace tachyon
                                 const auto* info = statePtr->FindTreeRow(statePtr->selectedRowID);
                                 if (info && info->renameBuf)
                                 {
-                                    (*m_renameSub).Start(statePtr->selectedRowID,
+                                    context.rename.Start(statePtr->selectedRowID,
                                                         info->renameBuf,
                                                         info->renameSeed);
-                                    guiStateManager.Interaction().SuppressHover();
+                                    app.guiStateManager.Interaction().SuppressHover();
                                     return true;
                                 }
                             }
@@ -206,7 +207,7 @@ namespace tachyon
                             {
                                 const auto* info = statePtr->FindTreeRow(statePtr->selectedRowID);
                                 const bool isOpenBranch = (info && info->isOpen.IsOpen());
-                                if (isOpenBranch) { info->isOpen.SetOpen(false); guiStateManager.Interaction().SuppressHover(); return true; }
+                                if (isOpenBranch) { info->isOpen.SetOpen(false); app.guiStateManager.Interaction().SuppressHover(); return true; }
                                 if (info && info->depth > 0)
                                 {
                                     // Walk back to the parent (nearest shallower row);
@@ -214,7 +215,7 @@ namespace tachyon
                                     const int myDepth = info->depth;
                                     for (int i = idx - 1; i >= 0; --i)
                                     {
-                                        const tachyon::ID prevID = idManager.GetSubID(
+                                        const tachyon::ID prevID = app.idManager.GetSubID(
                                             statePtr->internal.rowsRangeID, static_cast<uint32_t>(i));
                                         const auto* sib = statePtr->FindTreeRow(prevID);
                                         if (!sib) break;  // outside emit window
@@ -230,10 +231,10 @@ namespace tachyon
                                 const auto* info = statePtr->FindTreeRow(statePtr->selectedRowID);
                                 if (info && info->isOpen)
                                 {
-                                    if (!info->isOpen.IsOpen()) { info->isOpen.SetOpen(true); guiStateManager.Interaction().SuppressHover(); return true; }
+                                    if (!info->isOpen.IsOpen()) { info->isOpen.SetOpen(true); app.guiStateManager.Interaction().SuppressHover(); return true; }
                                     if (idx + 1 < totalRows)
                                     {
-                                        const tachyon::ID childID = idManager.GetSubID(
+                                        const tachyon::ID childID = app.idManager.GetSubID(
                                             statePtr->internal.rowsRangeID, static_cast<uint32_t>(idx + 1));
                                         const auto* child = statePtr->FindTreeRow(childID);
                                         if (child && child->depth == info->depth + 1)
@@ -253,7 +254,7 @@ namespace tachyon
                     tachyon::ID newID = tachyon::ID::Invalid();
                     if (next != idx && next >= 0 && next < totalRows)
                     {
-                        newID = idManager.GetSubID(statePtr->internal.rowsRangeID,
+                        newID = app.idManager.GetSubID(statePtr->internal.rowsRangeID,
                                                    static_cast<uint32_t>(next));
                     }
                     if (newID != tachyon::ID::Invalid() && newID != statePtr->selectedRowID)
@@ -275,9 +276,9 @@ namespace tachyon
                     }
                     if (changed)
                     {
-                        guiStateManager.Interaction().SuppressHover();
-                        tachyon::ElementRef rowRef = elementStorage.FindElementRefByID(statePtr->selectedRowID);
-                        auto& scrollManagement = guiStateManager.GetScrollManagement();
+                        app.guiStateManager.Interaction().SuppressHover();
+                        tachyon::ElementRef rowRef = app.elementStorage.FindElementRefByID(statePtr->selectedRowID);
+                        auto& scrollManagement = app.guiStateManager.GetScrollManagement();
 
                         // Scroll the row clear of the sticky header (top) and the
                         // H-scrollbar overlay (bottom, when shown).
@@ -285,16 +286,16 @@ namespace tachyon
                             ? std::max<int32_t>(1, statePtr->internal.actualRowHeight)
                             : 0;
                         const int32_t hPad    = hOverflow
-                            ? theme.scrollbarThickness : 0;
+                            ? app.theme.scrollbarThickness : 0;
                         if (rowRef != tachyon::ElementRef::Invalid())
                         {
                             // Inflate the target by the header (top) and scrollbar (bottom).
-                            const auto& rrect = elementStorage.GetElementRectUnsafe(rowRef).rect;
+                            const auto& rrect = app.elementStorage.GetElementRectUnsafe(rowRef).rect;
                             tachyon::IntRect target = rrect;
                             target.y -= headerH;
                             target.h += headerH + hPad;
                             scrollManagement.MakeRectVisibleHierarchically(
-                                elementStorage, target, rowRef);
+                                app.elementStorage, target, rowRef);
                         }
                         else if (statePtr->internal.rowsRangeID != tachyon::ID::Invalid()
                                  && statePtr->internal.actualRowHeight > 0
@@ -320,9 +321,9 @@ namespace tachyon
                             {
                                 const tachyon::ID sid = statePtr->SectionBodyID(i);
                                 if (sid == tachyon::ID::Invalid()) continue;
-                                auto sref = elementStorage.FindElementRefByID(sid);
+                                auto sref = app.elementStorage.FindElementRefByID(sid);
                                 if (!sref.IsValid()) continue;
-                                const auto& srect = elementStorage.GetElementRectUnsafe(sref);
+                                const auto& srect = app.elementStorage.GetElementRectUnsafe(sref);
 
                                 auto h = scrollManagement.GetOrCreateScrollOffsetHandle(sid);
                                 const int2 cur = scrollManagement.GetScrollOffset(h);
@@ -367,10 +368,10 @@ namespace tachyon
     // One row-backdrop handler shared by every row; the row ID is the event's
     // element ID. With state->rowDragDrop set it also handles drag-and-drop with
     // Before/Inside/After zones (same contract as MakeTreeRowDragDropHandler).
-    tachyon::EventHandler GUIApplication::BuildRowBackdropHandler(TableState* state,
+    tachyon::EventHandler BuildRowBackdropHandler(GUIApplication& app, Context& context, TableState* state,
                                                               tachyon::ID containerID)
     {
-        return [this, state, containerID](ElementEvent&& event) -> bool
+        return [&context, &app, state, containerID](ElementEvent&& event) -> bool
         {
             const tachyon::ID rowID = event.id;
             ItemDragDropConfig* dd = state->rowDragDrop;
@@ -405,7 +406,7 @@ namespace tachyon
                                 for (int v = firstVis; v <= lastVis; ++v)
                                 {
                                     const int ds = state->VisualToDataset(v);
-                                    ms.selectedIDs.insert(idManager.GetSubID(
+                                    ms.selectedIDs.insert(app.idManager.GetSubID(
                                         state->internal.rowsRangeID, static_cast<uint32_t>(ds)));
                                 }
                             }
@@ -451,7 +452,7 @@ namespace tachyon
                     if (dd->dropInsideOnly) return TreeDropPosition::InsideLast;
                     // rect is in layout space - convert cursor through any
                     // ancestor contentTransform first.
-                    const int32_t cursorY = event.LocalCursor(elementStorage).y;
+                    const int32_t cursorY = event.LocalCursor(app.elementStorage).y;
                     int relY = cursorY - rect.position.y;
                     int h    = rect.size.y;
                     if (h <= 0) return TreeDropPosition::None;
@@ -502,17 +503,17 @@ namespace tachyon
                     if (state->internal.sectionCount <= 0) return;
                     const tachyon::ID body0 = state->SectionBodyID(0);
                     if (body0 == tachyon::ID::Invalid()) return;
-                    auto bodyRef = elementStorage.FindElementRefByID(body0);
+                    auto bodyRef = app.elementStorage.FindElementRefByID(body0);
                     if (!bodyRef.IsValid()) return;
-                    const auto& bodyRect = elementStorage.GetElementRectUnsafe(bodyRef);
-                    const int kEdgeZoneHeight     = styleManager.Px(30);
-                    const int kAutoScrollPerEvent = styleManager.Px(12);
+                    const auto& bodyRect = app.elementStorage.GetElementRectUnsafe(bodyRef);
+                    const int kEdgeZoneHeight     = app.styleManager.Px(30);
+                    const int kAutoScrollPerEvent = app.styleManager.Px(12);
                     const int32_t headerH = state->internal.hasHeaders
                         ? std::max<int32_t>(0, state->internal.actualRowHeight) : 0;
                     const int32_t hPad    = state->internal.anyHorzOverflow
-                        ? theme.scrollbarThickness : 0;
+                        ? app.theme.scrollbarThickness : 0;
                     // bodyRect.innerRect is layout-space - convert cursor too.
-                    const int32_t mouseY    = event.LocalCursor(elementStorage).y;
+                    const int32_t mouseY    = event.LocalCursor(app.elementStorage).y;
                     const int32_t innerTop  = bodyRect.innerRect.y + headerH;
                     const int32_t innerBot  = bodyRect.innerRect.y + bodyRect.innerRect.h - hPad;
                     int32_t scrollDelta = 0;
@@ -522,15 +523,15 @@ namespace tachyon
                         scrollDelta = -kAutoScrollPerEvent;
                     if (scrollDelta == 0) return;
 
-                    auto& sm = guiStateManager.GetScrollManagement();
+                    auto& sm = app.guiStateManager.GetScrollManagement();
                     const int n = state->internal.sectionCount;
                     for (int i = 0; i < n; i++)
                     {
                         const tachyon::ID sid = state->SectionBodyID(i);
                         if (sid == tachyon::ID::Invalid()) continue;
-                        auto sref = elementStorage.FindElementRefByID(sid);
+                        auto sref = app.elementStorage.FindElementRefByID(sid);
                         if (!sref.IsValid()) continue;
-                        const auto& srect = elementStorage.GetElementRectUnsafe(sref);
+                        const auto& srect = app.elementStorage.GetElementRectUnsafe(sref);
                         auto h = sm.GetOrCreateScrollOffsetHandle(sid);
                         const int2 cur = sm.GetScrollOffset(h);
                         const int2 requested { cur.x, cur.y + scrollDelta };
@@ -544,12 +545,12 @@ namespace tachyon
                     case tachyon::EventType::MouseMove:
                     {
                         if ((event.state.buttons & tachyon::MouseButtons::Left) == tachyon::MouseButtons::None) break;
-                        guiStateManager.Drag().UpdateFromInput(event.state);
+                        app.guiStateManager.Drag().UpdateFromInput(event.state);
                         // A real drag cancels the deferred click selection: the drag manager has
                         // decided it, so the press is a drag at any distance.
-                        if (guiStateManager.Drag().GetDraggedID() == rowID)
+                        if (app.guiStateManager.Drag().GetDraggedID() == rowID)
                             state->internal.pendingRowClick.Move(event, 0);
-                        return guiStateManager.Drag().GetDraggedID() == rowID;
+                        return app.guiStateManager.Drag().GetDraggedID() == rowID;
                     }
                     case tachyon::EventType::DragEnter:
                     case tachyon::EventType::DragOver:
@@ -562,33 +563,33 @@ namespace tachyon
                         if (event.state.dragSourceID == rowID
                             || (dd->canDrop && !dd->canDrop(event.state.dragPayloadValue, rowID)))
                         {
-                            if (m_treeDropState.targetRowID == rowID) m_treeDropState = {};
+                            if (context.treeDrop.targetRowID == rowID) context.treeDrop = {};
                             return true;
                         }
                         const DropTarget target = resolveTarget(computeZone(event.rect->rect));
                         if (target.rowID == event.state.dragSourceID)   // right above the dragged row: it stays
                         {
-                            m_treeDropState = {};
+                            context.treeDrop = {};
                             return true;
                         }
-                        m_treeDropState.targetRowID  = target.rowID;
-                        m_treeDropState.position     = target.position;
-                        m_treeDropState.targetDepth  = target.depth;
+                        context.treeDrop.targetRowID  = target.rowID;
+                        context.treeDrop.position     = target.position;
+                        context.treeDrop.targetDepth  = target.depth;
                         return true;
                     }
                     case tachyon::EventType::DragOut:
                     {
                         if (event.state.dragPayloadType != dd->payloadType) return false;
-                        if (m_treeDropState.targetRowID == rowID) m_treeDropState = {};
+                        if (context.treeDrop.targetRowID == rowID) context.treeDrop = {};
                         return true;
                     }
                     case tachyon::EventType::Drop:
                     {
                         if (event.state.dragPayloadType != dd->payloadType) return false;
-                        if (event.state.dragSourceID == rowID) { m_treeDropState = {}; return true; }
+                        if (event.state.dragSourceID == rowID) { context.treeDrop = {}; return true; }
                         if (dd->canDrop && !dd->canDrop(event.state.dragPayloadValue, rowID))
                         {
-                            m_treeDropState = {};
+                            context.treeDrop = {};
                             return true;
                         }
                         const DropTarget target = resolveTarget(event.rect
@@ -596,7 +597,7 @@ namespace tachyon
                             : TreeDropPosition::None);
                         if (target.position != TreeDropPosition::None && dd->onReorder)
                             dd->onReorder(event.state.dragPayloadValue, target.rowID, target.position);
-                        m_treeDropState = {};
+                        context.treeDrop = {};
                         return true;
                     }
                     default: break;
@@ -626,7 +627,7 @@ namespace tachyon
             // next frame's TreeItemRenameCheck moves focus to the editor.
             if (hasRename && ctrlShift)
             {
-                (*m_renameSub).Start(rowID, info->renameBuf, info->renameSeed);
+                context.rename.Start(rowID, info->renameBuf, info->renameSeed);
                 state->internal.rowClickTracker.Reset();
                 return true;
             }
@@ -638,14 +639,14 @@ namespace tachyon
                 {
                     state->onRowDoubleClick(rowID);
                     state->internal.rowClickTracker.Reset();
-                    if (!(*m_renameSub).firstFrame) (*m_renameSub).Cancel();
+                    if (!context.rename.firstFrame) context.rename.Cancel();
                     return true;
                 }
                 if (info && info->isOpen)
                 {
                     info->isOpen.Toggle();
                     state->internal.rowClickTracker.Reset();
-                    if (!(*m_renameSub).firstFrame) (*m_renameSub).Cancel();
+                    if (!context.rename.firstFrame) context.rename.Cancel();
                     return true;
                 }
             }
@@ -658,26 +659,26 @@ namespace tachyon
                 && dblMs >= std::max(500.0f, DoubleClickMilliseconds()) && dblMs < 3000.0f
                 && !dragDropEnabled)
             {
-                (*m_renameSub).Start(rowID, info->renameBuf, info->renameSeed);
+                context.rename.Start(rowID, info->renameBuf, info->renameSeed);
                 state->internal.rowClickTracker.Reset();
                 return true;
             }
 
             // Plain click cancels rename (not on its activation frame).
-            if (!(*m_renameSub).firstFrame) (*m_renameSub).Cancel();
+            if (!context.rename.firstFrame) context.rename.Cancel();
 
-            TakeFocus(guiStateManager, containerID);
-            guiStateManager.Interaction().SetClicked(rowID);
+            TakeFocus(app.guiStateManager, containerID);
+            app.guiStateManager.Interaction().SetClicked(rowID);
 
             if (dragDropEnabled)
             {
                 // Defer selection to MouseUp so a drag doesn't select the source row.
-                state->internal.pendingRowClick.Press(event, elementStorage, guiStateManager, event.state.modifiers,
+                state->internal.pendingRowClick.Press(event, app.elementStorage, app.guiStateManager, event.state.modifiers,
                                                       { .focus = false, .capture = false });
 
                 // Prime a drag (inlined: Chain stops at our `return true`).
                 uintptr_t payloadValue = dd->getPayload ? dd->getPayload(rowID) : 0;
-                guiStateManager.Drag().Begin(rowID, dd->payloadType, payloadValue,
+                app.guiStateManager.Drag().Begin(rowID, dd->payloadType, payloadValue,
                                              event.state.screenPos, std::any(),
                                              dd->visualizer);
             }

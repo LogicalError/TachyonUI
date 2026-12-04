@@ -6,6 +6,7 @@
 #include <gui_controls/gui_application.h>
 #include <gui_controls/gui_view_state.h>
 #include <gui_curves/gui_curves.h>
+#include <gui_views/gui_views.h>
 
 namespace tachyon
 {
@@ -49,7 +50,7 @@ namespace tachyon
 
         TEST(ViewState, TheSettingsPageOpenComesBackByName)
         {
-            GUIApplication::SettingsPanelState settings;
+            views::SettingsPanelState settings;
             const ID general  { .value{ .integer = 11 } };
             const ID advanced { .value{ .integer = 12 } };
             settings.AddPage(general, "General", [] {});
@@ -57,7 +58,7 @@ namespace tachyon
             settings.selectedID = advanced;
             const std::string saved = SaveViewState(settings);
 
-            GUIApplication::SettingsPanelState again;
+            views::SettingsPanelState again;
             const ID generalAgain  { .value{ .integer = 21 } };
             const ID advancedAgain { .value{ .integer = 22 } };
             again.AddPage(generalAgain, "General", [] {});
@@ -65,7 +66,7 @@ namespace tachyon
             ASSERT_TRUE(RestoreViewState(again, saved));
             EXPECT_EQ(again.selectedID, advancedAgain);
 
-            GUIApplication::SettingsPanelState fewer;
+            views::SettingsPanelState fewer;
             fewer.AddPage(generalAgain, "General", [] {});
             EXPECT_FALSE(RestoreViewState(fewer, saved));
             EXPECT_EQ(fewer.selectedID, generalAgain);

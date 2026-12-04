@@ -3,7 +3,8 @@
 
 #include <gtest/gtest.h>
 
-#include <gui_controls/gui_tree_utils.h>
+#include <gui_views/gui_tree_utils.h>
+#include <gui_views/gui_views.h>
 
 #include <string>
 #include <vector>
@@ -63,7 +64,7 @@ namespace tachyon
                     if (step == 0 && depth < 40)      depth++;
                     else if (step == 1 && depth > 0)  depth -= 1 + int(next() % uint32_t(depth));
                 }
-                TreeUtils::RebuildTreeIndex(rows);
+                views::TreeUtils::RebuildTreeIndex(rows);
                 const int n = int(rows.size());
                 for (int i = 0; i < n; ++i)
                 {
@@ -87,7 +88,7 @@ namespace tachyon
         TEST(TreeUtilsTest, RebuildIndexComputesSkipCounts)
         {
             auto rows = MakeTree();
-            TreeUtils::RebuildTreeIndex(rows);
+            views::TreeUtils::RebuildTreeIndex(rows);
             EXPECT_EQ(rows[0].skipCount, 4); // A spans B,C,D,E
             EXPECT_EQ(rows[1].skipCount, 2); // B spans C,D
             EXPECT_EQ(rows[2].skipCount, 0);
@@ -99,7 +100,7 @@ namespace tachyon
         TEST(TreeUtilsTest, RebuildIndexComputesAncestorLineMask)
         {
             auto rows = MakeTree();
-            TreeUtils::RebuildTreeIndex(rows);
+            views::TreeUtils::RebuildTreeIndex(rows);
             // C and D draw a depth-0 guide column because their depth-1
             // ancestor (B) has a later sibling (E).
             EXPECT_EQ(rows[2].ancestorLineMask, 1u);
@@ -113,7 +114,7 @@ namespace tachyon
         TEST(TreeUtilsTest, RebuildIndexMarksLastSiblings)
         {
             auto rows = MakeTree();
-            TreeUtils::RebuildTreeIndex(rows);
+            views::TreeUtils::RebuildTreeIndex(rows);
             EXPECT_FALSE(rows[0].isLastSibling); // A has sibling F
             EXPECT_FALSE(rows[1].isLastSibling); // B has sibling E
             EXPECT_FALSE(rows[2].isLastSibling); // C has sibling D
@@ -125,10 +126,10 @@ namespace tachyon
         TEST(TreeUtilsTest, ReorderBeforeInsertsAtTarget)
         {
             auto rows = MakeTree();
-            TreeUtils::RebuildTreeIndex(rows);
+            views::TreeUtils::RebuildTreeIndex(rows);
             // Move F before B -> F becomes A's first child position-wise but
             // keeps B's depth (reparent to depth 1).
-            const int newIdx = TreeUtils::ReorderTreeRow(rows, 5, 1, DropPos::Before);
+            const int newIdx = views::TreeUtils::ReorderTreeRow(rows, 5, 1, DropPos::Before);
             EXPECT_EQ(newIdx, 1);
             EXPECT_EQ(Names(rows), (std::vector<std::string>{ "A", "F", "B", "C", "D", "E" }));
             EXPECT_EQ(rows[1].depth, 1);
@@ -137,9 +138,9 @@ namespace tachyon
         TEST(TreeUtilsTest, ReorderAfterSkipsTargetSubtree)
         {
             auto rows = MakeTree();
-            TreeUtils::RebuildTreeIndex(rows);
+            views::TreeUtils::RebuildTreeIndex(rows);
             // Move F after B -> lands past B's whole subtree (C,D), before E.
-            const int newIdx = TreeUtils::ReorderTreeRow(rows, 5, 1, DropPos::After);
+            const int newIdx = views::TreeUtils::ReorderTreeRow(rows, 5, 1, DropPos::After);
             EXPECT_EQ(newIdx, 4);
             EXPECT_EQ(Names(rows), (std::vector<std::string>{ "A", "B", "C", "D", "F", "E" }));
             EXPECT_EQ(rows[4].depth, 1);
@@ -148,8 +149,8 @@ namespace tachyon
         TEST(TreeUtilsTest, ReorderInsideBecomesFirstChild)
         {
             auto rows = MakeTree();
-            TreeUtils::RebuildTreeIndex(rows);
-            const int newIdx = TreeUtils::ReorderTreeRow(rows, 5, 1, DropPos::Inside);
+            views::TreeUtils::RebuildTreeIndex(rows);
+            const int newIdx = views::TreeUtils::ReorderTreeRow(rows, 5, 1, DropPos::Inside);
             EXPECT_EQ(newIdx, 2);
             EXPECT_EQ(Names(rows), (std::vector<std::string>{ "A", "B", "F", "C", "D", "E" }));
             EXPECT_EQ(rows[2].depth, 2);
@@ -158,8 +159,8 @@ namespace tachyon
         TEST(TreeUtilsTest, ReorderInsideLastBecomesLastChild)
         {
             auto rows = MakeTree();
-            TreeUtils::RebuildTreeIndex(rows);
-            const int newIdx = TreeUtils::ReorderTreeRow(rows, 5, 1, DropPos::InsideLast);
+            views::TreeUtils::RebuildTreeIndex(rows);
+            const int newIdx = views::TreeUtils::ReorderTreeRow(rows, 5, 1, DropPos::InsideLast);
             EXPECT_EQ(newIdx, 4);
             EXPECT_EQ(Names(rows), (std::vector<std::string>{ "A", "B", "C", "D", "F", "E" }));
             EXPECT_EQ(rows[4].depth, 2);
@@ -168,9 +169,9 @@ namespace tachyon
         TEST(TreeUtilsTest, ReorderInsideOpensParent)
         {
             auto rows = MakeTree();
-            TreeUtils::RebuildTreeIndex(rows);
+            views::TreeUtils::RebuildTreeIndex(rows);
             ASSERT_FALSE(rows[1].isOpen);
-            TreeUtils::ReorderTreeRow(rows, 5, 1, DropPos::Inside);
+            views::TreeUtils::ReorderTreeRow(rows, 5, 1, DropPos::Inside);
             // B (still at index 1) was opened so the drop is visible.
             EXPECT_TRUE(rows[1].isOpen);
         }
@@ -178,23 +179,23 @@ namespace tachyon
         TEST(TreeUtilsTest, ReorderRejectsSelfAndDescendantDrop)
         {
             auto rows = MakeTree();
-            TreeUtils::RebuildTreeIndex(rows);
+            views::TreeUtils::RebuildTreeIndex(rows);
             const auto before = Names(rows);
-            EXPECT_EQ(TreeUtils::ReorderTreeRow(rows, 1, 1, DropPos::Before), -1); // self
-            EXPECT_EQ(TreeUtils::ReorderTreeRow(rows, 1, 2, DropPos::Before), -1); // own child
-            EXPECT_EQ(TreeUtils::ReorderTreeRow(rows, 0, 4, DropPos::After),  -1); // own descendant
-            EXPECT_EQ(TreeUtils::ReorderTreeRow(rows, -1, 2, DropPos::Before), -1);
-            EXPECT_EQ(TreeUtils::ReorderTreeRow(rows, 1, 99, DropPos::Before), -1);
+            EXPECT_EQ(views::TreeUtils::ReorderTreeRow(rows, 1, 1, DropPos::Before), -1); // self
+            EXPECT_EQ(views::TreeUtils::ReorderTreeRow(rows, 1, 2, DropPos::Before), -1); // own child
+            EXPECT_EQ(views::TreeUtils::ReorderTreeRow(rows, 0, 4, DropPos::After),  -1); // own descendant
+            EXPECT_EQ(views::TreeUtils::ReorderTreeRow(rows, -1, 2, DropPos::Before), -1);
+            EXPECT_EQ(views::TreeUtils::ReorderTreeRow(rows, 1, 99, DropPos::Before), -1);
             EXPECT_EQ(Names(rows), before);
         }
 
         TEST(TreeUtilsTest, ReorderReparentShiftsSubtreeDepths)
         {
             auto rows = MakeTree();
-            TreeUtils::RebuildTreeIndex(rows);
+            views::TreeUtils::RebuildTreeIndex(rows);
             // Move B's subtree (B,C,D) after F -> B reparents to depth 0 and
             // its children shift by the same delta.
-            const int newIdx = TreeUtils::ReorderTreeRow(rows, 1, 5, DropPos::After);
+            const int newIdx = views::TreeUtils::ReorderTreeRow(rows, 1, 5, DropPos::After);
             EXPECT_EQ(newIdx, 3);
             EXPECT_EQ(Names(rows), (std::vector<std::string>{ "A", "E", "F", "B", "C", "D" }));
             EXPECT_EQ(rows[3].depth, 0);
@@ -205,10 +206,10 @@ namespace tachyon
         TEST(TreeUtilsTest, ReorderReturnsAdjustedIndexWhenMovingForward)
         {
             auto rows = MakeTree();
-            TreeUtils::RebuildTreeIndex(rows);
+            views::TreeUtils::RebuildTreeIndex(rows);
             // Moving forward past the erased slice: insertAt is adjusted by
             // the slice size, so the returned index addresses the moved row.
-            const int newIdx = TreeUtils::ReorderTreeRow(rows, 1, 5, DropPos::Before);
+            const int newIdx = views::TreeUtils::ReorderTreeRow(rows, 1, 5, DropPos::Before);
             ASSERT_GE(newIdx, 0);
             EXPECT_EQ(rows[size_t(newIdx)].name, "B");
         }

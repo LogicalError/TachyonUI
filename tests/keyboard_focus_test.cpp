@@ -10,6 +10,7 @@
 #include <gui_core/style/gui_style.h>
 #include <gui_curves/gui_curves.h>
 #include <gui_color/gui_color.h>
+#include <gui_views/gui_views.h>
 
 #include <algorithm>
 #include <iterator>
@@ -37,7 +38,7 @@ namespace tachyon
                     *id = app.idManager.CreateStaticID();
                 tableColumns.push_back({
                     .column = { .header = "Name", .initialWidth = 120, .minWidth = 60, .maxWidth = 300 },
-                    .generateCell = [this](int r) { app.Cell(r == 0 ? "First" : "Second"); } });
+                    .generateCell = [this](int r) { views::Cell(app, viewsContext, r == 0 ? "First" : "Second"); } });
             }
             void TearDown() override { app.Cleanup(); }
 
@@ -65,14 +66,14 @@ namespace tachyon
                     app.EndToolbar();
                     app.Breadcrumb(breadcrumbID, crumbs, [](int) {});
                     app.TypedField(typedID, typed);
-                    if (app.BeginListView(listViewID, &listSelection, 2))
+                    if (views::BeginListView(app, viewsContext, listViewID, &listSelection, 2))
                     {
-                        app.ListItem("First");
-                        app.ListItem("Second");
+                        views::ListItem(app, viewsContext, "First");
+                        views::ListItem(app, viewsContext, "Second");
                     }
-                    app.EndListView();
-                    app.VirtualTable(tableID, tableState, std::span<VirtualTableColumn>(tableColumns), 2, 0,
-                                     app.theme.tableStyleRef, LayoutOverride{}.Size(200, 80));
+                    views::EndListView(app, viewsContext);
+                    views::VirtualTable(app, viewsContext, tableID, tableState, std::span<views::VirtualTableColumn>(tableColumns), 2, 0,
+                                     views::GetStyles(app, viewsContext).tableStyleRef, LayoutOverride{}.Size(200, 80));
                     app.Dropdown(dropdownID, quality, { "Low", "High" });
                     app.EdgesField(edgesID, edges);
                     app.CornersField(cornersID, corners);
@@ -141,6 +142,7 @@ namespace tachyon
             }
 
             HeadlessGUIApp app;
+            views::Context viewsContext;
             color::Context colorContext;
             curves::Context curvesContext;
             ID buttonID, toggleID, checkboxID, switchID, textID, numberID, sliderFieldID, intSliderFieldID,
@@ -149,8 +151,8 @@ namespace tachyon
             bool toolbarToggle = false;
             std::vector<std::string> crumbs { "Graphs", "Terrain" };
             int typed = 7, listSelection = 0, quality = 0;
-            TableState tableState;
-            std::vector<VirtualTableColumn> tableColumns;
+            views::TableState tableState;
+            std::vector<views::VirtualTableColumn> tableColumns;
             bool toggle = false, checkbox = false, switchOn = false;
             std::string text = "text";
             float number = 1.0f, volume = 50.0f;
@@ -215,6 +217,7 @@ namespace tachyon
         TEST(KeyboardFocus, ADisabledControlTakesNoKeysEvenWithTheFocus)
         {
             HeadlessGUIApp app;
+            views::Context viewsContext;
             color::Context colorContext;
             curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
@@ -251,6 +254,7 @@ namespace tachyon
         TEST(ControlIDs, PartsDontDependOnWhatCameBefore)
         {
             HeadlessGUIApp app;
+            views::Context viewsContext;
             color::Context colorContext;
             curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
@@ -306,6 +310,7 @@ namespace tachyon
         TEST(ControlOverloads, EveryFormBuildsAndTakesTheStyle)
         {
             HeadlessGUIApp app;
+            views::Context viewsContext;
             color::Context colorContext;
             curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
@@ -387,6 +392,7 @@ namespace tachyon
         TEST(KeyboardFocus, AltArrowsMoveAListRow)
         {
             HeadlessGUIApp app;
+            views::Context viewsContext;
             color::Context colorContext;
             curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());

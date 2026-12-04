@@ -244,7 +244,6 @@ namespace tachyon
         m_menuRects        = std::make_unique<MenuRectsSubsystem>();
         m_labelGroup       = std::make_unique<LabelGroupSubsystem>(m_frame, elementStorage, guiStateManager, theme);
         m_buttonGroup      = std::make_unique<ButtonGroupSubsystem>(m_frame, elementStorage, styleManager);
-        m_renameSub         = std::make_unique<RenameSubsystem>();
         m_reorderable       = std::make_unique<ReorderableSubsystem>(m_frame);
         m_dockTabDragSub    = std::make_unique<DockTabDragSubsystem>();
         m_uiCache           = std::make_unique<UICacheManager>(m_frame, elementStorage, guiStateManager);
@@ -281,18 +280,11 @@ namespace tachyon
 
     void GUIApplication::RegisterFrameHooks()
     {
-        // Keyed by item ID, so every list/grid view in a frame shares them; end-of-frame
-        // handlers read them, so they're only reset when the next frame's construction starts.
         // The swatches not claimed last frame go, and so does the list of those replayed.
         m_frame.OnPreFrame([this](FrameContext& ctx)
         {
             m_swatchSlots.NextFrame(ctx.styleManager);
             m_replayedSwatches.clear();
-        });
-        m_frame.OnPreConstruct([this](FrameContext&)
-        {
-            m_listItemIndexByID.clear();
-            m_gridItemRenameByID.clear();
         });
         m_frame.OnEndFrame([this](FrameContext&) { PruneStaleControlState(); });
     }
@@ -341,12 +333,6 @@ namespace tachyon
                 m_tooltipOpen.clear();
                 m_cachedOpen.clear();
             }
-            if (m_tableEmit.has_value() || !m_outerTableEmits.empty())
-            {
-                ReportMisuse("GUIApplication: unbalanced BeginTable/EndTable at end of frame (closed)");
-                m_tableEmit.reset();
-                m_outerTableEmits.clear();
-            }
             if (!m_cacheRecordStack.empty())
             {
                 ReportMisuse("GUIApplication: unbalanced BeginCached/EndCached at end of frame (closed)");
@@ -366,16 +352,6 @@ namespace tachyon
             {
                 Diagnostics::ReportMisuse(kLogApp, "GUIApplication: unbalanced BeginWindow/EndWindow at end of frame (closed)");
                 m_windowIdScopeStack.clear();
-            }
-            if (m_treeState.containerID != ID::Invalid())
-            {
-                Diagnostics::ReportMisuse(kLogApp, "GUIApplication: unbalanced BeginListView/BeginTreeView/EndListView at end of frame (closed)");
-                m_treeState = {};
-            }
-            if (m_gridViewState.containerID != ID::Invalid())
-            {
-                Diagnostics::ReportMisuse(kLogApp, "GUIApplication: unbalanced BeginGridView/EndGridView at end of frame (closed)");
-                m_gridViewState = {};
             }
             if (m_tabBarState.barID != ID::Invalid())
             {

@@ -1,6 +1,7 @@
 // Theme metrics from the default theme that code relies on.
 
 #include <gtest/gtest.h>
+#include <gui_views/gui_views.h>
 
 #include "headless_gui_app.h"
 
@@ -34,6 +35,7 @@ namespace
     TEST(ThemeMetrics, ButtonIconsAreFourteenPixels)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         for (const StyleRef style : { app.theme.controls->button, app.theme.controls->toggle,
                                       app.theme.toolbarControls.button, app.theme.toolbarControls.toggle,
@@ -46,6 +48,7 @@ namespace
     TEST(ThemeMetrics, DividersShareOneHoverColor)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         auto hoverBackground = [&](StyleRef style) {
             const VisualBoxStyle* box = app.styleManager.GetVisualBoxStyle(style.visualBoxStyleIndex, ElementState::Hover);
@@ -53,7 +56,7 @@ namespace
         };
         const auto dock = hoverBackground(app.theme.dockSizerHorzStyleRef);
         EXPECT_EQ(hoverBackground(app.theme.dockSizerVertStyleRef), dock);
-        EXPECT_EQ(hoverBackground(app.theme.tableSizerStyleRef), dock);
+        EXPECT_EQ(hoverBackground(views::GetStyles(app, viewsContext).tableSizerStyleRef), dock);
         const color4f divider = app.theme.GetColor("--divider-hover");
         EXPECT_GT(divider.a, 0.0f) << "the palette defines --divider-hover";
     }
@@ -66,6 +69,7 @@ namespace
         for (const char* theme : { "themes/dark.css", "themes/light.css" })
         {
             HeadlessGUIApp app(theme);
+            views::Context viewsContext;
             ASSERT_TRUE(app.Initialize());
             for (const char* surface : surfaces)
             {
@@ -81,6 +85,7 @@ namespace
     TEST(ThemeMetrics, ActiveTabIconIsAccent)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const VisualTextStyle* active = app.styleManager.GetVisualTextStyle(app.theme.tabContentStyleRef.visualTextStyleIndex, ElementState::Selected);
         const VisualTextStyle* idle   = app.styleManager.GetVisualTextStyle(app.theme.tabContentStyleRef.visualTextStyleIndex, ElementState::None);
@@ -94,6 +99,7 @@ namespace
     TEST(ThemeMetrics, TheCaretTakesTheThemesColor)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         EXPECT_NE(app.ownedTextSystem.caretColor, VisualColorStyleIndex::Invalid);
     }

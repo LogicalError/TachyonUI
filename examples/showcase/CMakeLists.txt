@@ -83,7 +83,7 @@ tachyon_add_example(showcase
   "${PROJECT_SOURCE_DIR}/workdirectory/themes/styles.css"
   "${PROJECT_SOURCE_DIR}/workdirectory/themes/showcase.css"
 
-  LIBS gui_dialogs gui_curves gui_color tachyon_app_controls)
+  LIBS gui_dialogs gui_curves gui_color gui_views tachyon_app_controls)
 
 tachyon_precompile_headers(showcase <gui_controls/gui_application.h>)
 if(TACHYON_METAL)

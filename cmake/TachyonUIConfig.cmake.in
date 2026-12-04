@@ -10,6 +10,7 @@
 #   TachyonUI::gui_dialogs                           message dialogs, toasts, banners and progress
 #   TachyonUI::gui_curves                            curve fields, the curve editor and plots
 #   TachyonUI::gui_color                             color and gradient fields, their pickers, shadow fields
+#   TachyonUI::gui_views                             list, tree and grid views, tables, the settings panel
 #   TachyonUI::gui_backend_default                    the backends the package has, registered
 #                                                        before main (link it directly)
 #   TachyonUI::gui_backend_vulkan, _d3d12, _sdlgpu,   each backend on its own, for an app that

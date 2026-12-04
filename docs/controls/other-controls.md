@@ -380,6 +380,21 @@ Classes: `command-search`, `command-search-hint`, `command-search-key`,
 
 ## Settings panel
 
+- The settings panel is in the views library, not in `GUIApplication`:
+  - link `TachyonUI::gui_views` and include `<gui_views/gui_views.h>`
+  - they're in namespace `tachyon::views`, as are their types (`views::TableState`)
+  - each takes the app first, then a `views::Context` your app owns, for example a member
+    of your app class:
+
+    ```cpp
+    views::Context viewsContext;   // a member of your app class
+    views::RenderSettingsPanel(*this, viewsContext, settings);
+    ```
+
+  - call `views::EndGUI(*this, viewsContext)` last in `OnGUI`: it reports a list, grid or
+    table left open
+  - their styles and sizes are in `views::GetStyles(app, viewsContext)`
+
 Two panes: a tree of pages and the selected page's content, with a sizer between them.
 
 - It renders into the current container.
@@ -389,19 +404,19 @@ Two panes: a tree of pages and the selected page's content, with a sizer between
 - `header` is a small caption above the list, for example "Preferences".
 
 ```cpp
-void RenderSettingsPanel(SettingsPanelState& state);
-ID   SettingsPanelState::AddPage(ID id, std::string_view name, std::function<void()> render);
-ID   SettingsPanelState::AddPage(ID id, std::string_view name, IconID icon, std::function<void()> render);
+void RenderSettingsPanel(GUIApplication& app, Context& context, views::SettingsPanelState& state);
+ID   views::SettingsPanelState::AddPage(ID id, std::string_view name, std::function<void()> render);
+ID   views::SettingsPanelState::AddPage(ID id, std::string_view name, IconID icon, std::function<void()> render);
 ```
 
 ```cpp
-if (settings.pages.empty())   // member: SettingsPanelState settings
+if (settings.pages.empty())   // member: views::SettingsPanelState settings
 {
     settings.header = "Preferences";
     settings.AddPage(idManager.CreateStaticID(), "General",    slidersIcon, [this] { Switch(autosave, "Autosave"); });
     settings.AddPage(idManager.CreateStaticID(), "Appearance", paletteIcon, [this] { Dropdown(themeIndex, { "Dark", "Light" }); });
 }
-RenderSettingsPanel(settings);
+views::RenderSettingsPanel(*this, viewsContext, settings);
 ```
 
 Classes: `settings-page`, `settings-page-selection`, and `settings-sizer` between the two

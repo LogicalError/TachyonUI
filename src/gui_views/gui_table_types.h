@@ -25,7 +25,7 @@
 // Table widget data model: column descriptors, the user-owned persistent
 // TableState, drag/drop state and the per-emit TableEmit.
 
-namespace tachyon
+namespace tachyon::views
 {
     /// @addtogroup controls_data
     /// @{
@@ -82,11 +82,12 @@ namespace tachyon
     ///
     ///     std::vector<VirtualTableColumn> columns = {
     ///         { .column = { .header = "Name", .initialWidth = 160 },
-    ///           .generateCell  = [this](int row) { Cell(rows[row].name); },
+    ///           .generateCell  = [this](int row) { views::Cell(*this, viewsContext, rows[row].name); },
     ///           .sortAscending = [this](int a, int b) { return rows[a].name < rows[b].name; } },
     ///     };
-    ///     VirtualTable(tableID, tableState, columns, int(rows.size()), 0, theme.tableFillStyleRef,
-    ///                  LayoutOverride::Auto().FlexGrow(1).MinHeight(0));
+    ///     views::VirtualTable(*this, viewsContext, tableID, tableState, columns, int(rows.size()), 0,
+    ///                         views::GetStyles(*this, viewsContext).tableFillStyleRef,
+    ///                         LayoutOverride::Auto().FlexGrow(1).MinHeight(0));
     struct VirtualTableColumn {
         TableColumn                       column;
         /// Emits the cell of dataset row `rowIndex`; null in the BeginTable/Cell flow.

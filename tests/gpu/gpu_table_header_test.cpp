@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <gui_controls/gui_application_internal.h>
+#include <gui_views/gui_views.h>
 
 #include "gpu_injected_input.h"
 
@@ -20,19 +21,22 @@ namespace
     public:
         ID windowID = ID::Invalid();
         ID tableID  = ID::Invalid();
-        TableState state;
-        std::vector<VirtualTableColumn> columns;
+        views::TableState state;
+        std::vector<views::VirtualTableColumn> columns;
+        views::Context viewsContext;
 
         void OnGUI() override
         {
             if (BeginWindow(windowID, "Table", theme.mainWindowStyleRef, LayoutOverride{}.Size(500, 300),
                             ElementFlags::WindowRenderToImage))
             {
-                std::span<VirtualTableColumn> span(columns.data(), columns.size());
+                std::span<views::VirtualTableColumn> span(columns.data(), columns.size());
                 // Few enough rows to fit: no scrollbar over the last column's cells.
-                VirtualTable(tableID, state, span, 5, 0, theme.tableFillStyleRef, LayoutOverride::Auto().FlexGrow(1).MinHeight(0));
+                views::VirtualTable(*this, viewsContext, tableID, state, span, 5, 0, views::GetStyles(*this, viewsContext).tableFillStyleRef,
+                                    LayoutOverride::Auto().FlexGrow(1).MinHeight(0));
             }
             EndWindow();
+            views::EndGUI(*this, viewsContext);
         }
 
         bool Start()
@@ -44,12 +48,12 @@ namespace
             tableID  = idManager.CreateStaticID();
             columns.resize(3);
             columns[0].column = { .header = "#", .initialWidth = 60 };
-            columns[0].generateCell = [this](int) { Cell("1"); };
+            columns[0].generateCell = [this](int) { views::Cell(*this, viewsContext, "1"); };
             columns[0].sortAscending = [](int a, int b) { return a < b; };   // sorted: its header has the chevron
             columns[1].column = { .header = "Name", .initialWidth = 160 };
-            columns[1].generateCell = [this](int) { Cell("Row"); };
-            columns[2].column = { .header = "Value", .initialWidth = 120, .cellStyle = theme.tableCellNumberStyleRef };   // right-aligned
-            columns[2].generateCell = [this](int) { Cell("1234"); };
+            columns[1].generateCell = [this](int) { views::Cell(*this, viewsContext, "Row"); };
+            columns[2].column = { .header = "Value", .initialWidth = 120, .cellStyle = views::GetStyles(*this, viewsContext).tableCellNumberStyleRef };   // right-aligned
+            columns[2].generateCell = [this](int) { views::Cell(*this, viewsContext, "1234"); };
             state.sortColumn = 0;
             return true;
         }

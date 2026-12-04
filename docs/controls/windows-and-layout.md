@@ -114,7 +114,7 @@ auto ghost = [this](int index, int2 screenPos)
     already shows where it goes.
 
 ```cpp
-const int2 size{ theme.treeTableIconSize, theme.treeTableIconSize };
+const int2 size{ views::GetStyles(*this, viewsContext).treeTableIconSize, views::GetStyles(*this, viewsContext).treeTableIconSize };
 if (BeginCursorGhostWindow(ghostWindowID, screenPos, size))
     AddGhostIcon(rowIcon, size);
 EndGhostWindow();
@@ -370,7 +370,7 @@ Segmented(align, kAlignments);   // member: int align
 
 ```cpp
 static constexpr std::string_view kModes[] = { "Row", "Cell" };
-Segmented(tableState.selectionMode, kModes);   // a TableSelectionMode
+Segmented(tableState.selectionMode, kModes);   // a views::TableSelectionMode
 ```
 
 It is drawn as a button group: `button-group`, with `group-button` for each segment.

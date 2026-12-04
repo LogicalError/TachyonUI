@@ -31,31 +31,4 @@ namespace tachyon
         view.transform.r1 = float3{ m[3], m[4], m[5] };
         return true;
     }
-
-    std::string SaveViewState(const GUIApplication::SettingsPanelState& settings)
-    {
-        for (const GUIApplication::SettingsPanelState::Page& page : settings.pages)
-            if (page.id == settings.selectedID)
-            {
-                JsonValue state = JsonValue::MakeObject();
-                state.Set("page", page.name);
-                return state.Write();
-            }
-        return {};
-    }
-
-    bool RestoreViewState(GUIApplication::SettingsPanelState& settings, std::string_view state)
-    {
-        const std::optional<JsonValue> object = ParseJsonObject(state);
-        const JsonValue* name = object ? object->Find("page") : nullptr;
-        if (!name || !name->IsString())
-            return false;
-        for (const GUIApplication::SettingsPanelState::Page& page : settings.pages)
-            if (page.name == name->AsString())
-            {
-                settings.selectedID = page.id;
-                return true;
-            }
-        return false;
-    }
 }

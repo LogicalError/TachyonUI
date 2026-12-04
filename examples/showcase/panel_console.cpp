@@ -1,6 +1,7 @@
 #include "application.h"
 
 #include <gui_core/diagnostics/gui_logging.h>
+#include <gui_views/gui_views.h>
 
 #include <algorithm>
 #include <cctype>
@@ -76,8 +77,8 @@ namespace tachyon
         // panel); logLastSequence is the newest record already pulled.
         std::vector<ConsoleLogEntry>             logEntries;
         uint64_t                                 logLastSequence = 0;
-        std::vector<tachyon::VirtualTableColumn> logColumns;
-        tachyon::TableState                      logTableState;
+        std::vector<tachyon::views::VirtualTableColumn> logColumns;
+        tachyon::views::TableState                      logTableState;
         std::string                              logSearch;
 
         // One entry per visible row, rebuilt only when the filter changes:
@@ -242,18 +243,18 @@ namespace tachyon
         p.logColumns.resize(3);
         // Timestamp - fixed-width, first column.
         p.logColumns[0].column = { .initialWidth = 104, .minWidth = 104, .maxWidth = 104,
-                                 .sizing = ColumnSizing::Fixed };
+                                 .sizing = views::ColumnSizing::Fixed };
         p.logColumns[0].generateCell = [this, &p](int rowIdx) {
             if (rowIdx < 0 || rowIdx >= int(p.logVisible.size())) return;
-            Cell(p.logEntries[p.logVisible[rowIdx]].timestamp.c_str());
+            views::Cell(*this, viewsContext, p.logEntries[p.logVisible[rowIdx]].timestamp.c_str());
         };
         // Level - a dot in the level's color, after the timestamp.
         p.logColumns[1].column = { .initialWidth = 24, .minWidth = 24, .maxWidth = 24,
-                                 .sizing = ColumnSizing::Fixed };
+                                 .sizing = views::ColumnSizing::Fixed };
         p.logColumns[1].generateCell = [this, &p](int rowIdx) {
             if (rowIdx < 0 || rowIdx >= int(p.logVisible.size())) return;
             const StyleRef dotStyle = logLevelDotStyleRefs[int(p.logEntries[p.logVisible[rowIdx]].level)];
-            Cell([this, dotStyle]() {
+            views::Cell(*this, viewsContext, [this, dotStyle]() {
                 const tachyon::ID iconID = idManager.AllocateDynamicID();
                 tachyon::Element iconElem{};
                 iconElem.id       = iconID;
@@ -270,11 +271,11 @@ namespace tachyon
         // Message - stretches to fill the remaining width, single line. A
         // collapsed row (repeat > 1) trails a count bubble pushed to the right.
         p.logColumns[2].column = { .initialWidth = 240, .minWidth = 120,
-                                 .sizing = ColumnSizing::Stretch };
+                                 .sizing = views::ColumnSizing::Stretch };
         p.logColumns[2].generateCell = [this, &p](int rowIdx) {
             if (rowIdx < 0 || rowIdx >= int(p.logVisible.size())) return;
             // Copy into the cell lambda - Cell may defer it for record/replay.
-            Cell([this, msg = p.logEntries[p.logVisible[rowIdx]].message,
+            views::Cell(*this, viewsContext, [this, msg = p.logEntries[p.logVisible[rowIdx]].message,
                         count = p.logRepeat[rowIdx]]() {
                 // Message text fills the cell so the bubble lands at the right edge.
                 {
@@ -402,20 +403,20 @@ namespace tachyon
             p.logFilterDirty = false;
         }
 
-        std::span<VirtualTableColumn> columnSpan(p.logColumns.data(), p.logColumns.size());
+        std::span<views::VirtualTableColumn> columnSpan(p.logColumns.data(), p.logColumns.size());
 
         // flex-fill-row (flex-basis:0) bounds the table to the panel height so
         // its body scrolls instead of overflowing.
         BeginHorizontal(idManager.AllocateDynamicID("consoleFill"),
                         theme.flexFillRowStyleRef,
                         LayoutOverride::Auto().FlexGrow(1));
-        p.logTableState.rowStyle         = theme.listRowStyleRef;
+        p.logTableState.rowStyle         = views::GetStyles(*this, viewsContext).listRowStyleRef;
         p.logTableState.cellStyle        = logCellStyleRef;
         if (!p.logColumns.empty())
             p.logColumns[0].column.cellStyle = logCellTimeStyleRef; // styles change on a theme reload
         p.logTableState.showHeaders      = false;
         p.logTableState.columnSeparators = false;
-        VirtualTable(idManager.AllocateDynamicID("consoleLog"),
+        views::VirtualTable(*this, viewsContext, idManager.AllocateDynamicID("consoleLog"),
                      p.logTableState,
                      columnSpan, int(p.logVisible.size()), 0, logTableStyleRef,
                      LayoutOverride{}.FlexGrow(1));

@@ -1,14 +1,15 @@
 #include <gtest/gtest.h>
 
-#include <gui_controls/gui_table_helpers.h>
+#include <gui_views/gui_table_helpers.h>
 #include <gui_core/gui_base_types.h>
 #include <gui_core/style/gui_style.h>
+#include <gui_views/gui_views.h>
 
 #include <vector>
 
 namespace tachyon
 {
-    using TableHelpers::VirtualRowRange;
+    using views::TableHelpers::VirtualRowRange;
 
     // ===========================================================================
     // ComputeVirtualRowRange - the visibility window used by VirtualTable to
@@ -19,7 +20,7 @@ namespace tachyon
 
     TEST_F(VirtualRowRangeTest, EmptyDatasetProducesEmptyRange)
     {
-        auto r = TableHelpers::ComputeVirtualRowRange(/*scrollY*/0,
+        auto r = views::TableHelpers::ComputeVirtualRowRange(/*scrollY*/0,
             /*viewportH*/400,
             /*rowHeight*/20,
             /*totalRowCount*/0,
@@ -32,7 +33,7 @@ namespace tachyon
     {
         // Guard: a 0 rowHeight would otherwise divide-by-zero. The helper must
         // return an empty range instead of exploding.
-        auto r = TableHelpers::ComputeVirtualRowRange(0, 400, 0, 1000, 5);
+        auto r = views::TableHelpers::ComputeVirtualRowRange(0, 400, 0, 1000, 5);
         EXPECT_EQ(r.firstVisible, 0);
         EXPECT_EQ(r.lastVisible, 0);
     }
@@ -48,7 +49,7 @@ namespace tachyon
         const int totalRows = 50000;
         const int buffer = 5;
 
-        auto r = TableHelpers::ComputeVirtualRowRange(scrollY, viewportH, rowHeight,
+        auto r = views::TableHelpers::ComputeVirtualRowRange(scrollY, viewportH, rowHeight,
             totalRows, buffer);
         EXPECT_EQ(r.firstVisible, 0);
         // (0 + 0)/20 + 1 + 5 = 6.
@@ -60,7 +61,7 @@ namespace tachyon
         // scrollY=0, viewport=200, rowHeight=20 -> visible rows 0..10.
         // With a 5-row buffer below: last = 200/20 + 1 + 5 = 16.
         // first clamped to 0.
-        auto r = TableHelpers::ComputeVirtualRowRange(0, 200, 20, 50000, 5);
+        auto r = views::TableHelpers::ComputeVirtualRowRange(0, 200, 20, 50000, 5);
         EXPECT_EQ(r.firstVisible, 0);
         EXPECT_EQ(r.lastVisible, 16);
     }
@@ -70,7 +71,7 @@ namespace tachyon
         // scrollY=1000 (row 50), viewport=200 (10 rows), buffer=5.
         // first = 1000/20 - 5 = 45
         // last  = (1000+200)/20 + 1 + 5 = 66
-        auto r = TableHelpers::ComputeVirtualRowRange(1000, 200, 20, 50000, 5);
+        auto r = views::TableHelpers::ComputeVirtualRowRange(1000, 200, 20, 50000, 5);
         EXPECT_EQ(r.firstVisible, 45);
         EXPECT_EQ(r.lastVisible, 66);
     }
@@ -81,7 +82,7 @@ namespace tachyon
         // Scrolled to the end: scrollY = 2000 - 200 = 1800.
         // first = 1800/20 - 5 = 85
         // last  = (1800+200)/20 + 1 + 5 = 106, clamped to totalRowCount=100.
-        auto r = TableHelpers::ComputeVirtualRowRange(1800, 200, 20, 100, 5);
+        auto r = views::TableHelpers::ComputeVirtualRowRange(1800, 200, 20, 100, 5);
         EXPECT_EQ(r.firstVisible, 85);
         EXPECT_EQ(r.lastVisible, 100);
     }
@@ -90,7 +91,7 @@ namespace tachyon
     {
         // If something asks for a scroll offset past the end, both bounds
         // should clamp to totalRowCount - no rows emitted, no negative counts.
-        auto r = TableHelpers::ComputeVirtualRowRange(/*scrollY*/1'000'000,
+        auto r = views::TableHelpers::ComputeVirtualRowRange(/*scrollY*/1'000'000,
             /*viewportH*/400,
             /*rowHeight*/20,
             /*totalRowCount*/100,
@@ -103,7 +104,7 @@ namespace tachyon
     {
         // Scroll offsets below 0 shouldn't be reachable, but the helper must
         // stay safe - first is clamped to 0, last to a small leading slice.
-        auto r = TableHelpers::ComputeVirtualRowRange(-500, 200, 20, 1000, 5);
+        auto r = views::TableHelpers::ComputeVirtualRowRange(-500, 200, 20, 1000, 5);
         EXPECT_EQ(r.firstVisible, 0);
         EXPECT_GE(r.lastVisible, 0);
         EXPECT_LE(r.lastVisible, 1000);
@@ -113,7 +114,7 @@ namespace tachyon
     {
         // Buffer = 0: exactly the viewport slice, inclusive on both ends.
         // scrollY=100, viewport=80, rowHeight=20: visible rows 5..10.
-        auto r = TableHelpers::ComputeVirtualRowRange(100, 80, 20, 1000, 0);
+        auto r = views::TableHelpers::ComputeVirtualRowRange(100, 80, 20, 1000, 0);
         EXPECT_EQ(r.firstVisible, 5);
         EXPECT_EQ(r.lastVisible, 10);  // (100+80)/20 + 1 = 10
     }
@@ -126,7 +127,7 @@ namespace tachyon
                 for (int32_t rh : {1, 10, 28})
                     for (int total : {0, 1, 50, 50'000})
                     {
-                        auto r = TableHelpers::ComputeVirtualRowRange(scroll, vh, rh, total, 5);
+                        auto r = views::TableHelpers::ComputeVirtualRowRange(scroll, vh, rh, total, 5);
                         EXPECT_LE(r.firstVisible, r.lastVisible)
                             << "scroll=" << scroll << " vh=" << vh
                             << " rh=" << rh << " total=" << total;
@@ -156,49 +157,49 @@ namespace tachyon
     TEST_F(ColumnInsertionIndexTest, NoMovementReturnsFromCol)
     {
         // Mouse at the center of column 2 (dragged column) -> still column 2.
-        int to = TableHelpers::ComputeColumnInsertionIndex(250, /*fromCol*/2, rects);
+        int to = views::TableHelpers::ComputeColumnInsertionIndex(250, /*fromCol*/2, rects);
         EXPECT_EQ(to, 2);
     }
 
     TEST_F(ColumnInsertionIndexTest, CrossingRightNeighborLeftEdgeSnapsIntoIt)
     {
         // Dragging col 0. Mouse at x=100 (exactly col 1's left edge) -> target 1.
-        int to = TableHelpers::ComputeColumnInsertionIndex(100, /*fromCol*/0, rects);
+        int to = views::TableHelpers::ComputeColumnInsertionIndex(100, /*fromCol*/0, rects);
         EXPECT_EQ(to, 1);
     }
 
     TEST_F(ColumnInsertionIndexTest, CrossingMultipleRightNeighborsCascades)
     {
         // Dragging col 0. Mouse at x=250 (past col 1's AND col 2's left edges).
-        int to = TableHelpers::ComputeColumnInsertionIndex(250, 0, rects);
+        int to = views::TableHelpers::ComputeColumnInsertionIndex(250, 0, rects);
         EXPECT_EQ(to, 2);
     }
 
     TEST_F(ColumnInsertionIndexTest, DraggingFarRightPinsToLastColumn)
     {
         // Mouse way past the rightmost column -> target = last column index.
-        int to = TableHelpers::ComputeColumnInsertionIndex(10'000, 0, rects);
+        int to = views::TableHelpers::ComputeColumnInsertionIndex(10'000, 0, rects);
         EXPECT_EQ(to, 3);
     }
 
     TEST_F(ColumnInsertionIndexTest, CrossingLeftNeighborRightEdgeSnapsIntoIt)
     {
         // Dragging col 3. Mouse at x=299 (inside col 2's right edge = 300).
-        int to = TableHelpers::ComputeColumnInsertionIndex(299, /*fromCol*/3, rects);
+        int to = views::TableHelpers::ComputeColumnInsertionIndex(299, /*fromCol*/3, rects);
         EXPECT_EQ(to, 2);
     }
 
     TEST_F(ColumnInsertionIndexTest, DraggingFarLeftPinsToFirstColumn)
     {
         // Mouse way to the left of the leftmost column -> target = 0.
-        int to = TableHelpers::ComputeColumnInsertionIndex(-500, 3, rects);
+        int to = views::TableHelpers::ComputeColumnInsertionIndex(-500, 3, rects);
         EXPECT_EQ(to, 0);
     }
 
     TEST_F(ColumnInsertionIndexTest, EmptyHeadersYieldsZero)
     {
         std::vector<IntRect> empty;
-        int to = TableHelpers::ComputeColumnInsertionIndex(0, 0, empty);
+        int to = views::TableHelpers::ComputeColumnInsertionIndex(0, 0, empty);
         EXPECT_EQ(to, 0);
     }
 
@@ -206,9 +207,9 @@ namespace tachyon
     {
         // Defensive: if the caller passes an out-of-range fromCol, the helper
         // clamps rather than reading past the end of headerRects.
-        int to = TableHelpers::ComputeColumnInsertionIndex(50, /*fromCol*/99, rects);
+        int to = views::TableHelpers::ComputeColumnInsertionIndex(50, /*fromCol*/99, rects);
         EXPECT_EQ(to, 3);  // clamped to last
-        int to2 = TableHelpers::ComputeColumnInsertionIndex(50, /*fromCol*/-2, rects);
+        int to2 = views::TableHelpers::ComputeColumnInsertionIndex(50, /*fromCol*/-2, rects);
         EXPECT_EQ(to2, 0);
     }
 
@@ -216,7 +217,7 @@ namespace tachyon
     {
         // Dragging col 0. Mouse at x=150 (past col 1's left edge 100, not past
         // col 2's left edge 200). Target should be 1, not 2.
-        int to = TableHelpers::ComputeColumnInsertionIndex(150, 0, rects);
+        int to = views::TableHelpers::ComputeColumnInsertionIndex(150, 0, rects);
         EXPECT_EQ(to, 1);
     }
 
@@ -230,18 +231,18 @@ namespace tachyon
         };
         // Dragging col 0. Mouse at x=49 (one px inside col 0): no neighbor
         // crossing, target = 0.
-        EXPECT_EQ(TableHelpers::ComputeColumnInsertionIndex(49, 0, nonuniform), 0);
+        EXPECT_EQ(views::TableHelpers::ComputeColumnInsertionIndex(49, 0, nonuniform), 0);
         // Mouse at x=50 (col 1's left edge): past -> target 1.
-        EXPECT_EQ(TableHelpers::ComputeColumnInsertionIndex(50, 0, nonuniform), 1);
+        EXPECT_EQ(views::TableHelpers::ComputeColumnInsertionIndex(50, 0, nonuniform), 1);
         // Mouse at x=249 (inside col 1, before col 2's left): still 1.
-        EXPECT_EQ(TableHelpers::ComputeColumnInsertionIndex(249, 0, nonuniform), 1);
+        EXPECT_EQ(views::TableHelpers::ComputeColumnInsertionIndex(249, 0, nonuniform), 1);
         // Mouse at x=250 (col 2's left edge): past -> target 2.
-        EXPECT_EQ(TableHelpers::ComputeColumnInsertionIndex(250, 0, nonuniform), 2);
+        EXPECT_EQ(views::TableHelpers::ComputeColumnInsertionIndex(250, 0, nonuniform), 2);
     }
 
     // Apply a reorder(from, to) to a pair of parallel vectors so columns and
     // their persisted widths stay in lockstep. Semantics match the callback
-    // contract used by TableState::onReorderColumns. No-op when from == to.
+    // contract used by views::TableState::onReorderColumns. No-op when from == to.
     template <typename T, typename U>
     inline void RotateColumns(std::vector<T>& a, std::vector<U>& b, int from, int to)
     {

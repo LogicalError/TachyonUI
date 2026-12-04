@@ -22,13 +22,5 @@ namespace tachyon
     std::string SaveViewState(const NodeViewState& view);
     bool        RestoreViewState(NodeViewState& view, std::string_view state);
 
-
-
-
-    /// The settings page open, by its name. False when no page has that name: the one open
-    /// stays.
-    std::string SaveViewState(const GUIApplication::SettingsPanelState& settings);
-    bool        RestoreViewState(GUIApplication::SettingsPanelState& settings, std::string_view state);
-
     /// @}
 }

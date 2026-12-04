@@ -9,6 +9,7 @@
 #include "misuse_reports.h"
 
 #include <gui_controls/gui_node_view_helpers.h>
+#include <gui_views/gui_views.h>
 
 #include <cstdio>
 #include <fstream>
@@ -27,7 +28,7 @@ namespace
     struct MisuseCase
     {
         const char*                         name;
-        std::function<void(HeadlessGUIApp&)> misuse;   // runs inside a frame's root window
+        std::function<void(HeadlessGUIApp&, views::Context&)> misuse;   // runs inside a frame's root window
     };
 
     std::string CaseName(const ::testing::TestParamInfo<MisuseCase>& info) { return info.param.name; }
@@ -50,12 +51,14 @@ namespace
     void RunMisuse(const MisuseCase& c)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         app.Frame([&] {
             app.BeginRootWindow();
-            c.misuse(app);
+            c.misuse(app, viewsContext);
             app.EndRootWindow();
+            views::EndGUI(app, viewsContext);
         });
         EXPECT_GE(reports.Count(), 1u) << c.name << " wasn't reported";
         ExpectTheNextFrameWorks(app);
@@ -69,37 +72,37 @@ namespace
     TEST_P(EndWithoutBeginTest, IsReportedAndIgnored) { RunMisuse(GetParam()); }
 
     INSTANTIATE_TEST_SUITE_P(Misuse, EndWithoutBeginTest, ::testing::Values(
-        MisuseCase{ "EndArea",             [](HeadlessGUIApp& a) { a.EndArea(); } },
-        MisuseCase{ "EndHorizontal",       [](HeadlessGUIApp& a) { a.EndHorizontal(); } },
-        MisuseCase{ "EndHorizontalWrap",   [](HeadlessGUIApp& a) { a.EndHorizontalWrap(); } },
-        MisuseCase{ "EndVertical",         [](HeadlessGUIApp& a) { a.EndVertical(); } },
-        MisuseCase{ "EndVerticalWrap",     [](HeadlessGUIApp& a) { a.EndVerticalWrap(); } },
-        MisuseCase{ "EndCached",           [](HeadlessGUIApp& a) { a.EndCached(); } },
-        MisuseCase{ "EndMenu",             [](HeadlessGUIApp& a) { a.EndMenu(); } },
-        MisuseCase{ "EndMenuBar",          [](HeadlessGUIApp& a) { a.EndMenuBar(); } },
-        MisuseCase{ "EndTitleBar",         [](HeadlessGUIApp& a) { a.EndTitleBar(); } },
-        MisuseCase{ "EndTooltip",          [](HeadlessGUIApp& a) { a.EndTooltip(); } },
-        MisuseCase{ "EndContextMenu",      [](HeadlessGUIApp& a) { a.EndContextMenu(); } },
-        MisuseCase{ "EndLabelGroup",       [](HeadlessGUIApp& a) { a.EndLabelGroup(); } },
-        MisuseCase{ "EndButtonGroup",      [](HeadlessGUIApp& a) { a.EndButtonGroup(); } },
-        MisuseCase{ "EndToggleGroup",      [](HeadlessGUIApp& a) { a.EndToggleGroup(); } },
-        MisuseCase{ "EndToolbar",          [](HeadlessGUIApp& a) { a.EndToolbar(); } },
-        MisuseCase{ "EndReorderableGroup", [](HeadlessGUIApp& a) { a.EndReorderableGroup(); } },
-        MisuseCase{ "EndReorderableItem",  [](HeadlessGUIApp& a) { a.EndReorderableItem(); } },
-        MisuseCase{ "EndListView",         [](HeadlessGUIApp& a) { a.EndListView(); } },
-        MisuseCase{ "EndGridView",         [](HeadlessGUIApp& a) { a.EndGridView(); } },
-        MisuseCase{ "EndTable",            [](HeadlessGUIApp& a) { a.EndTable(); } },
-        MisuseCase{ "EndRow",              [](HeadlessGUIApp& a) { a.EndRow(); } },
-        MisuseCase{ "EndTabBar",           [](HeadlessGUIApp& a) { a.EndTabBar(); } },
-        MisuseCase{ "EndStatusBar",        [](HeadlessGUIApp& a) { a.EndStatusBar(); } },
-        MisuseCase{ "EndDockingContainer", [](HeadlessGUIApp& a) { a.EndDockingContainer(); } },
-        MisuseCase{ "EndWindow",           [](HeadlessGUIApp& a) { a.EndWindow(); } },
-        MisuseCase{ "EndGhostWindow",      [](HeadlessGUIApp& a) { a.EndGhostWindow(); } },
-        MisuseCase{ "EndDisabled",         [](HeadlessGUIApp& a) { a.EndDisabled(); } },
-        MisuseCase{ "EndInvalid",          [](HeadlessGUIApp& a) { a.EndInvalid(); } },
-        MisuseCase{ "EndSelected",         [](HeadlessGUIApp& a) { a.EndSelected(); } },
-        MisuseCase{ "EndIndeterminate",    [](HeadlessGUIApp& a) { a.EndIndeterminate(); } },
-        MisuseCase{ "PopParent",           [](HeadlessGUIApp& a) { (void)a.idManager.PopParent(); } }
+        MisuseCase{ "EndArea",             [](HeadlessGUIApp& a, views::Context&) { a.EndArea(); } },
+        MisuseCase{ "EndHorizontal",       [](HeadlessGUIApp& a, views::Context&) { a.EndHorizontal(); } },
+        MisuseCase{ "EndHorizontalWrap",   [](HeadlessGUIApp& a, views::Context&) { a.EndHorizontalWrap(); } },
+        MisuseCase{ "EndVertical",         [](HeadlessGUIApp& a, views::Context&) { a.EndVertical(); } },
+        MisuseCase{ "EndVerticalWrap",     [](HeadlessGUIApp& a, views::Context&) { a.EndVerticalWrap(); } },
+        MisuseCase{ "EndCached",           [](HeadlessGUIApp& a, views::Context&) { a.EndCached(); } },
+        MisuseCase{ "EndMenu",             [](HeadlessGUIApp& a, views::Context&) { a.EndMenu(); } },
+        MisuseCase{ "EndMenuBar",          [](HeadlessGUIApp& a, views::Context&) { a.EndMenuBar(); } },
+        MisuseCase{ "EndTitleBar",         [](HeadlessGUIApp& a, views::Context&) { a.EndTitleBar(); } },
+        MisuseCase{ "EndTooltip",          [](HeadlessGUIApp& a, views::Context&) { a.EndTooltip(); } },
+        MisuseCase{ "EndContextMenu",      [](HeadlessGUIApp& a, views::Context&) { a.EndContextMenu(); } },
+        MisuseCase{ "EndLabelGroup",       [](HeadlessGUIApp& a, views::Context&) { a.EndLabelGroup(); } },
+        MisuseCase{ "EndButtonGroup",      [](HeadlessGUIApp& a, views::Context&) { a.EndButtonGroup(); } },
+        MisuseCase{ "EndToggleGroup",      [](HeadlessGUIApp& a, views::Context&) { a.EndToggleGroup(); } },
+        MisuseCase{ "EndToolbar",          [](HeadlessGUIApp& a, views::Context&) { a.EndToolbar(); } },
+        MisuseCase{ "EndReorderableGroup", [](HeadlessGUIApp& a, views::Context&) { a.EndReorderableGroup(); } },
+        MisuseCase{ "EndReorderableItem",  [](HeadlessGUIApp& a, views::Context&) { a.EndReorderableItem(); } },
+        MisuseCase{ "EndListView",         [](HeadlessGUIApp& a, views::Context& viewsContext) { views::EndListView(a, viewsContext); } },
+        MisuseCase{ "EndGridView",         [](HeadlessGUIApp& a, views::Context& viewsContext) { views::EndGridView(a, viewsContext); } },
+        MisuseCase{ "EndTable",            [](HeadlessGUIApp& a, views::Context& viewsContext) { views::EndTable(a, viewsContext); } },
+        MisuseCase{ "EndRow",              [](HeadlessGUIApp& a, views::Context& viewsContext) { views::EndRow(a, viewsContext); } },
+        MisuseCase{ "EndTabBar",           [](HeadlessGUIApp& a, views::Context&) { a.EndTabBar(); } },
+        MisuseCase{ "EndStatusBar",        [](HeadlessGUIApp& a, views::Context&) { a.EndStatusBar(); } },
+        MisuseCase{ "EndDockingContainer", [](HeadlessGUIApp& a, views::Context&) { a.EndDockingContainer(); } },
+        MisuseCase{ "EndWindow",           [](HeadlessGUIApp& a, views::Context&) { a.EndWindow(); } },
+        MisuseCase{ "EndGhostWindow",      [](HeadlessGUIApp& a, views::Context&) { a.EndGhostWindow(); } },
+        MisuseCase{ "EndDisabled",         [](HeadlessGUIApp& a, views::Context&) { a.EndDisabled(); } },
+        MisuseCase{ "EndInvalid",          [](HeadlessGUIApp& a, views::Context&) { a.EndInvalid(); } },
+        MisuseCase{ "EndSelected",         [](HeadlessGUIApp& a, views::Context&) { a.EndSelected(); } },
+        MisuseCase{ "EndIndeterminate",    [](HeadlessGUIApp& a, views::Context&) { a.EndIndeterminate(); } },
+        MisuseCase{ "PopParent",           [](HeadlessGUIApp& a, views::Context&) { (void)a.idManager.PopParent(); } }
     ), CaseName);
 
     // ---- A Begin left open at the end of the frame ----
@@ -109,41 +112,42 @@ namespace
     TEST_P(BeginLeftOpenTest, IsReportedAndClosed) { RunMisuse(GetParam()); }
 
     int g_selected = 0;
-    TableState g_tableState;
-    VirtualTableColumn g_columns[1];
+    views::TableState g_tableState;
+    views::VirtualTableColumn g_columns[1];
     DockingLayout g_dockingLayout;
 
     INSTANTIATE_TEST_SUITE_P(Misuse, BeginLeftOpenTest, ::testing::Values(
-        MisuseCase{ "BeginArea",             [](HeadlessGUIApp& a) { a.BeginArea(a.idManager.CreateStaticID()); } },
-        MisuseCase{ "BeginHorizontal",       [](HeadlessGUIApp& a) { a.BeginHorizontal(a.idManager.CreateStaticID()); } },
-        MisuseCase{ "BeginHorizontalWrap",   [](HeadlessGUIApp& a) { a.BeginHorizontalWrap(a.idManager.CreateStaticID()); } },
-        MisuseCase{ "BeginVertical",         [](HeadlessGUIApp& a) { a.BeginVertical(a.idManager.CreateStaticID()); } },
-        MisuseCase{ "BeginVerticalWrap",     [](HeadlessGUIApp& a) { a.BeginVerticalWrap(a.idManager.CreateStaticID()); } },
-        MisuseCase{ "BeginCached",           [](HeadlessGUIApp& a) { a.BeginCached(a.idManager.CreateStaticID()); } },
-        MisuseCase{ "BeginMenuBar",          [](HeadlessGUIApp& a) { a.BeginMenuBar(a.idManager.CreateStaticID()); } },
-        MisuseCase{ "BeginTitleBar",         [](HeadlessGUIApp& a) { a.BeginTitleBar(a.idManager.CreateStaticID()); } },
-        MisuseCase{ "BeginStatusBar",        [](HeadlessGUIApp& a) { a.BeginStatusBar(a.idManager.CreateStaticID()); } },
-        MisuseCase{ "BeginLabelGroup",       [](HeadlessGUIApp& a) { a.BeginLabelGroup(a.idManager.CreateStaticID()); } },
-        MisuseCase{ "BeginButtonGroup",      [](HeadlessGUIApp& a) { a.BeginButtonGroup(); } },
-        MisuseCase{ "BeginToggleGroup",      [](HeadlessGUIApp& a) { a.BeginToggleGroup(); } },
-        MisuseCase{ "BeginToolbar",          [](HeadlessGUIApp& a) { a.BeginToolbar(); } },
-        MisuseCase{ "BeginReorderableGroup", [](HeadlessGUIApp& a) { a.BeginReorderableGroup(a.idManager.CreateStaticID(), ReorderDirection::Vertical, [](int, int) {}); } },
-        MisuseCase{ "BeginListView",         [](HeadlessGUIApp& a) { a.BeginListView(a.idManager.CreateStaticID(), &g_selected, 0); } },
-        MisuseCase{ "BeginGridView",         [](HeadlessGUIApp& a) { a.BeginGridView(a.idManager.CreateStaticID(), &g_selected); } },
-        MisuseCase{ "BeginTable",            [](HeadlessGUIApp& a) { a.BeginTable(a.idManager.CreateStaticID(), g_columns, g_tableState); } },
-        MisuseCase{ "BeginTabBar",           [](HeadlessGUIApp& a) { a.BeginTabBar(a.idManager.CreateStaticID(), &g_selected, [](int, int) {}); } },
-        MisuseCase{ "BeginDockingContainer", [](HeadlessGUIApp& a) { a.BeginDockingContainer(a.idManager.CreateStaticID(), &g_dockingLayout); } },
-        MisuseCase{ "BeginDisabled",         [](HeadlessGUIApp& a) { a.BeginDisabled(); } },
-        MisuseCase{ "BeginInvalid",          [](HeadlessGUIApp& a) { a.BeginInvalid(); } },
-        MisuseCase{ "BeginSelected",         [](HeadlessGUIApp& a) { a.BeginSelected(); } },
-        MisuseCase{ "BeginIndeterminate",    [](HeadlessGUIApp& a) { a.BeginIndeterminate(); } },
-        MisuseCase{ "PushParent",            [](HeadlessGUIApp& a) { (void)a.idManager.PushParent(a.idManager.CreateStaticID()); } }
+        MisuseCase{ "BeginArea",             [](HeadlessGUIApp& a, views::Context&) { a.BeginArea(a.idManager.CreateStaticID()); } },
+        MisuseCase{ "BeginHorizontal",       [](HeadlessGUIApp& a, views::Context&) { a.BeginHorizontal(a.idManager.CreateStaticID()); } },
+        MisuseCase{ "BeginHorizontalWrap",   [](HeadlessGUIApp& a, views::Context&) { a.BeginHorizontalWrap(a.idManager.CreateStaticID()); } },
+        MisuseCase{ "BeginVertical",         [](HeadlessGUIApp& a, views::Context&) { a.BeginVertical(a.idManager.CreateStaticID()); } },
+        MisuseCase{ "BeginVerticalWrap",     [](HeadlessGUIApp& a, views::Context&) { a.BeginVerticalWrap(a.idManager.CreateStaticID()); } },
+        MisuseCase{ "BeginCached",           [](HeadlessGUIApp& a, views::Context&) { a.BeginCached(a.idManager.CreateStaticID()); } },
+        MisuseCase{ "BeginMenuBar",          [](HeadlessGUIApp& a, views::Context&) { a.BeginMenuBar(a.idManager.CreateStaticID()); } },
+        MisuseCase{ "BeginTitleBar",         [](HeadlessGUIApp& a, views::Context&) { a.BeginTitleBar(a.idManager.CreateStaticID()); } },
+        MisuseCase{ "BeginStatusBar",        [](HeadlessGUIApp& a, views::Context&) { a.BeginStatusBar(a.idManager.CreateStaticID()); } },
+        MisuseCase{ "BeginLabelGroup",       [](HeadlessGUIApp& a, views::Context&) { a.BeginLabelGroup(a.idManager.CreateStaticID()); } },
+        MisuseCase{ "BeginButtonGroup",      [](HeadlessGUIApp& a, views::Context&) { a.BeginButtonGroup(); } },
+        MisuseCase{ "BeginToggleGroup",      [](HeadlessGUIApp& a, views::Context&) { a.BeginToggleGroup(); } },
+        MisuseCase{ "BeginToolbar",          [](HeadlessGUIApp& a, views::Context&) { a.BeginToolbar(); } },
+        MisuseCase{ "BeginReorderableGroup", [](HeadlessGUIApp& a, views::Context&) { a.BeginReorderableGroup(a.idManager.CreateStaticID(), ReorderDirection::Vertical, [](int, int) {}); } },
+        MisuseCase{ "BeginListView",         [](HeadlessGUIApp& a, views::Context& viewsContext) { views::BeginListView(a, viewsContext, a.idManager.CreateStaticID(), &g_selected, 0); } },
+        MisuseCase{ "BeginGridView",         [](HeadlessGUIApp& a, views::Context& viewsContext) { views::BeginGridView(a, viewsContext, a.idManager.CreateStaticID(), &g_selected); } },
+        MisuseCase{ "BeginTable",            [](HeadlessGUIApp& a, views::Context& viewsContext) { views::BeginTable(a, viewsContext, a.idManager.CreateStaticID(), g_columns, g_tableState); } },
+        MisuseCase{ "BeginTabBar",           [](HeadlessGUIApp& a, views::Context&) { a.BeginTabBar(a.idManager.CreateStaticID(), &g_selected, [](int, int) {}); } },
+        MisuseCase{ "BeginDockingContainer", [](HeadlessGUIApp& a, views::Context&) { a.BeginDockingContainer(a.idManager.CreateStaticID(), &g_dockingLayout); } },
+        MisuseCase{ "BeginDisabled",         [](HeadlessGUIApp& a, views::Context&) { a.BeginDisabled(); } },
+        MisuseCase{ "BeginInvalid",          [](HeadlessGUIApp& a, views::Context&) { a.BeginInvalid(); } },
+        MisuseCase{ "BeginSelected",         [](HeadlessGUIApp& a, views::Context&) { a.BeginSelected(); } },
+        MisuseCase{ "BeginIndeterminate",    [](HeadlessGUIApp& a, views::Context&) { a.BeginIndeterminate(); } },
+        MisuseCase{ "PushParent",            [](HeadlessGUIApp& a, views::Context&) { (void)a.idManager.PushParent(a.idManager.CreateStaticID()); } }
     ), CaseName);
 
     // A menu that is open, left without its EndMenu.
     TEST(MisuseTest, AnOpenMenuLeftWithoutEndMenu)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID menuID = app.idManager.CreateStaticID();
         const ID itemID = app.idManager.CreateStaticID();
@@ -176,6 +180,7 @@ namespace
     TEST(MisuseTest, AWindowLeftWithoutEndWindow)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID windowID = app.idManager.CreateStaticID();
         MisuseReports reports;
@@ -194,6 +199,7 @@ namespace
     TEST(MisuseTest, AControlOutsideAFrame)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         app.Button(app.idManager.CreateStaticID(), "Nowhere", [] {});
@@ -205,6 +211,7 @@ namespace
     TEST(MisuseTest, AControlInAFrameButOutsideAWindow)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         app.Frame([&] { app.Button(app.idManager.CreateStaticID(), "Nowhere", [] {}); });
@@ -214,18 +221,19 @@ namespace
     }
 
     INSTANTIATE_TEST_SUITE_P(MisuseIDs, BeginLeftOpenTest, ::testing::Values(
-        MisuseCase{ "TheSameIDTwice", [](HeadlessGUIApp& a) {
+        MisuseCase{ "TheSameIDTwice", [](HeadlessGUIApp& a, views::Context&) {
             const ID id = a.idManager.CreateStaticID();
             a.Button(id, "One", [] {});
             a.Button(id, "Two", [] {}); } },
-        MisuseCase{ "AnInvalidID", [](HeadlessGUIApp& a) { a.Button(ID::Invalid(), "Invalid", [] {}); } },
-        MisuseCase{ "AnInvalidStyle", [](HeadlessGUIApp& a) { a.Label(a.idManager.CreateStaticID(), "Unstyled", StyleRef::Invalid()); } }
+        MisuseCase{ "AnInvalidID", [](HeadlessGUIApp& a, views::Context&) { a.Button(ID::Invalid(), "Invalid", [] {}); } },
+        MisuseCase{ "AnInvalidStyle", [](HeadlessGUIApp& a, views::Context&) { a.Label(a.idManager.CreateStaticID(), "Unstyled", StyleRef::Invalid()); } }
     ), CaseName);
 
     // A released static ID used again: it's just an unknown ID now, not a crash.
     TEST(MisuseTest, AReleasedIDUsedAgain)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID id = app.idManager.CreateStaticID();
         auto draw = [&] { app.BeginRootWindow(); app.Button(id, "Stale", [] {}); app.EndRootWindow(); };
@@ -243,6 +251,7 @@ namespace
     TEST(MisuseTest, AnUnknownCssClassGivesAnInvalidStyle)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         const StyleRef style = app.theme.GetStyle("no-such-class");
@@ -260,6 +269,7 @@ namespace
     TEST(MisuseTest, AMissingThemeKeepsTheCurrentOne)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         app.RequestReloadTheme("themes/no-such-theme.css", 1.0f);
@@ -277,6 +287,7 @@ namespace
             out << ".button { color: ; padding: 4px 4px 4px 4px 4px; } }}} @@@ { .x { background-color: rgb(1,2";
         }
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         app.RequestReloadTheme(path, 1.0f);
@@ -287,6 +298,7 @@ namespace
     TEST(MisuseTest, AThemeReloadRequestedMidFrame)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         app.Frame([&] {
             app.BeginRootWindow();
@@ -301,6 +313,7 @@ namespace
     TEST(MisuseTest, AMissingIconFile)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const IconID icon = app.textSystem->RegisterIconFromSVGFile("icons/no-such-icon.svg");
         app.Frame([&] {
@@ -320,12 +333,14 @@ namespace
     TEST_P(OddValueTest, LaysOut)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         for (int i = 0; i < 2; i++)
             app.Frame([&] {
                 app.BeginRootWindow();
-                GetParam().misuse(app);
+                GetParam().misuse(app, viewsContext);
                 app.EndRootWindow();
+                views::EndGUI(app, viewsContext);
             });
         ExpectTheNextFrameWorks(app);
         app.Cleanup();
@@ -336,26 +351,26 @@ namespace
     std::string g_string;
 
     INSTANTIATE_TEST_SUITE_P(Misuse, OddValueTest, ::testing::Values(
-        MisuseCase{ "NaNField",           [](HeadlessGUIApp& a) { g_float = std::numeric_limits<float>::quiet_NaN(); a.Field(g_float); } },
-        MisuseCase{ "InfinityField",      [](HeadlessGUIApp& a) { g_float = std::numeric_limits<float>::infinity(); a.Field(g_float); } },
-        MisuseCase{ "NaNSlider",          [](HeadlessGUIApp& a) { g_float = std::numeric_limits<float>::quiet_NaN(); a.SliderField(a.idManager.CreateStaticID(), g_float, 0.0f, 1.0f, "NaN"); } },
-        MisuseCase{ "SliderMinAboveMax",  [](HeadlessGUIApp& a) { g_float = 0.5f; a.SliderField(a.idManager.CreateStaticID(), g_float, 1.0f, 0.0f, "Backwards"); } },
-        MisuseCase{ "SliderEmptyRange",   [](HeadlessGUIApp& a) { g_int = 3; a.Slider(a.idManager.CreateStaticID(), g_int, 5, 5); } },
-        MisuseCase{ "IntSliderOutOfRange",[](HeadlessGUIApp& a) { g_int = 1000; a.Slider(a.idManager.CreateStaticID(), g_int, 0, 10); } },
-        MisuseCase{ "EmptyLabel",         [](HeadlessGUIApp& a) { a.Label(a.idManager.CreateStaticID(), ""); } },
-        MisuseCase{ "HugeLabel",          [](HeadlessGUIApp& a) { a.Label(a.idManager.CreateStaticID(), std::string(200000, 'x')); } },
-        MisuseCase{ "InvalidUtf8Label",   [](HeadlessGUIApp& a) { a.Label(a.idManager.CreateStaticID(), "\xff\xfe\xc3 \xe2\x82 \xf0\x9f"); } },
-        MisuseCase{ "InvalidUtf8Field",   [](HeadlessGUIApp& a) { g_string = "\xc3\x28\xa0\xa1"; a.Field(a.idManager.CreateStaticID(), g_string); } },
-        MisuseCase{ "NegativeSize",       [](HeadlessGUIApp& a) { a.Button(a.idManager.CreateStaticID(), "Negative", [] {}, LayoutOverride{}.Size(-50, -20)); } },
-        MisuseCase{ "ZeroSize",           [](HeadlessGUIApp& a) { a.Button(a.idManager.CreateStaticID(), "Zero", [] {}, LayoutOverride{}.Size(0, 0)); } },
-        MisuseCase{ "HugeSize",           [](HeadlessGUIApp& a) { a.Button(a.idManager.CreateStaticID(), "Huge", [] {}, LayoutOverride{}.Size(1000000, 1000000)); } },
-        MisuseCase{ "ListPastSixteenBits",[](HeadlessGUIApp& a) {
+        MisuseCase{ "NaNField",           [](HeadlessGUIApp& a, views::Context&) { g_float = std::numeric_limits<float>::quiet_NaN(); a.Field(g_float); } },
+        MisuseCase{ "InfinityField",      [](HeadlessGUIApp& a, views::Context&) { g_float = std::numeric_limits<float>::infinity(); a.Field(g_float); } },
+        MisuseCase{ "NaNSlider",          [](HeadlessGUIApp& a, views::Context&) { g_float = std::numeric_limits<float>::quiet_NaN(); a.SliderField(a.idManager.CreateStaticID(), g_float, 0.0f, 1.0f, "NaN"); } },
+        MisuseCase{ "SliderMinAboveMax",  [](HeadlessGUIApp& a, views::Context&) { g_float = 0.5f; a.SliderField(a.idManager.CreateStaticID(), g_float, 1.0f, 0.0f, "Backwards"); } },
+        MisuseCase{ "SliderEmptyRange",   [](HeadlessGUIApp& a, views::Context&) { g_int = 3; a.Slider(a.idManager.CreateStaticID(), g_int, 5, 5); } },
+        MisuseCase{ "IntSliderOutOfRange",[](HeadlessGUIApp& a, views::Context&) { g_int = 1000; a.Slider(a.idManager.CreateStaticID(), g_int, 0, 10); } },
+        MisuseCase{ "EmptyLabel",         [](HeadlessGUIApp& a, views::Context&) { a.Label(a.idManager.CreateStaticID(), ""); } },
+        MisuseCase{ "HugeLabel",          [](HeadlessGUIApp& a, views::Context&) { a.Label(a.idManager.CreateStaticID(), std::string(200000, 'x')); } },
+        MisuseCase{ "InvalidUtf8Label",   [](HeadlessGUIApp& a, views::Context&) { a.Label(a.idManager.CreateStaticID(), "\xff\xfe\xc3 \xe2\x82 \xf0\x9f"); } },
+        MisuseCase{ "InvalidUtf8Field",   [](HeadlessGUIApp& a, views::Context&) { g_string = "\xc3\x28\xa0\xa1"; a.Field(a.idManager.CreateStaticID(), g_string); } },
+        MisuseCase{ "NegativeSize",       [](HeadlessGUIApp& a, views::Context&) { a.Button(a.idManager.CreateStaticID(), "Negative", [] {}, LayoutOverride{}.Size(-50, -20)); } },
+        MisuseCase{ "ZeroSize",           [](HeadlessGUIApp& a, views::Context&) { a.Button(a.idManager.CreateStaticID(), "Zero", [] {}, LayoutOverride{}.Size(0, 0)); } },
+        MisuseCase{ "HugeSize",           [](HeadlessGUIApp& a, views::Context&) { a.Button(a.idManager.CreateStaticID(), "Huge", [] {}, LayoutOverride{}.Size(1000000, 1000000)); } },
+        MisuseCase{ "ListPastSixteenBits",[](HeadlessGUIApp& a, views::Context& viewsContext) {
             static int selected = 0;
-            if (a.BeginListView(a.idManager.CreateStaticID(), &selected, 70000))
+            if (views::BeginListView(a, viewsContext, a.idManager.CreateStaticID(), &selected, 70000))
             {
                 for (int i = 0; i < 70000; i++)
-                    a.ListItem(std::string_view("row"));
-                a.EndListView();
+                    views::ListItem(a, viewsContext, std::string_view("row"));
+                views::EndListView(a, viewsContext);
             } } }
     ), CaseName);
 
@@ -364,6 +379,7 @@ namespace
     TEST(MisuseTest, ANullCallback)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         auto draw = [&] { app.BeginRootWindow(); app.Button(buttonID, "Nothing", nullptr); app.EndRootWindow(); };
@@ -378,6 +394,7 @@ namespace
     TEST(MisuseTest, ACallbackThatClearsItsOwnList)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         std::vector<std::string> items = { "a", "b", "c" };
         std::vector<ID> ids = { app.idManager.CreateStaticID(), app.idManager.CreateStaticID(), app.idManager.CreateStaticID() };
@@ -404,6 +421,7 @@ namespace
     TEST(MisuseTest, InputForAnElementThatIsGone)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         bool show = true;
@@ -431,6 +449,7 @@ namespace
     TEST(MisuseTest, AWindowClosedFromItsOwnCode)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID windowID = app.idManager.CreateStaticID();
         bool open = true, closeNow = false;
@@ -464,6 +483,7 @@ namespace
     TEST(MisuseTest, ACallbackThatThrows)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         auto draw = [&] {
@@ -488,44 +508,44 @@ namespace
     // ---- Parts of a container used outside it ----
 
     INSTANTIATE_TEST_SUITE_P(MisuseParts, EndWithoutBeginTest, ::testing::Values(
-        MisuseCase{ "MenuItemOutsideAMenu",        [](HeadlessGUIApp& a) { a.MenuItem(a.idManager.CreateStaticID(), "Stray"); } },
-        MisuseCase{ "ListItemOutsideAList",        [](HeadlessGUIApp& a) { a.ListItem(a.idManager.CreateStaticID(), std::string_view("Stray"), LayoutOverride{}); } },
-        MisuseCase{ "TabOutsideATabBar",           [](HeadlessGUIApp& a) { a.Tab(a.idManager.CreateStaticID(), "Stray"); } },
-        MisuseCase{ "TreeCellOutsideATable",       [](HeadlessGUIApp& a) { bool open = true; a.TreeCell("Stray", 0, &open); } },
-        MisuseCase{ "CellOutsideATable",           [](HeadlessGUIApp& a) { a.Cell("Stray"); } },
-        MisuseCase{ "ReorderableItemOutsideAGroup",[](HeadlessGUIApp& a) { a.BeginReorderableItem(a.idManager.CreateStaticID()); a.EndReorderableItem(); } }
+        MisuseCase{ "MenuItemOutsideAMenu",        [](HeadlessGUIApp& a, views::Context&) { a.MenuItem(a.idManager.CreateStaticID(), "Stray"); } },
+        MisuseCase{ "ListItemOutsideAList",        [](HeadlessGUIApp& a, views::Context& viewsContext) { views::ListItem(a, viewsContext, a.idManager.CreateStaticID(), std::string_view("Stray"), LayoutOverride{}); } },
+        MisuseCase{ "TabOutsideATabBar",           [](HeadlessGUIApp& a, views::Context&) { a.Tab(a.idManager.CreateStaticID(), "Stray"); } },
+        MisuseCase{ "TreeCellOutsideATable",       [](HeadlessGUIApp& a, views::Context& viewsContext) { bool open = true; views::TreeCell(a, viewsContext, "Stray", 0, &open); } },
+        MisuseCase{ "CellOutsideATable",           [](HeadlessGUIApp& a, views::Context& viewsContext) { views::Cell(a, viewsContext, "Stray"); } },
+        MisuseCase{ "ReorderableItemOutsideAGroup",[](HeadlessGUIApp& a, views::Context&) { a.BeginReorderableItem(a.idManager.CreateStaticID()); a.EndReorderableItem(); } }
     ), CaseName);
 
     // ---- Scale and odd data ----
 
-    std::vector<VirtualTableColumn> g_bigTableColumns;
-    TableState g_bigTableState;
+    std::vector<views::VirtualTableColumn> g_bigTableColumns;
+    views::TableState g_bigTableState;
     NodeView g_badNodeView;
 
     INSTANTIATE_TEST_SUITE_P(MisuseScale, OddValueTest, ::testing::Values(
-        MisuseCase{ "DeepNesting", [](HeadlessGUIApp& a) {
+        MisuseCase{ "DeepNesting", [](HeadlessGUIApp& a, views::Context&) {
             for (int i = 0; i < 3000; i++) a.BeginVertical();
             a.Label(a.idManager.CreateStaticID(), "deep");
             for (int i = 0; i < 3000; i++) a.EndVertical(); } },
-        MisuseCase{ "FortyThousandLabels", [](HeadlessGUIApp& a) {
+        MisuseCase{ "FortyThousandLabels", [](HeadlessGUIApp& a, views::Context&) {
             for (int i = 0; i < 40000; i++) a.Label(std::string_view("row")); } },
-        MisuseCase{ "ATableOfAHundredThousandRows", [](HeadlessGUIApp& a) {
+        MisuseCase{ "ATableOfAHundredThousandRows", [](HeadlessGUIApp& a, views::Context& viewsContext) {
             if (g_bigTableColumns.empty())
             {
                 g_bigTableColumns.resize(2);
                 g_bigTableColumns[0].column.header = "A";
                 g_bigTableColumns[1].column.header = "B";
-                for (auto& c : g_bigTableColumns) c.generateCell = [&a](int row) { a.Cell(std::to_string(row)); };
+                for (auto& c : g_bigTableColumns) c.generateCell = [&a, &viewsContext](int row) { views::Cell(a, viewsContext, std::to_string(row)); };
             }
-            a.VirtualTable(a.idManager.CreateStaticID(), g_bigTableState, g_bigTableColumns, 100000, 0, {}, LayoutOverride{}.Size(400, 300)); } },
-        MisuseCase{ "ATableWithNoColumns", [](HeadlessGUIApp& a) {
-            static TableState state;
-            a.VirtualTable(a.idManager.CreateStaticID(), state, std::span<VirtualTableColumn>{}, 10, 0, {}, LayoutOverride{}.Size(400, 300)); } },
-        MisuseCase{ "ATableWithNegativeRows", [](HeadlessGUIApp& a) {
-            static TableState state;
-            static VirtualTableColumn column[1];
-            a.VirtualTable(a.idManager.CreateStaticID(), state, column, -5, -10, {}, LayoutOverride{}.Size(400, 300)); } },
-        MisuseCase{ "NodeWiresToNodesThatDontExist", [](HeadlessGUIApp& a) {
+            views::VirtualTable(a, viewsContext, a.idManager.CreateStaticID(), g_bigTableState, g_bigTableColumns, 100000, 0, {}, LayoutOverride{}.Size(400, 300)); } },
+        MisuseCase{ "ATableWithNoColumns", [](HeadlessGUIApp& a, views::Context& viewsContext) {
+            static views::TableState state;
+            views::VirtualTable(a, viewsContext, a.idManager.CreateStaticID(), state, std::span<views::VirtualTableColumn>{}, 10, 0, {}, LayoutOverride{}.Size(400, 300)); } },
+        MisuseCase{ "ATableWithNegativeRows", [](HeadlessGUIApp& a, views::Context& viewsContext) {
+            static views::TableState state;
+            static views::VirtualTableColumn column[1];
+            views::VirtualTable(a, viewsContext, a.idManager.CreateStaticID(), state, column, -5, -10, {}, LayoutOverride{}.Size(400, 300)); } },
+        MisuseCase{ "NodeWiresToNodesThatDontExist", [](HeadlessGUIApp& a, views::Context&) {
             if (g_badNodeView.nodes.empty())
             {
                 g_badNodeView.nodes.resize(2);
@@ -540,14 +560,15 @@ namespace
                 g_badNodeView.ordering = { 5, -1, 0 };                                     // bad z-order
             }
             a.RenderNodeView(g_badNodeView); } },
-        MisuseCase{ "AnEmptyNodeView", [](HeadlessGUIApp& a) { static NodeView view; a.RenderNodeView(view); } },
-        MisuseCase{ "ATooltipForNoElement", [](HeadlessGUIApp& a) { a.SetTooltip(ID::Invalid(), "for nothing"); } }
+        MisuseCase{ "AnEmptyNodeView", [](HeadlessGUIApp& a, views::Context&) { static NodeView view; a.RenderNodeView(view); } },
+        MisuseCase{ "ATooltipForNoElement", [](HeadlessGUIApp& a, views::Context&) { a.SetTooltip(ID::Invalid(), "for nothing"); } }
     ), CaseName);
 
     // The same window declared twice in one frame.
     TEST(MisuseTest, TheSameWindowTwiceInAFrame)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID windowID = app.idManager.CreateStaticID();
         for (int i = 0; i < 3; i++)
@@ -569,6 +590,7 @@ namespace
     TEST(MisuseTest, AFrameRunFromInsideACallback)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID buttonID = app.idManager.CreateStaticID();
         std::function<void()> draw;
@@ -590,6 +612,7 @@ namespace
     TEST(MisuseTest, AFieldRemovedWhileTyping)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID fieldID = app.idManager.CreateStaticID();
         std::string text = "abc";
@@ -620,6 +643,7 @@ namespace
     TEST(MisuseTest, ADragWhoseGroupDisappears)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID groupID = app.idManager.CreateStaticID();
         const ID itemIDs[3] = { app.idManager.CreateStaticID(), app.idManager.CreateStaticID(), app.idManager.CreateStaticID() };
@@ -661,6 +685,7 @@ namespace
     TEST(MisuseTest, NodesRemovedDuringANodeDrag)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         NodeView view;
         view.nodes.resize(2);
@@ -702,6 +727,7 @@ namespace
     TEST(MisuseTest, ARepeatedMistakeIsReportedOnce)
     {
         HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         MisuseReports reports;
         for (int i = 0; i < 5; i++)

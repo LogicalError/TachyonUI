@@ -1,6 +1,6 @@
 // Scrollbar emission for VirtualTable under different sizing regimes.
 //
-// Production gates each bar on TableState's overflow flags, which a
+// Production gates each bar on views::TableState's overflow flags, which a
 // POST-LAYOUT sampler on the section body sets (contentSize vs innerRect).
 // The harness skips per-element post-layout, so this fixture fires the
 // registered entries manually after each frame - the same loop production
@@ -13,6 +13,7 @@
 
 #include <gui_core/elements/gui_element_storage.h>
 #include <gui_core/graphics/gui_custom_draw_context.h>
+#include <gui_views/gui_views.h>
 
 #include <vector>
 
@@ -22,13 +23,10 @@ namespace tachyon
 
     namespace
     {
-        // SettingsPanelState is protected on GUIApplication (the showcase reaches
-        // it via inheritance); expose it the same way for the fixture.
         class SettingsHostApp : public HeadlessGUIApp
         {
         public:
-            using SettingsState = GUIApplication::SettingsPanelState;
-            using GUIApplication::RenderSettingsPanel;
+            using SettingsState = views::SettingsPanelState;
             SettingsState settings;
         };
 
@@ -36,17 +34,18 @@ namespace tachyon
         {
         protected:
             SettingsHostApp app;
-            tachyon::TableState state;
-            std::vector<tachyon::VirtualTableColumn> cols;
+            views::Context viewsContext;
+            tachyon::views::TableState state;
+            std::vector<tachyon::views::VirtualTableColumn> cols;
 
             void SetUp() override
             {
                 ASSERT_TRUE(app.Initialize());
                 cols.resize(2);
                 cols[0].column = { .header = "Name", .initialWidth = 120, .minWidth = 40, .maxWidth = 400 };
-                cols[0].generateCell = [this](int r) { (void)r; app.Cell("name"); };
+                cols[0].generateCell = [this](int r) { (void)r; views::Cell(app, viewsContext, "name"); };
                 cols[1].column = { .header = "Value", .initialWidth = 120, .minWidth = 40, .maxWidth = 400 };
-                cols[1].generateCell = [this](int r) { (void)r; app.Cell("value"); };
+                cols[1].generateCell = [this](int r) { (void)r; views::Cell(app, viewsContext, "value"); };
             }
             void TearDown() override { app.Cleanup(); }
 
@@ -73,9 +72,9 @@ namespace tachyon
             void BuildFixedSize()
             {
                 app.BeginRootWindow();
-                app.VirtualTable(app.idManager.AllocateDynamicID("tbl"), state,
-                                 std::span<tachyon::VirtualTableColumn>(cols),
-                                 /*rows*/200, 0, app.theme.tableStyleRef,
+                views::VirtualTable(app, viewsContext, app.idManager.AllocateDynamicID("tbl"), state,
+                                 std::span<tachyon::views::VirtualTableColumn>(cols),
+                                 /*rows*/200, 0, views::GetStyles(app, viewsContext).tableStyleRef,
                                  tachyon::LayoutOverride{}.Width(500).Height(300));
                 app.EndRootWindow();
             }
@@ -86,14 +85,14 @@ namespace tachyon
             {
                 app.BeginRootWindow();
                 app.BeginArea(app.idManager.AllocateDynamicID("pane"),
-                              app.theme.settingsPageStyleRef,
+                              views::GetStyles(app, viewsContext).settingsPageStyleRef,
                               tachyon::LayoutOverride{}.Size(700, 300).NoGrow().NoShrink());
                 app.BeginHorizontal(app.idManager.AllocateDynamicID("fill"),
                                     app.theme.flexFillRowStyleRef,
                                     tachyon::LayoutOverride::Auto().FlexGrow(1));
-                app.VirtualTable(app.idManager.AllocateDynamicID("tbl"), state,
-                                 std::span<tachyon::VirtualTableColumn>(cols),
-                                 /*rows*/200, 0, app.theme.tableStyleRef,
+                views::VirtualTable(app, viewsContext, app.idManager.AllocateDynamicID("tbl"), state,
+                                 std::span<tachyon::views::VirtualTableColumn>(cols),
+                                 /*rows*/200, 0, views::GetStyles(app, viewsContext).tableStyleRef,
                                  tachyon::LayoutOverride::Auto().FlexGrow(1));
                 app.EndHorizontal();
                 app.EndArea();
@@ -106,22 +105,22 @@ namespace tachyon
             // the given outer style. The container is fixed at 300 wide.
             void BuildWideColumns(tachyon::StyleRef tableStyle)
             {
-                std::vector<tachyon::VirtualTableColumn> wide(2);
+                std::vector<tachyon::views::VirtualTableColumn> wide(2);
                 wide[0].column = { .header = "A", .initialWidth = 250, .minWidth = 200, .maxWidth = 400 };
-                wide[0].generateCell = [this](int r){ (void)r; app.Cell("aaaa"); };
+                wide[0].generateCell = [this](int r){ (void)r; views::Cell(app, viewsContext, "aaaa"); };
                 wide[1].column = { .header = "B", .initialWidth = 250, .minWidth = 200, .maxWidth = 400 };
-                wide[1].generateCell = [this](int r){ (void)r; app.Cell("bbbb"); };
+                wide[1].generateCell = [this](int r){ (void)r; views::Cell(app, viewsContext, "bbbb"); };
                 // Keep them alive for the frame; static so the sizer pointers
                 // (if any) stay valid like the showcase's persistent columns.
-                static std::vector<tachyon::VirtualTableColumn> held;
+                static std::vector<tachyon::views::VirtualTableColumn> held;
                 held = std::move(wide);
 
                 app.BeginRootWindow();
                 app.BeginArea(app.idManager.AllocateDynamicID("wpane"),
                               app.theme.flexFillRowStyleRef,
                               tachyon::LayoutOverride{}.Size(300, 300).NoGrow().NoShrink());
-                app.VirtualTable(app.idManager.AllocateDynamicID("wtbl"), state,
-                                 std::span<tachyon::VirtualTableColumn>(held),
+                views::VirtualTable(app, viewsContext, app.idManager.AllocateDynamicID("wtbl"), state,
+                                 std::span<tachyon::views::VirtualTableColumn>(held),
                                  /*rows*/200, 0, tableStyle,
                                  tachyon::LayoutOverride{}.FlexGrow(1));
                 app.EndArea();
@@ -157,12 +156,13 @@ namespace tachyon
         TEST(SettingsPanelTest, TreeWidthIsInCssPixels)
         {
             SettingsHostApp app;
+            views::Context viewsContext;
             app.SetUIScale(2.0f);
             ASSERT_TRUE(app.Initialize());
             app.settings.AddPage(app.idManager.CreateStaticID(), "Page", [] {});
             app.Frame([&] {
                 app.BeginRootWindow();
-                app.RenderSettingsPanel(app.settings);
+                views::RenderSettingsPanel(app, viewsContext, app.settings);
                 app.EndRootWindow();
             });
             EXPECT_EQ(app.settings.treeWidth, 200);
@@ -175,9 +175,9 @@ namespace tachyon
         TEST_F(TableScrollbarTest, ShortcutsShapedSettingsPageEmitsVerticalScrollbar)
         {
             auto& sp = app.settings;
-            std::vector<tachyon::TreeViewRow> catRows;
+            std::vector<tachyon::views::TreeViewRow> catRows;
             std::vector<int>           catVisible;
-            tachyon::TableState catTable;
+            tachyon::views::TableState catTable;
             std::string searchText;
             int  catWidth = 160;
 
@@ -200,14 +200,14 @@ namespace tachyon
                                     tachyon::LayoutOverride::Auto().FlexGrow(1));
 
                 catRows.clear();
-                tachyon::TreeViewRow r{};
+                tachyon::views::TreeViewRow r{};
                 r.id   = app.idManager.AllocateDynamicID("cat");
                 r.name = "All";
                 catRows.push_back(std::move(r));
-                app.RebuildTreeViewIndex(catRows);
-                app.VirtualTreeView(app.idManager.AllocateDynamicID("catTree"),
+                views::RebuildTreeViewIndex(catRows);
+                views::VirtualTreeView(app, viewsContext, app.idManager.AllocateDynamicID("catTree"),
                                     catRows, catVisible, catTable,
-                                    app.theme.treeViewStyleRef,
+                                    views::GetStyles(app, viewsContext).treeViewStyleRef,
                                     tachyon::LayoutOverride::Auto().FixedWidth(CssPx(catWidth)).NoGrow());
 
                 tachyon::Element sizer{};
@@ -224,9 +224,9 @@ namespace tachyon
                 app.BeginHorizontal(app.idManager.AllocateDynamicID("gridCol"),
                                     app.theme.flexFillRowStyleRef,
                                     tachyon::LayoutOverride::Auto().FlexGrow(1));
-                app.VirtualTable(app.idManager.AllocateDynamicID("tbl"), state,
-                                 std::span<tachyon::VirtualTableColumn>(cols),
-                                 /*rows*/200, 0, app.theme.tableStyleRef,
+                views::VirtualTable(app, viewsContext, app.idManager.AllocateDynamicID("tbl"), state,
+                                 std::span<tachyon::views::VirtualTableColumn>(cols),
+                                 /*rows*/200, 0, views::GetStyles(app, viewsContext).tableStyleRef,
                                  tachyon::LayoutOverride::Auto().FlexGrow(1));
                 app.EndHorizontal();
 
@@ -246,7 +246,7 @@ namespace tachyon
                 app.BeginArea(app.idManager.AllocateDynamicID("dockContent"),
                               app.theme.dockContentStyleRef,
                               tachyon::LayoutOverride{}.FlexGrow(1));
-                app.RenderSettingsPanel(sp);
+                views::RenderSettingsPanel(app, viewsContext, sp);
                 app.EndArea(); // dockContent
                 app.EndArea(); // leaf
                 app.EndRootWindow();
@@ -271,9 +271,9 @@ namespace tachyon
         // vertical bar stays inside the visible pane.
         TEST_F(TableScrollbarTest, OverflowingColumnsKeepVerticalBarInBounds)
         {
-            Frame([&] { BuildWideColumns(app.theme.tableFillStyleRef); });
-            Frame([&] { BuildWideColumns(app.theme.tableFillStyleRef); });
-            Frame([&] { BuildWideColumns(app.theme.tableFillStyleRef); });
+            Frame([&] { BuildWideColumns(views::GetStyles(app, viewsContext).tableFillStyleRef); });
+            Frame([&] { BuildWideColumns(views::GetStyles(app, viewsContext).tableFillStyleRef); });
+            Frame([&] { BuildWideColumns(views::GetStyles(app, viewsContext).tableFillStyleRef); });
 
             ASSERT_TRUE(app.HasElement(state.internal.vertScrollbarID));
             const auto bar  = BarRect();

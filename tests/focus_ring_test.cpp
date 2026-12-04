@@ -1,6 +1,7 @@
 // The focus ring (:focus-visible) shows while focus came from the keyboard: Tab
 // shows it, a mouse press hides it.
 #include <gtest/gtest.h>
+#include <gui_views/gui_views.h>
 #include "headless_gui_app.h"
 
 namespace tachyon
@@ -13,6 +14,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            views::Context viewsContext;
             ID first, second;
 
             void SetUp() override
@@ -126,7 +128,7 @@ namespace tachyon
         // List rows take an outline inside them instead.
         TEST_F(FocusRingTest, TheThemeGivesFocusedRowsAnInsetOutline)
         {
-            const VisualBoxStyleIndex row = app.theme.listItemStyleRef.visualBoxStyleIndex;
+            const VisualBoxStyleIndex row = views::GetStyles(app, viewsContext).listItemStyleRef.visualBoxStyleIndex;
             const VisualShadowStyle* focused = app.styleManager.GetVisualShadowStyle(ComputeGPUStyleIndex(row, ElementState::Focused));
             ASSERT_NE(focused, nullptr);
             EXPECT_NE(focused->insetRing, 0u);

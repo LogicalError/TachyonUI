@@ -9,6 +9,7 @@
 #include <gui_core/gui_id_manager.h>
 #include <gui_core/state/gui_state_manager.h>
 #include <gui_controls/subsystems/gui_subsystem_state.h>
+#include <gui_views/gui_views.h>
 
 namespace tachyon
 {
@@ -20,6 +21,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            views::Context viewsContext;
             ID gridID{};
             void SetUp() override
             {
@@ -42,16 +44,16 @@ namespace tachyon
                 }
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    if (app.BeginGridView(gridID, &selectedIndex,
-                                          app.theme.gridViewStyleRef, multi,
+                    if (views::BeginGridView(app, viewsContext, gridID, &selectedIndex,
+                                          views::GetStyles(app, viewsContext).gridViewStyleRef, multi,
                                           /*dragDrop*/ nullptr,
                                           LayoutOverride{}.Size(400, 300)))
                     {
                         for (int i = 0; i < n; ++i)
-                            app.GridViewItem(ids[i], "item",
+                            views::GridViewItem(app, viewsContext, ids[i], "item",
                                              ElementState::None, nullptr,
                                              StyleRef{}, LayoutOverride{}.Size(80, 80));
-                        app.EndGridView();
+                        views::EndGridView(app, viewsContext);
                     }
                     app.EndRootWindow();
                 });
@@ -86,11 +88,11 @@ namespace tachyon
             };
             auto draw = [&] {
                 app.BeginRootWindow();
-                if (app.BeginGridView(gridID, &sel, app.theme.gridViewStyleRef, nullptr, &dnd, LayoutOverride{}.Size(400, 300)))
+                if (views::BeginGridView(app, viewsContext, gridID, &sel, views::GetStyles(app, viewsContext).gridViewStyleRef, nullptr, &dnd, LayoutOverride{}.Size(400, 300)))
                 {
                     for (const ID id : ids)
-                        app.GridViewItem(id, "item", ElementState::None, nullptr, StyleRef{}, LayoutOverride{}.Size(80, 80));
-                    app.EndGridView();
+                        views::GridViewItem(app, viewsContext, id, "item", ElementState::None, nullptr, StyleRef{}, LayoutOverride{}.Size(80, 80));
+                    views::EndGridView(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -155,11 +157,11 @@ namespace tachyon
             dnd.onDrop      = [](uintptr_t, ID) {};
             auto draw = [&] {
                 app.BeginRootWindow();
-                if (app.BeginGridView(gridID, &sel, app.theme.gridViewStyleRef, nullptr, &dnd, LayoutOverride{}.Size(400, 300)))
+                if (views::BeginGridView(app, viewsContext, gridID, &sel, views::GetStyles(app, viewsContext).gridViewStyleRef, nullptr, &dnd, LayoutOverride{}.Size(400, 300)))
                 {
                     for (const ID id : ids)
-                        app.GridViewItem(id, "item", ElementState::None, nullptr, StyleRef{}, LayoutOverride{}.Size(80, 80));
-                    app.EndGridView();
+                        views::GridViewItem(app, viewsContext, id, "item", ElementState::None, nullptr, StyleRef{}, LayoutOverride{}.Size(80, 80));
+                    views::EndGridView(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -328,14 +330,14 @@ namespace tachyon
             {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    if (app.BeginGridView(gridID, nullptr, app.theme.gridViewStyleRef, &multi,
+                    if (views::BeginGridView(app, viewsContext, gridID, nullptr, views::GetStyles(app, viewsContext).gridViewStyleRef, &multi,
                                           /*dragDrop*/ nullptr, LayoutOverride{}.Size(400, 300)))
                     {
                         for (int i = 0; i < 4; ++i)
-                            app.GridViewItem(ids[i], names[i],
+                            views::GridViewItem(app, viewsContext, ids[i], names[i],
                                              ElementState::None, &names[i],
                                              StyleRef{}, LayoutOverride{}.Size(80, 80));
-                        app.EndGridView();
+                        views::EndGridView(app, viewsContext);
                     }
                     app.EndRootWindow();
                 });
@@ -351,8 +353,8 @@ namespace tachyon
                 ASSERT_EQ(multi.lastClickedID, ids[1]);
                 app.InjectKey(KeyCode::F2);
                 EmitFrame();
-                ASSERT_TRUE(app.m_renameSub->isActive);
-                ASSERT_EQ(app.m_renameSub->targetID, ids[1]);
+                ASSERT_TRUE(viewsContext.rename.isActive);
+                ASSERT_EQ(viewsContext.rename.targetID, ids[1]);
                 EmitFrame(); // editor emitted, takes focus
                 ASSERT_EQ(app.guiStateManager.Interaction().GetFocusedID(), ids[1]);
             }
@@ -364,17 +366,17 @@ namespace tachyon
 
             app.InjectText("x");
             EmitFrame();
-            EXPECT_TRUE(app.m_renameSub->isActive)
+            EXPECT_TRUE(viewsContext.rename.isActive)
                 << "typing must not close the rename editor";
             EXPECT_EQ(names[1], "beta") << "no commit yet — the name is unchanged";
 
             app.InjectText("y");
             EmitFrame();
-            EXPECT_TRUE(app.m_renameSub->isActive);
+            EXPECT_TRUE(viewsContext.rename.isActive);
 
             app.InjectKey(KeyCode::Return);
             EmitFrame();
-            EXPECT_FALSE(app.m_renameSub->isActive) << "Enter commits and ends the rename";
+            EXPECT_FALSE(viewsContext.rename.isActive) << "Enter commits and ends the rename";
             EXPECT_EQ(names[1], "betaxy");
         }
 
@@ -388,20 +390,20 @@ namespace tachyon
             auto emitBoth = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    if (app.BeginGridView(gridID, nullptr, app.theme.gridViewStyleRef, &multi,
+                    if (views::BeginGridView(app, viewsContext, gridID, nullptr, views::GetStyles(app, viewsContext).gridViewStyleRef, &multi,
                                           /*dragDrop*/ nullptr, LayoutOverride{}.Size(400, 300)))
                     {
                         for (int i = 0; i < 4; ++i)
-                            app.GridViewItem(ids[i], names[i],
+                            views::GridViewItem(app, viewsContext, ids[i], names[i],
                                              ElementState::None, &names[i],
                                              StyleRef{}, LayoutOverride{}.Size(80, 80));
-                        app.EndGridView();
+                        views::EndGridView(app, viewsContext);
                     }
-                    if (app.BeginGridView(otherGrid, &otherSel, nullptr, nullptr, LayoutOverride{}.Size(400, 100)))
+                    if (views::BeginGridView(app, viewsContext, otherGrid, &otherSel, nullptr, nullptr, LayoutOverride{}.Size(400, 100)))
                     {
-                        app.GridViewItem(otherItem, "other",
+                        views::GridViewItem(app, viewsContext, otherItem, "other",
                                          ElementState::None, nullptr, StyleRef{}, LayoutOverride{}.Size(80, 80));
-                        app.EndGridView();
+                        views::EndGridView(app, viewsContext);
                     }
                     app.EndRootWindow();
                 });
@@ -413,8 +415,8 @@ namespace tachyon
             ASSERT_EQ(multi.lastClickedID, ids[1]);
             app.InjectKey(KeyCode::F2);
             emitBoth();
-            EXPECT_TRUE(app.m_renameSub->isActive);
-            EXPECT_EQ(app.m_renameSub->targetID, ids[1]);
+            EXPECT_TRUE(viewsContext.rename.isActive);
+            EXPECT_EQ(viewsContext.rename.targetID, ids[1]);
         }
 
         TEST_F(GridViewRenameTest, EscapeCancelsWithoutCommit)
@@ -423,11 +425,11 @@ namespace tachyon
 
             app.InjectText("x");
             EmitFrame();
-            ASSERT_TRUE(app.m_renameSub->isActive);
+            ASSERT_TRUE(viewsContext.rename.isActive);
 
             app.InjectKey(KeyCode::Escape);
             EmitFrame();
-            EXPECT_FALSE(app.m_renameSub->isActive);
+            EXPECT_FALSE(viewsContext.rename.isActive);
             EXPECT_EQ(names[1], "beta") << "Escape must discard the edit";
         }
 
@@ -442,7 +444,8 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            tachyon::GridViewVirtualState vstate{};
+            views::Context viewsContext;
+            tachyon::views::GridViewVirtualState vstate{};
             int paneW = 600;
             std::vector<int> cellWidths;   // the width each item was given, last frame
 
@@ -481,12 +484,12 @@ namespace tachyon
                     app.BeginVertical(app.idManager.AllocateDynamicID("gridPane"),
                                       app.theme.flexFillColStyleRef,
                                       LayoutOverride::Auto().FlexGrow(1).MinHeight(0));
-                    app.VirtualGridView(app.idManager.AllocateDynamicID("grid"), vstate,
+                    views::VirtualGridView(app, viewsContext, app.idManager.AllocateDynamicID("grid"), vstate,
                                         /*itemCount*/5, tachyon::int2{ 80, 80 },
                                         [&](int, tachyon::ID itemID) {
                                             const int w = std::max(80, int(vstate.cellStretchedW));
                                             cellWidths.push_back(w);
-                                            app.GridViewItem(itemID, "file_with_a_long_name.txt", ElementState::None,
+                                            views::GridViewItem(app, viewsContext, itemID, "file_with_a_long_name.txt", ElementState::None,
                                                              nullptr,
                                                              StyleRef{}, LayoutOverride{}.Size(CssPx(w), 80));
                                         },
@@ -542,12 +545,12 @@ namespace tachyon
                     app.BeginRootWindow();
                     app.BeginArea(app.idManager.AllocateDynamicID("pane"), app.theme.emptyVertStyleRef,
                                   LayoutOverride{}.Size(401, 400));
-                    if (app.BeginGridView(gridID, &selected, nullptr, nullptr, LayoutOverride{}.FlexGrow(1)))
+                    if (views::BeginGridView(app, viewsContext, gridID, &selected, nullptr, nullptr, LayoutOverride{}.FlexGrow(1)))
                     {
                         for (auto& id : items)
-                            app.GridViewItem(id, "item", ElementState::None, nullptr,
+                            views::GridViewItem(app, viewsContext, id, "item", ElementState::None, nullptr,
                                              StyleRef{}, LayoutOverride{}.Size(100, 40));
-                        app.EndGridView();
+                        views::EndGridView(app, viewsContext);
                     }
                     app.EndArea();
                     app.EndRootWindow();
@@ -594,10 +597,10 @@ namespace tachyon
                     app.BeginRootWindow();
                     app.BeginArea(app.idManager.AllocateDynamicID("gridPane"), app.theme.emptyVertStyleRef,
                                   LayoutOverride{}.Size(420, 220));
-                    app.VirtualGridView(gridID, vstate, int(names.size()), tachyon::int2{ 100, 50 },
+                    views::VirtualGridView(app, viewsContext, gridID, vstate, int(names.size()), tachyon::int2{ 100, 50 },
                                         [&](int idx, tachyon::ID itemID) {
                                             itemIDs[size_t(idx)] = itemID;
-                                            app.GridViewItem(itemID, names[size_t(idx)], ElementState::None,
+                                            views::GridViewItem(app, viewsContext, itemID, names[size_t(idx)], ElementState::None,
                                                              &names[size_t(idx)], StyleRef{}, LayoutOverride{}.Size(100, 50));
                                         },
                                         nullptr, &multi, dragDrop, {}, {}, LayoutOverride{}.FlexGrow(1).MinHeight(0));
@@ -637,8 +640,8 @@ namespace tachyon
             app.ClickAt(app.CenterOf(itemIDs[1]));
             GridFrame();
             GridFrame();
-            EXPECT_TRUE(app.m_renameSub->isActive);
-            EXPECT_TRUE(app.IsRenaming());
+            EXPECT_TRUE(viewsContext.rename.isActive);
+            EXPECT_TRUE(views::IsRenaming(viewsContext));
         }
 
         // A double-click opens an item (onOpen), and doesn't rename it; a slow second click
@@ -656,7 +659,7 @@ namespace tachyon
             GridFrame();
             GridFrame();
             EXPECT_EQ(opened, (std::vector<tachyon::ID>{ itemIDs[2] }));
-            EXPECT_FALSE(app.IsRenaming());
+            EXPECT_FALSE(views::IsRenaming(viewsContext));
 
             app.ClickAt(app.CenterOf(itemIDs[2]));   // a third: starts over
             GridFrame();
@@ -668,7 +671,7 @@ namespace tachyon
             GridFrame();
             GridFrame();
             EXPECT_TRUE(opened.empty());
-            EXPECT_TRUE(app.IsRenaming());
+            EXPECT_TRUE(views::IsRenaming(viewsContext));
         }
 
         // Enter opens the selected item, the last one clicked; nothing with none selected.
@@ -728,7 +731,7 @@ namespace tachyon
             app.InjectMouseUp(at);                 // dropped on itself
             GridFrame();
             GridFrame();
-            EXPECT_FALSE(app.m_renameSub->isActive);
+            EXPECT_FALSE(viewsContext.rename.isActive);
         }
 
         class VirtualGridKeyboardTest : public GridViewShrinkTest
@@ -756,10 +759,10 @@ namespace tachyon
                     app.BeginArea(app.idManager.AllocateDynamicID("gridPane"),
                                   app.theme.emptyVertStyleRef,
                                   LayoutOverride{}.Size(420, 220));
-                    app.VirtualGridView(gridID, vstate, kItems, tachyon::int2{ 100, 50 },
+                    views::VirtualGridView(app, viewsContext, gridID, vstate, kItems, tachyon::int2{ 100, 50 },
                                         [&](int idx, tachyon::ID itemID) {
                                             itemIDs[size_t(idx)] = itemID;
-                                            app.GridViewItem(itemID, "item",
+                                            views::GridViewItem(app, viewsContext, itemID, "item",
                                                              ElementState::None, nullptr,
                                                              StyleRef{}, LayoutOverride{}.Size(100, 50));
                                         },

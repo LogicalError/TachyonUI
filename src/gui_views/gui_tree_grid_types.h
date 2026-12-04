@@ -10,7 +10,7 @@
 
 // TreeView / ListView / GridView data + construction state.
 
-namespace tachyon
+namespace tachyon::views
 {
     /// @addtogroup controls_data
     /// @{
@@ -18,7 +18,7 @@ namespace tachyon
     // ---- Transient tree/list construction state (valid between Begin/End) ----
     //
     // Valid only between Begin*/End* (reset in End*). Event handlers run at end of frame,
-    // so they must capture the user-owned pointers instead of reading m_treeState.
+    // so they must capture the user-owned pointers instead of reading context.treeState.
     //
     /// Construction state of the current TreeView / ListView; internal.
     struct TreeViewState {

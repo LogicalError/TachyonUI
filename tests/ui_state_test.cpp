@@ -7,6 +7,7 @@
 
 #include <gui_controls/gui_dock_node.h>
 #include <gui_core/gui_json.h>
+#include <gui_views/gui_views.h>
 
 #include <string>
 #include <vector>
@@ -69,6 +70,7 @@ namespace
     {
     protected:
         HeadlessGUIApp app;
+        views::Context viewsContext;
         void SetUp() override { ASSERT_TRUE(app.Initialize()); }
         void TearDown() override { app.Cleanup(); }
     };
@@ -186,24 +188,24 @@ namespace
     TEST_F(UIStateTest, TableColumnOrderAndWidthsComeBack)
     {
         auto makeColumns = [] {
-            std::vector<VirtualTableColumn> columns(3);
+            std::vector<views::VirtualTableColumn> columns(3);
             columns[0].column.header = "Name";
             columns[1].column.header = "Size";
             columns[2].column.header = "Date";
             return columns;
         };
-        TableState state;
-        std::vector<VirtualTableColumn> columns = makeColumns();
+        views::TableState state;
+        std::vector<views::VirtualTableColumn> columns = makeColumns();
         std::swap(columns[0], columns[2]);                    // the user moved Date first
         state.columnWidths = { 90, 60, 200 };                 // Date, Size, Name
-        app.PersistTable("files", state, columns);
+        views::PersistTable(app, "files", state, columns);
         const std::string saved = app.SaveUIState();
 
-        TableState fresh;
-        std::vector<VirtualTableColumn> freshColumns = makeColumns();
+        views::TableState fresh;
+        std::vector<views::VirtualTableColumn> freshColumns = makeColumns();
         freshColumns.push_back({});
         freshColumns.back().column.header = "Kind";           // added since the save
-        app.PersistTable("files", fresh, freshColumns);
+        views::PersistTable(app, "files", fresh, freshColumns);
         ASSERT_TRUE(app.RestoreUIState(saved));
         ASSERT_EQ(freshColumns.size(), 4u);
         EXPECT_EQ(freshColumns[0].column.header, "Date");

@@ -1,4 +1,4 @@
-// Table-cell paths: Cell(lambda), TreeCell, TableSelectionMode::Cell,
+// Table-cell paths: Cell(lambda), TreeCell, views::TableSelectionMode::Cell,
 // multi-select, scrollbars and column sizers.
 
 #include <gtest/gtest.h>
@@ -9,6 +9,7 @@
 #include <gui_core/gui_id.h>
 #include <gui_core/gui_id_manager.h>
 #include <gui_core/input/gui_input_enums.h>
+#include <gui_views/gui_views.h>
 
 #include <string>
 #include <vector>
@@ -23,9 +24,10 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            views::Context viewsContext;
 
             // Three plain columns, wide enough that a click lands in exactly one.
-            tachyon::VirtualTableColumn kColumns[3] = {
+            tachyon::views::VirtualTableColumn kColumns[3] = {
                 { { .header = "A", .initialWidth = 120, .minWidth = 40, .maxWidth = 400 } },
                 { { .header = "B", .initialWidth = 120, .minWidth = 40, .maxWidth = 400 } },
                 { { .header = "C", .initialWidth = 120, .minWidth = 40, .maxWidth = 400 } },
@@ -52,22 +54,22 @@ namespace tachyon
         TEST_F(TableCellsTest, CellLambdaEmitsLabelAsChildAndCellIsHittable)
         {
             // The label emitted by Cell(lambda) must lie inside the cell's rect.
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             const tachyon::ID labelID = app.idManager.CreateStaticID();
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state,
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state,
                                    LayoutOverride{}.Size(400, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("first");
-                    app.Cell([&] {
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "first");
+                    views::Cell(app, viewsContext, [&] {
                         app.Label(labelID, "embedded");
                     });
-                    app.Cell("third");
-                    app.EndRow();
-                    app.EndTable();
+                    views::Cell(app, viewsContext, "third");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -91,49 +93,49 @@ namespace tachyon
         TEST_F(TableCellsTest, TreeCellMetricsComeFromTheStylesheet)
         {
             auto layoutOf = [&](tachyon::StyleRef s) { return app.styleManager.GetLayoutStyle(s.layoutStyleIndex); };
-            const auto* indent = layoutOf(app.theme.treeTableIndentStyleRef);
-            const auto* arrow  = layoutOf(app.theme.treeTableArrowStyleRef);
-            const auto* icon   = layoutOf(app.theme.treeTableIconStyleRef);
-            const auto* glyph  = layoutOf(app.theme.treeTableArrowGlyphStyleRef);
+            const auto* indent = layoutOf(views::GetStyles(app, viewsContext).treeTableIndentStyleRef);
+            const auto* arrow  = layoutOf(views::GetStyles(app, viewsContext).treeTableArrowStyleRef);
+            const auto* icon   = layoutOf(views::GetStyles(app, viewsContext).treeTableIconStyleRef);
+            const auto* glyph  = layoutOf(views::GetStyles(app, viewsContext).treeTableArrowGlyphStyleRef);
             ASSERT_TRUE(indent && arrow && icon && glyph);
 
-            EXPECT_EQ(app.theme.treeTableIndent,         indent->layoutData.width);
-            EXPECT_EQ(app.theme.treeTableExpanderWidth,  arrow->layoutData.width);
-            EXPECT_EQ(app.theme.treeTableIconSize,       int32_t(icon->iconSize));
-            EXPECT_EQ(app.theme.treeTableArrowGlyphSize, int32_t(glyph->iconSize));
-            EXPECT_GT(app.theme.treeTableIndent, 0);
-            EXPECT_GT(app.theme.treeTableExpanderWidth, 0);
+            EXPECT_EQ(views::GetStyles(app, viewsContext).treeTableIndent,         indent->layoutData.width);
+            EXPECT_EQ(views::GetStyles(app, viewsContext).treeTableExpanderWidth,  arrow->layoutData.width);
+            EXPECT_EQ(views::GetStyles(app, viewsContext).treeTableIconSize,       int32_t(icon->iconSize));
+            EXPECT_EQ(views::GetStyles(app, viewsContext).treeTableArrowGlyphSize, int32_t(glyph->iconSize));
+            EXPECT_GT(views::GetStyles(app, viewsContext).treeTableIndent, 0);
+            EXPECT_GT(views::GetStyles(app, viewsContext).treeTableExpanderWidth, 0);
         }
 
         // A table built inside a cell of another table must leave the outer table intact:
         // the cells emitted after it still land in the outer table.
         TEST_F(TableCellsTest, TableInsideACellDoesNotClobberTheOuterTable)
         {
-            tachyon::TableState outer{}, inner{};
+            tachyon::views::TableState outer{}, inner{};
             const tachyon::ID innerTableID = app.idManager.CreateStaticID();
             const tachyon::ID afterID      = app.idManager.CreateStaticID();
-            tachyon::VirtualTableColumn innerCols[1] = {
+            tachyon::views::VirtualTableColumn innerCols[1] = {
                 { { .header = "I", .initialWidth = 80, .minWidth = 40, .maxWidth = 200 } },
             };
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, outer, LayoutOverride{}.Size(400, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, outer, LayoutOverride{}.Size(400, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("first");
-                    app.Cell([&] {
-                        if (app.BeginTable(innerTableID, innerCols, inner, LayoutOverride{}.Size(100, 60)))
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "first");
+                    views::Cell(app, viewsContext, [&] {
+                        if (views::BeginTable(app, viewsContext, innerTableID, innerCols, inner, LayoutOverride{}.Size(100, 60)))
                         {
-                            app.BeginRow();
-                            app.Cell("x");
-                            app.EndRow();
-                            app.EndTable();
+                            views::BeginRow(app, viewsContext);
+                            views::Cell(app, viewsContext, "x");
+                            views::EndRow(app, viewsContext);
+                            views::EndTable(app, viewsContext);
                         }
                     });
-                    app.Cell([&] { app.Label(afterID, "after"); });
-                    app.EndRow();
-                    app.EndTable();
+                    views::Cell(app, viewsContext, [&] { app.Label(afterID, "after"); });
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -150,23 +152,23 @@ namespace tachyon
         // ---------------------------------------------------------------------
         TEST_F(TableCellsTest, SizerDoubleClickSnapsColumnToMaxContentWidth)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             // The stub text system measures 8px per char: 30 chars = 240 wide.
-            tachyon::VirtualTableColumn cols[3] = {
+            tachyon::views::VirtualTableColumn cols[3] = {
                 { { .header = "A", .initialWidth = 80, .minWidth = 40, .maxWidth = 600,
-                    .sizing = tachyon::ColumnSizing::Resizable } },
+                    .sizing = tachyon::views::ColumnSizing::Resizable } },
                 { { .header = "B", .initialWidth = 100, .minWidth = 40, .maxWidth = 400 } },
                 { { .header = "C", .initialWidth = 100, .minWidth = 40, .maxWidth = 400 } },
             };
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, cols, state, LayoutOverride{}.Size(500, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, cols, state, LayoutOverride{}.Size(500, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("very_long_thirty_char_cell_xyz");
-                    app.Cell("b"); app.Cell("c");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "very_long_thirty_char_cell_xyz");
+                    views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -201,18 +203,18 @@ namespace tachyon
         // and left out, not written past the table's columns.
         TEST_F(TableCellsTest, ExtraCellsAreReportedAndLeftOut)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             GUITest::MisuseReports misuse;
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state, LayoutOverride{}.Size(400, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state, LayoutOverride{}.Size(400, 200)))
                 {
-                    app.Cell("before any row");
-                    app.BeginRow();
-                    app.Cell("a"); app.Cell("b"); app.Cell("c");
-                    app.Cell("one too many");
-                    app.EndRow();
-                    app.EndTable();
+                    views::Cell(app, viewsContext, "before any row");
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::Cell(app, viewsContext, "one too many");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -228,22 +230,22 @@ namespace tachyon
         // is gone: the snap must not read it.
         TEST_F(TableCellsTest, SizerDoubleClickDoesNotReadTheCallersColumnsAfterTheFrame)
         {
-            tachyon::TableState state{};
-            tachyon::VirtualTableColumn cols[3] = {
+            tachyon::views::TableState state{};
+            tachyon::views::VirtualTableColumn cols[3] = {
                 { { .header = "A", .initialWidth = 80, .minWidth = 40, .maxWidth = 600,
-                    .sizing = tachyon::ColumnSizing::Resizable } },
+                    .sizing = tachyon::views::ColumnSizing::Resizable } },
                 { { .header = "B", .initialWidth = 100, .minWidth = 40, .maxWidth = 400 } },
                 { { .header = "C", .initialWidth = 100, .minWidth = 40, .maxWidth = 400 } },
             };
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, cols, state, LayoutOverride{}.Size(500, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, cols, state, LayoutOverride{}.Size(500, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("very_long_thirty_char_cell_xyz");
-                    app.Cell("b"); app.Cell("c");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "very_long_thirty_char_cell_xyz");
+                    views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
                 // Stands in for the array going out of scope: its memory is reused.
@@ -267,7 +269,7 @@ namespace tachyon
         }
 
         // ---------------------------------------------------------------------
-        // TreeCell - depth + isOpen registration on the user TableState
+        // TreeCell - depth + isOpen registration on the user views::TableState
         // ---------------------------------------------------------------------
 
         // ---------------------------------------------------------------------
@@ -286,7 +288,7 @@ namespace tachyon
             // Rows live in the section grid. The tree cell shares rowID with the row
             // backdrop; only the tree cell has children, so filter on that.
             ChildRectSnapshot SnapshotTreeCellByRow(HeadlessGUIApp& app,
-                                                    const tachyon::TableState& state,
+                                                    const tachyon::views::TableState& state,
                                                     tachyon::ID rowID)
             {
                 ChildRectSnapshot s{};
@@ -318,9 +320,9 @@ namespace tachyon
 
         TEST_F(TableCellsTest, TreeCellInnerContentShiftsWithBodyHorizontalScroll)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             // Wide columns so the table overflows X inside the 300px viewport.
-            tachyon::VirtualTableColumn wideCols[3] = {
+            tachyon::views::VirtualTableColumn wideCols[3] = {
                 { { .header = "Name", .initialWidth = 240, .minWidth = 80, .maxWidth = 600 } },
                 { { .header = "Size", .initialWidth = 100, .minWidth = 40, .maxWidth = 400 } },
                 { { .header = "Type", .initialWidth = 200, .minWidth = 40, .maxWidth = 400 } },
@@ -329,14 +331,14 @@ namespace tachyon
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, wideCols, state,
+                if (views::BeginTable(app, viewsContext, tableID, wideCols, state,
                                    LayoutOverride{}.Size(300, 200)))
                 {
-                    app.BeginRow();
-                    app.TreeCell("a-folder", /*depth*/ 1, &branchOpen, IconID::Invalid);
-                    app.Cell("12 KB"); app.Cell("Folder");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::TreeCell(app, viewsContext, "a-folder", /*depth*/ 1, &branchOpen, IconID::Invalid);
+                    views::Cell(app, viewsContext, "12 KB"); views::Cell(app, viewsContext, "Folder");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -384,8 +386,8 @@ namespace tachyon
         TEST_F(TableCellsTest, TreeCellInnerContentShiftsWithBodyVerticalScroll)
         {
             // Many rows so the body overflows Y inside the 100px viewport.
-            tachyon::TableState state{};
-            tachyon::VirtualTableColumn cols[3] = {
+            tachyon::views::TableState state{};
+            tachyon::views::VirtualTableColumn cols[3] = {
                 { { .header = "Name", .initialWidth = 120, .minWidth = 40, .maxWidth = 400 } },
                 { { .header = "Size", .initialWidth = 100, .minWidth = 40, .maxWidth = 400 } },
                 { { .header = "Type", .initialWidth = 100, .minWidth = 40, .maxWidth = 400 } },
@@ -394,19 +396,19 @@ namespace tachyon
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, cols, state,
+                if (views::BeginTable(app, viewsContext, tableID, cols, state,
                                    LayoutOverride{}.Size(400, 100)))
                 {
                     for (int r = 0; r < 30; ++r)
                     {
                         char rowName[32];
                         std::snprintf(rowName, sizeof(rowName), "vscroll_row_%d", r);
-                        app.BeginRow();
-                        app.TreeCell(rowName, /*depth*/ 1, &branchOpen, IconID::Invalid);
-                        app.Cell("12 KB"); app.Cell("Folder");
-                        app.EndRow();
+                        views::BeginRow(app, viewsContext);
+                        views::TreeCell(app, viewsContext, rowName, /*depth*/ 1, &branchOpen, IconID::Invalid);
+                        views::Cell(app, viewsContext, "12 KB"); views::Cell(app, viewsContext, "Folder");
+                        views::EndRow(app, viewsContext);
                     }
-                    app.EndTable();
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -454,23 +456,23 @@ namespace tachyon
 
         TEST_F(TableCellsTest, TreeCellRegistersDepthAndIsOpenByRow)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             bool branchOpen = true;
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state,
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state,
                                    LayoutOverride{}.Size(400, 200)))
                 {
-                    app.BeginRow();
-                    app.TreeCell("branch", /*depth*/ 1, &branchOpen);
-                    app.Cell("b"); app.Cell("c");
-                    app.EndRow();
-                    app.BeginRow();
-                    app.TreeCell("leaf", /*depth*/ 2, /*isOpen*/ nullptr);
-                    app.Cell("b"); app.Cell("c");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::TreeCell(app, viewsContext, "branch", /*depth*/ 1, &branchOpen);
+                    views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::BeginRow(app, viewsContext);
+                    views::TreeCell(app, viewsContext, "leaf", /*depth*/ 2, /*isOpen*/ nullptr);
+                    views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -501,20 +503,20 @@ namespace tachyon
 
         TEST_F(TableCellsTest, TreeCellDoubleClickTogglesIsOpenInRowMode)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             // Row mode is the default; keep selectionMode untouched.
             bool branchOpen = false;
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state,
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state,
                                    LayoutOverride{}.Size(400, 200)))
                 {
-                    app.BeginRow();
-                    app.TreeCell("branch", /*depth*/ 1, &branchOpen);
-                    app.Cell("b"); app.Cell("c");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::TreeCell(app, viewsContext, "branch", /*depth*/ 1, &branchOpen);
+                    views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -546,18 +548,18 @@ namespace tachyon
 
         TEST_F(TableCellsTest, CellModeClickingCellSelectsRowAndColumn)
         {
-            tachyon::TableState state{};
-            state.selectionMode = tachyon::TableSelectionMode::Cell;
+            tachyon::views::TableState state{};
+            state.selectionMode = tachyon::views::TableSelectionMode::Cell;
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state,
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state,
                                    LayoutOverride{}.Size(400, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("col0"); app.Cell("col1"); app.Cell("col2");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "col0"); views::Cell(app, viewsContext, "col1"); views::Cell(app, viewsContext, "col2");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -585,22 +587,22 @@ namespace tachyon
 
         TEST_F(TableCellsTest, MultiSelectCtrlClickTogglesIndividualRows)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             tachyon::MultiSelectState ms{};
             state.multiSelect = &ms;
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state,
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state,
                                    LayoutOverride{}.Size(400, 400)))
                 {
-                    app.BeginRow();
-                    app.Cell("a0"); app.Cell("b0"); app.Cell("c0"); app.EndRow();
-                    app.BeginRow();
-                    app.Cell("a1"); app.Cell("b1"); app.Cell("c1"); app.EndRow();
-                    app.BeginRow();
-                    app.Cell("a2"); app.Cell("b2"); app.Cell("c2"); app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a0"); views::Cell(app, viewsContext, "b0"); views::Cell(app, viewsContext, "c0"); views::EndRow(app, viewsContext);
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a1"); views::Cell(app, viewsContext, "b1"); views::Cell(app, viewsContext, "c1"); views::EndRow(app, viewsContext);
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a2"); views::Cell(app, viewsContext, "b2"); views::Cell(app, viewsContext, "c2"); views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -647,24 +649,24 @@ namespace tachyon
 
         TEST_F(TableCellsTest, MultiSelectShiftClickSelectsRange)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             tachyon::MultiSelectState ms{};
             state.multiSelect = &ms;
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state,
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state,
                                    LayoutOverride{}.Size(400, 400)))
                 {
-                    app.BeginRow();
-                    app.Cell("0a"); app.Cell("0b"); app.Cell("0c"); app.EndRow();
-                    app.BeginRow();
-                    app.Cell("1a"); app.Cell("1b"); app.Cell("1c"); app.EndRow();
-                    app.BeginRow();
-                    app.Cell("2a"); app.Cell("2b"); app.Cell("2c"); app.EndRow();
-                    app.BeginRow();
-                    app.Cell("3a"); app.Cell("3b"); app.Cell("3c"); app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "0a"); views::Cell(app, viewsContext, "0b"); views::Cell(app, viewsContext, "0c"); views::EndRow(app, viewsContext);
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "1a"); views::Cell(app, viewsContext, "1b"); views::Cell(app, viewsContext, "1c"); views::EndRow(app, viewsContext);
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "2a"); views::Cell(app, viewsContext, "2b"); views::Cell(app, viewsContext, "2c"); views::EndRow(app, viewsContext);
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "3a"); views::Cell(app, viewsContext, "3b"); views::Cell(app, viewsContext, "3c"); views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -703,22 +705,22 @@ namespace tachyon
         // the row last clicked (the end of the range), not from the anchor.
         TEST_F(TableCellsTest, ArrowAfterShiftClickMovesFromRangeEnd)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             tachyon::MultiSelectState ms{};
             state.multiSelect = &ms;
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state,
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state,
                                    LayoutOverride{}.Size(400, 400)))
                 {
                     for (int r = 0; r < 6; ++r)
                     {
-                        app.BeginRow();
-                        app.Cell("a"); app.Cell("b"); app.Cell("c");
-                        app.EndRow();
+                        views::BeginRow(app, viewsContext);
+                        views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                        views::EndRow(app, viewsContext);
                     }
-                    app.EndTable();
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -764,8 +766,8 @@ namespace tachyon
         // ---------------------------------------------------------------------
         TEST_F(TableCellsTest, StandardTableHeaderScrollsWithBodyX)
         {
-            tachyon::TableState state{};
-            tachyon::VirtualTableColumn wideCols[3] = {
+            tachyon::views::TableState state{};
+            tachyon::views::VirtualTableColumn wideCols[3] = {
                 { { .header = "Name", .initialWidth = 240, .minWidth = 80, .maxWidth = 600 } },
                 { { .header = "Size", .initialWidth = 100, .minWidth = 40, .maxWidth = 400 } },
                 { { .header = "Type", .initialWidth = 200, .minWidth = 40, .maxWidth = 400 } },
@@ -773,12 +775,12 @@ namespace tachyon
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, wideCols, state,
+                if (views::BeginTable(app, viewsContext, tableID, wideCols, state,
                                    LayoutOverride{}.Size(300, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("a"); app.Cell("b"); app.Cell("c"); app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c"); views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -813,8 +815,8 @@ namespace tachyon
         // ---------------------------------------------------------------------
         TEST_F(TableCellsTest, StandardTableHScrollbarDragWritesXOffset)
         {
-            tachyon::TableState state{};
-            tachyon::VirtualTableColumn wideCols[3] = {
+            tachyon::views::TableState state{};
+            tachyon::views::VirtualTableColumn wideCols[3] = {
                 { { .header = "Name", .initialWidth = 240, .minWidth = 80, .maxWidth = 600 } },
                 { { .header = "Size", .initialWidth = 100, .minWidth = 40, .maxWidth = 400 } },
                 { { .header = "Type", .initialWidth = 200, .minWidth = 40, .maxWidth = 400 } },
@@ -827,12 +829,12 @@ namespace tachyon
                 state.internal.lastViewportH = 200;
                 state.internal.anyHorzOverflow = state.internal.anyVertOverflow = true;
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, wideCols, state,
+                if (views::BeginTable(app, viewsContext, tableID, wideCols, state,
                                    LayoutOverride{}.Size(300, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("a"); app.Cell("b"); app.Cell("c"); app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c"); views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -864,21 +866,21 @@ namespace tachyon
         // ---------------------------------------------------------------------
         TEST_F(TableCellsTest, StandardTableVScrollbarDragWritesYOffset)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto build = [&] {
                 state.internal.lastViewportW = 400;
                 state.internal.lastViewportH = 100;
                 state.internal.anyHorzOverflow = state.internal.anyVertOverflow = true;
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state,
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state,
                                    LayoutOverride{}.Size(400, 100)))
                 {
                     for (int r = 0; r < 30; ++r)
                     {
-                        app.BeginRow();
-                        app.Cell("a"); app.Cell("b"); app.Cell("c"); app.EndRow();
+                        views::BeginRow(app, viewsContext);
+                        views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c"); views::EndRow(app, viewsContext);
                     }
-                    app.EndTable();
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -911,19 +913,19 @@ namespace tachyon
         // ---------------------------------------------------------------------
         TEST_F(TableCellsTest, StandardTableBothScrollbarsEmitCornerCap)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
 
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state,
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state,
                                    LayoutOverride{}.Size(200, 100)))
                 {
                     for (int r = 0; r < 5; ++r)
                     {
-                        app.BeginRow();
-                        app.Cell("a"); app.Cell("b"); app.Cell("c"); app.EndRow();
+                        views::BeginRow(app, viewsContext);
+                        views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c"); views::EndRow(app, viewsContext);
                     }
-                    app.EndTable();
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -959,25 +961,25 @@ namespace tachyon
         // ---------------------------------------------------------------------
         TEST_F(TableCellsTest, SizerXAlignsWithHeaderCellRightEdgeStandard)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             // The last column always stretches in standard mode, so only sizers before
             // it can be pinned: with 3 columns, just sizer 0.
-            tachyon::VirtualTableColumn cols[3] = {
+            tachyon::views::VirtualTableColumn cols[3] = {
                 { { .header = "A", .initialWidth = 100, .minWidth = 40,
-                    .sizing = tachyon::ColumnSizing::Resizable } },
+                    .sizing = tachyon::views::ColumnSizing::Resizable } },
                 { { .header = "B", .initialWidth = 100, .minWidth = 40,
-                    .sizing = tachyon::ColumnSizing::Resizable } },
+                    .sizing = tachyon::views::ColumnSizing::Resizable } },
                 { { .header = "C", .initialWidth = 100, .minWidth = 40 } },
             };
             auto build = [&] {
                 app.BeginRootWindow();
                 // Exactly the columns' total width, so the stretch on col 2 absorbs nothing.
-                if (app.BeginTable(tableID, cols, state, LayoutOverride{}.Size(300, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, cols, state, LayoutOverride{}.Size(300, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("a"); app.Cell("b"); app.Cell("c");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -997,21 +999,21 @@ namespace tachyon
         // The sizer is anchored to a header cell and must track its post-scroll rect.
         TEST_F(TableCellsTest, SizerXFollowsHorizontalScroll)
         {
-            tachyon::TableState state{};
-            tachyon::VirtualTableColumn wideCols[3] = {
+            tachyon::views::TableState state{};
+            tachyon::views::VirtualTableColumn wideCols[3] = {
                 { { .header = "Name", .initialWidth = 240, .minWidth = 80, .maxWidth = 600,
-                    .sizing = tachyon::ColumnSizing::Resizable } },
+                    .sizing = tachyon::views::ColumnSizing::Resizable } },
                 { { .header = "Size", .initialWidth = 100, .minWidth = 40, .maxWidth = 400,
-                    .sizing = tachyon::ColumnSizing::Resizable } },
+                    .sizing = tachyon::views::ColumnSizing::Resizable } },
                 { { .header = "Type", .initialWidth = 200, .minWidth = 40, .maxWidth = 400 } },
             };
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, wideCols, state, LayoutOverride{}.Size(300, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, wideCols, state, LayoutOverride{}.Size(300, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("a"); app.Cell("b"); app.Cell("c"); app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c"); views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -1034,21 +1036,21 @@ namespace tachyon
         // Same invariant with a Stretch column left of the boundary.
         TEST_F(TableCellsTest, SizerXAlignsAfterStretchColumn)
         {
-            tachyon::TableState state{};
-            tachyon::VirtualTableColumn cols[3] = {
+            tachyon::views::TableState state{};
+            tachyon::views::VirtualTableColumn cols[3] = {
                 { { .header = "A", .initialWidth = 100, .minWidth = 40,
-                    .sizing = tachyon::ColumnSizing::Stretch } },
+                    .sizing = tachyon::views::ColumnSizing::Stretch } },
                 { { .header = "B", .initialWidth = 100, .minWidth = 40 } },
                 { { .header = "C", .initialWidth = 100, .minWidth = 40 } },
             };
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, cols, state, LayoutOverride{}.Size(500, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, cols, state, LayoutOverride{}.Size(500, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("a"); app.Cell("b"); app.Cell("c");
-                    app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c");
+                    views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };
@@ -1063,19 +1065,19 @@ namespace tachyon
 
         // ---------------------------------------------------------------------
         // Standard-mode body section has a post-layout callback attached: it
-        // samples ElementInnerRect into TableState::internal.lastViewportH/W and the
+        // samples ElementInnerRect into views::TableState::internal.lastViewportH/W and the
         // overflow flags, which VirtualTable consumes on the next frame.
         // ---------------------------------------------------------------------
         TEST_F(TableCellsTest, StandardBodyHasViewportSamplingPostLayout)
         {
-            tachyon::TableState state{};
+            tachyon::views::TableState state{};
             auto build = [&] {
                 app.BeginRootWindow();
-                if (app.BeginTable(tableID, kColumns, state, LayoutOverride{}.Size(400, 200)))
+                if (views::BeginTable(app, viewsContext, tableID, kColumns, state, LayoutOverride{}.Size(400, 200)))
                 {
-                    app.BeginRow();
-                    app.Cell("a"); app.Cell("b"); app.Cell("c"); app.EndRow();
-                    app.EndTable();
+                    views::BeginRow(app, viewsContext);
+                    views::Cell(app, viewsContext, "a"); views::Cell(app, viewsContext, "b"); views::Cell(app, viewsContext, "c"); views::EndRow(app, viewsContext);
+                    views::EndTable(app, viewsContext);
                 }
                 app.EndRootWindow();
             };

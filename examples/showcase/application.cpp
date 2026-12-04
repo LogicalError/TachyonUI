@@ -2363,6 +2363,7 @@ namespace tachyon
             RenderCapture();
             dialogs::EndGUI(*this, dialogContext);
             color::EndGUI(*this, colorContext);
+            views::EndGUI(*this, viewsContext);
             return;
         }
         auto&& sizeConstraints = LayoutOverride::FixedSize(1700, 900);
@@ -2422,5 +2423,6 @@ namespace tachyon
         RenderDocumentWindows();
         dialogs::EndGUI(*this, dialogContext);
         color::EndGUI(*this, colorContext);
+        views::EndGUI(*this, viewsContext);
     }
 }

@@ -1,4 +1,5 @@
 #include "application.h"
+#include <gui_views/gui_views.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -26,8 +27,8 @@ namespace tachyon
     // A FrozenTable panel's own: its sort, widths, selection and column order.
     struct FrozenTablePanel
     {
-        TableState                      state;
-        std::vector<VirtualTableColumn> columns;
+        views::TableState                      state;
+        std::vector<views::VirtualTableColumn> columns;
     };
 
     ID Application::CreateFrozenTablePanel(std::unordered_map<ID, Panel>& panels, std::string title)
@@ -38,43 +39,43 @@ namespace tachyon
             // ---- Section 0 (2 columns, fit-content - no H scrollbar) ----
             {
                 .column = { .header = "#",     .initialWidth =  60, .minWidth = 40, .maxWidth = 160, .locked = true },
-                .generateCell = [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "%d", r); Cell(b); },
+                .generateCell = [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "%d", r); views::Cell(*this, viewsContext, b); },
                 .sectionId = 0,
-                .sectionSizing = SectionSizing::FitContent
+                .sectionSizing = views::SectionSizing::FitContent
             },
             {
                 .column = { .header = "Type",  .initialWidth =  80, .minWidth = 40, .maxWidth = 200, .locked = true },
-                .generateCell = [this](int r){ static const char* kT[]={"int","f32","str","bool"}; Cell(kT[r & 3]); },
+                .generateCell = [this](int r){ static const char* kT[]={"int","f32","str","bool"}; views::Cell(*this, viewsContext, kT[r & 3]); },
                 .sectionId = 0
             },
             // ---- Section 1 (3 columns) ----------------------------------
             {
                 .column = { .header = "Name",     .initialWidth = 160, .minWidth = 60, .maxWidth = 400 },
-                .generateCell = [this](int r) { char b[32]; std::snprintf(b, sizeof(b), "Row %05d", r); Cell(b); },
+                .generateCell = [this](int r) { char b[32]; std::snprintf(b, sizeof(b), "Row %05d", r); views::Cell(*this, viewsContext, b); },
                 .sectionId = 1
             },
             {
                 .column = { .header = "Hex", .initialWidth = 120, .minWidth = 60, .maxWidth = 200 },
-                .generateCell = [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "0x%06X", r); Cell(b); },
+                .generateCell = [this](int r) { char b[16]; std::snprintf(b, sizeof(b), "0x%06X", r); views::Cell(*this, viewsContext, b); },
                 .sectionId = 1
             },
             {
                 .column = { .header = "Multiple", .initialWidth = 140, .minWidth = 60, .maxWidth = 400 },
-                .generateCell = [this](int r){ char b[40]; std::snprintf(b, sizeof(b), "%d x 7 = %d", r, r * 7); Cell(b); },
+                .generateCell = [this](int r){ char b[40]; std::snprintf(b, sizeof(b), "%d x 7 = %d", r, r * 7); views::Cell(*this, viewsContext, b); },
                 .sectionId = 1
             },
             // ---- Section 2 (2 columns) ----------------------------------
             // Tag is Stretch - its trailing boundary becomes a 1px
             // separator (Stretch columns stop sizers).
             {
-                .column = { .header = "Tag",    .initialWidth = 60, .minWidth = 40, .maxWidth = 200, .locked = true, .sizing = ColumnSizing::Stretch },
-                .generateCell = [this](int r) { static const char* kG[] = { "A","B","C" }; Cell(kG[r % 3]); },
+                .column = { .header = "Tag",    .initialWidth = 60, .minWidth = 40, .maxWidth = 200, .locked = true, .sizing = views::ColumnSizing::Stretch },
+                .generateCell = [this](int r) { static const char* kG[] = { "A","B","C" }; views::Cell(*this, viewsContext, kG[r % 3]); },
                 .sectionId = 2,
-                .sectionSizing = SectionSizing::FitContent
+                .sectionSizing = views::SectionSizing::FitContent
             },
             {
                 .column = { .header = "Status", .initialWidth =  80, .minWidth = 60, .maxWidth = 200, .locked = true },
-                .generateCell = [this](int r){ Cell((r % 7 == 0) ? "ALERT" : "ok"); },
+                .generateCell = [this](int r){ views::Cell(*this, viewsContext, (r % 7 == 0) ? "ALERT" : "ok"); },
                 .sectionId = 2
             }
         };
@@ -93,8 +94,8 @@ namespace tachyon
     void Application::RenderSplitScrollPanel(FrozenTablePanel& panel)
     {
         constexpr int kTotalRows = 50000;
-        TableState& tableStyle = panel.state;
-        std::span<VirtualTableColumn> columnSpan(panel.columns.data(), panel.columns.size());
+        views::TableState& tableStyle = panel.state;
+        std::span<views::VirtualTableColumn> columnSpan(panel.columns.data(), panel.columns.size());
 
         SelectionModeSwitch(tableStyle.selectionMode);
         
@@ -104,9 +105,9 @@ namespace tachyon
         BeginHorizontal(idManager.AllocateDynamicID("splitScrollFill"),
                         theme.flexFillRowStyleRef,
                         LayoutOverride::Auto().FlexGrow(1));
-        VirtualTable(idManager.AllocateDynamicID("multiSectionTable"),
+        views::VirtualTable(*this, viewsContext, idManager.AllocateDynamicID("multiSectionTable"),
                      tableStyle,
-                     columnSpan, kTotalRows, 0, theme.tableFillStyleRef);
+                     columnSpan, kTotalRows, 0, views::GetStyles(*this, viewsContext).tableFillStyleRef);
         EndHorizontal();
     }
 }

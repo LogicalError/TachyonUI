@@ -1,5 +1,6 @@
 #include "application.h"
 #include <gui_dialogs/gui_dialogs.h>
+#include <gui_views/gui_views.h>
 #include <app_controls/gui_file_icons.h>
 #include <app_controls/gui_file_system.h>
 #include <app_controls/gui_file_thumbnails.h>
@@ -43,7 +44,7 @@ namespace tachyon
     }
 
     // Flat row index a tree's single-selection points at (-1 if none).
-    static int SelectedFlat(const tachyon::TableState& state,
+    static int SelectedFlat(const tachyon::views::TableState& state,
                             const std::vector<int>& visibleIdx)
     {
         if (state.selectedRowID.GetMode() != tachyon::IDMode::SubRange) return -1;
@@ -86,7 +87,7 @@ namespace tachyon
 
         tachyon::ItemDragDropConfig   gridDnD;
         tachyon::ItemDragDropConfig   folderDnD;
-        tachyon::GridViewVirtualState gridScrollState;
+        tachyon::views::GridViewVirtualState gridScrollState;
         tachyon::MultiSelectState     gridMultiSelect;
 
         // What the grid shows for the folder on view: its folders, then its files, each by name,
@@ -109,10 +110,10 @@ namespace tachyon
         // Folder tree left of the grid (flat VirtualTreeView rows): the root, the folders of the
         // open folders, and one level further, so a closed folder shows whether it holds any.
         // folderPaths is parallel to folderRows.
-        std::vector<tachyon::TreeViewRow> folderRows;
+        std::vector<tachyon::views::TreeViewRow> folderRows;
         std::vector<std::string>          folderPaths;
         std::vector<int>                  folderVisibleIdx;
-        tachyon::TableState               folderTreeState;
+        tachyon::views::TableState               folderTreeState;
         int                               folderTreeWidth = 180; // CSS pixels
         std::unordered_set<std::string>   openFolders;           // paths
         std::string                       currentFolder;         // the path of the folder on view
@@ -125,9 +126,9 @@ namespace tachyon
         std::string                       filesSearch;
         std::string                       filesQueryLower;
         bool                              gridFilterDirty = true;
-        std::vector<tachyon::TreeViewRow> filteredFolderRows;
+        std::vector<tachyon::views::TreeViewRow> filteredFolderRows;
         std::vector<int>                  filteredFolderVisibleIdx;
-        tachyon::TableState               filteredFolderState;
+        tachyon::views::TableState               filteredFolderState;
         std::vector<int>                  filteredToMaster; // filtered flat idx -> master flat idx
 
         const GridEntry* GridEntryAt(int visiblePos) const
@@ -138,7 +139,7 @@ namespace tachyon
         // Whether the folder tree has flat row `flat` open.
         bool FolderOpen(size_t flat) const
         {
-            return folderTreeState.openRows.contains(tachyon::TreeViewRowKey(folderRows[flat], flat));
+            return folderTreeState.openRows.contains(tachyon::views::TreeViewRowKey(folderRows[flat], flat));
         }
 
         // The flat row index of a tree row's ID (-1 if not one of the rows).
@@ -178,7 +179,7 @@ namespace tachyon
                 if (!entry.isFolder)
                     continue;
                 const std::string child = app_controls::JoinPath(path, entry.name);
-                tachyon::TreeViewRow row{};
+                tachyon::views::TreeViewRow row{};
                 row.name   = entry.name;
                 row.depth  = depth;
                 const bool open = openFolders.contains(child);
@@ -193,18 +194,18 @@ namespace tachyon
         {
             folderRows.clear();
             folderPaths.clear();
-            tachyon::TreeViewRow root{};
+            tachyon::views::TreeViewRow root{};
             root.name = rootName;
             folderRows.push_back(std::move(root));
             folderPaths.push_back("");
             AddFolderRows("", 1, openFolders.contains(""));
-            GUIApplication::RebuildTreeViewIndex(folderRows);
+            views::RebuildTreeViewIndex(folderRows);
             // The rows are named by position, which a rebuild changes: the tree opens what
             // openFolders, by path, says.
             folderTreeState.openRows.clear();
             for (size_t i = 0; i < folderRows.size(); ++i)
                 if (openFolders.contains(folderPaths[i]))
-                    folderTreeState.openRows.insert(tachyon::TreeViewRowKey(folderRows[i], i));
+                    folderTreeState.openRows.insert(tachyon::views::TreeViewRowKey(folderRows[i], i));
             // Visible indices moved - the render pass re-selects currentFolder.
             folderTreeState.selectedRowID = tachyon::ID::Invalid();
         }
@@ -245,15 +246,15 @@ namespace tachyon
             for (int i = 0; i < int(folderRows.size()); ++i)
             {
                 if (!keep[i]) continue;
-                tachyon::TreeViewRow r = folderRows[i];
+                tachyon::views::TreeViewRow r = folderRows[i];
                 r.renameBuffer = nullptr; // copies don't write back - no rename
                 filteredFolderRows.push_back(std::move(r));
                 filteredToMaster.push_back(i);
             }
-            GUIApplication::RebuildTreeViewIndex(filteredFolderRows);
+            views::RebuildTreeViewIndex(filteredFolderRows);
             filteredFolderState.openRows.clear();
             for (size_t i = 0; i < filteredFolderRows.size(); ++i)
-                filteredFolderState.openRows.insert(tachyon::TreeViewRowKey(filteredFolderRows[i], i));
+                filteredFolderState.openRows.insert(tachyon::views::TreeViewRowKey(filteredFolderRows[i], i));
         }
 
         // The path a drag payload stands for; false for none (the root doesn't move).
@@ -287,7 +288,7 @@ namespace tachyon
                     return gridEntries[size_t(index)].file.isFolder ? app_controls::JoinPath(currentFolder, gridEntries[size_t(index)].file.name)
                                                                     : currentFolder;
             const bool searching = !filesQueryLower.empty();
-            const tachyon::TableState& state      = searching ? filteredFolderState : folderTreeState;
+            const tachyon::views::TableState& state      = searching ? filteredFolderState : folderTreeState;
             const std::vector<int>&    visibleIdx = searching ? filteredFolderVisibleIdx : folderVisibleIdx;
             for (size_t vi = 0; vi < visibleIdx.size(); ++vi)
                 if (under(state.RowIDForIndex(static_cast<int>(vi))))
@@ -559,9 +560,9 @@ namespace tachyon
         p.windowID = windowRegistry.GetCurrentWindowID();
 
         // A rename moves the item to its new place in the sorted view once it's done.
-        if (p.wasRenaming && !IsRenaming())
+        if (p.wasRenaming && !views::IsRenaming(viewsContext))
             ApplyFileRenames(p);
-        p.wasRenaming = IsRenaming();
+        p.wasRenaming = views::IsRenaming(viewsContext);
 
         // A folder opened or closed in the tree: its folders' rows are read in (or left).
         for (size_t i = 0; i < p.folderRows.size(); ++i)
@@ -575,7 +576,7 @@ namespace tachyon
         // Rebuilt on demand: only when the files, the tree or the search changed.
         if (p.files->Generation() != p.filesGeneration || p.treeDirty)
         {
-            if (!IsRenaming())   // not under an open editor, whose buffer is a row's name
+            if (!views::IsRenaming(viewsContext))   // not under an open editor, whose buffer is a row's name
             {
                 p.filesGeneration = p.files->Generation();
                 p.RebuildFolderTree();
@@ -583,7 +584,7 @@ namespace tachyon
                 p.gridFilterDirty = true;
             }
         }
-        if (p.gridFilterDirty && !IsRenaming())
+        if (p.gridFilterDirty && !views::IsRenaming(viewsContext))
         {
             p.filesQueryLower = SearchToLower(p.filesSearch);
             p.RebuildFolderFilter();
@@ -627,9 +628,9 @@ namespace tachyon
             for (size_t i = 0; i < p.filteredFolderRows.size(); ++i)
                 p.filteredFolderRows[i].icon = TreeFolderIcon(p.filteredFolderRows[i].HasChildren() ||
                                                               (p.fileDropFolder && p.folderPaths[size_t(p.filteredToMaster[i])] == *p.fileDropFolder));
-            VirtualTreeView(idManager.AllocateDynamicID("filesFolderTree"),
+            views::VirtualTreeView(*this, viewsContext, idManager.AllocateDynamicID("filesFolderTree"),
                             p.filteredFolderRows, p.filteredFolderVisibleIdx, p.filteredFolderState,
-                            theme.treeViewStyleRef,
+                            views::GetStyles(*this, viewsContext).treeViewStyleRef,
                             tachyon::LayoutOverride::Auto().FixedWidth(CssPx(p.folderTreeWidth)).NoGrow());
 
             const int selFiltered = SelectedFlat(p.filteredFolderState, p.filteredFolderVisibleIdx);
@@ -646,7 +647,7 @@ namespace tachyon
             // Open-folder icon while expanded or hovered as a drop target. The
             // rename pointer is refreshed every frame because rebuilds move rows;
             // the root's name is the disk folder's, which stays.
-            const int dropFlat = guiStateManager.Drag().IsDragging() ? p.RowFlat(TreeDropTargetRow()) : -1;
+            const int dropFlat = guiStateManager.Drag().IsDragging() ? p.RowFlat(views::TreeDropTargetRow(viewsContext)) : -1;
             for (size_t i = 0; i < p.folderRows.size(); ++i)
             {
                 auto& row = p.folderRows[i];
@@ -655,9 +656,9 @@ namespace tachyon
                 row.renameBuffer = i == 0 ? nullptr : &row.name;
             }
 
-            VirtualTreeView(idManager.AllocateDynamicID("filesFolderTree"),
+            views::VirtualTreeView(*this, viewsContext, idManager.AllocateDynamicID("filesFolderTree"),
                             p.folderRows, p.folderVisibleIdx, p.folderTreeState,
-                            theme.treeViewStyleRef,
+                            views::GetStyles(*this, viewsContext).treeViewStyleRef,
                             tachyon::LayoutOverride::Auto().FixedWidth(CssPx(p.folderTreeWidth)).NoGrow());
 
             const int selFlat = SelectedFlat(p.folderTreeState, p.folderVisibleIdx);
@@ -805,7 +806,7 @@ namespace tachyon
         const float imported = ImportElapsed();
         const bool  importing = !listMode && imported >= 0.0f && progress.importCancelledAt < 0.0f
                              && imported < ProgressDemos::kImportSecs;
-        VirtualGridView(idManager.AllocateDynamicID("filesGrid"), p.gridScrollState,
+        views::VirtualGridView(*this, viewsContext, idManager.AllocateDynamicID("filesGrid"), p.gridScrollState,
                         static_cast<int>(p.gridEntries.size()) + (importing ? 1 : 0), cellSize,
                         [this, &p, listMode, itemStyleFor, cellW, cellH, rowH, imported](int i, tachyon::ID itemID)
                         {
@@ -835,7 +836,7 @@ namespace tachyon
                             std::string_view name = entry.file.name;
 
                             if (listMode)
-                                GridViewItem(itemID, { icon, name }, tachyon::ElementState::None,
+                                views::GridViewItem(*this, viewsContext, itemID, { icon, name }, tachyon::ElementState::None,
                                              &entry.renameBuffer,
                                              theme.gridViewListItemStyleRef,
                                              LayoutOverride{}.Height(Pixels{ rowH }).FlexGrow(1));
@@ -843,7 +844,7 @@ namespace tachyon
                                 // Stretched width: the grid's columns split the
                                 // viewport evenly, so the cells fill each row
                                 // instead of leaving a gap on the right.
-                                GridViewItem(itemID, { icon, name }, tachyon::ElementState::None,
+                                views::GridViewItem(*this, viewsContext, itemID, { icon, name }, tachyon::ElementState::None,
                                              &entry.renameBuffer,
                                              itemStyleFor(icon),
                                              LayoutOverride{}.Size(

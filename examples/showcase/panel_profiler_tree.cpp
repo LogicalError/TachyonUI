@@ -1,11 +1,12 @@
 #include "application.h"
-#include <gui_controls/gui_tree_utils.h>
+#include <gui_views/gui_tree_utils.h>
 #include <gui_controls/gui_default_handlers.h>   // MakeVerticalSizerHandler
 
 #include <gui_core/diagnostics/gui_profiler.h>
 #include <gui_core/graphics/gui_custom_draw_context.h>
 #include <gui_core/style/gui_style.h>
 #include <gui_core/text/gui_text_system.h>
+#include <gui_views/gui_views.h>
 
 #include <algorithm>
 #include <array>
@@ -48,7 +49,7 @@ namespace tachyon
             return 1 + int(key % (kPaletteN - 1));
         }
 
-        // Flat tree row (TreeUtils::TreeRowLike). Numbers are pre-formatted so the
+        // Flat tree row (views::TreeUtils::TreeRowLike). Numbers are pre-formatted so the
         // cell lambdas hand VirtualTable stable storage.
         struct ProfRow
         {
@@ -136,8 +137,8 @@ namespace tachyon
         std::vector<ProfRow>               rows;
         std::unordered_map<uint64_t, bool> openState;
         std::vector<int>                   visibleIdx;
-        tachyon::TableState                tableState;
-        std::vector<VirtualTableColumn>    columns;
+        tachyon::views::TableState                tableState;
+        std::vector<views::VirtualTableColumn>    columns;
         tachyon::ID                        prevSelectedRow = tachyon::ID::Invalid();
         uint64_t                           prevSelectedKey = 0;
         // The selected scope's stable call-path hash (0 = nothing selected).
@@ -185,7 +186,7 @@ namespace tachyon
         std::vector<ProfRow>&               rows       = p.rows;
         std::unordered_map<uint64_t, bool>& openState  = p.openState;
         std::vector<int>&                   visibleIdx = p.visibleIdx;
-        tachyon::TableState&                tableState = p.tableState;
+        tachyon::views::TableState&                tableState = p.tableState;
         int&                                frameGraphRef = p.frameGraphRef;
 
         auto& collector = Diagnostics::MainThreadCollector();
@@ -247,7 +248,7 @@ namespace tachyon
             r.isOpen = openState.try_emplace(s.key, true).first->second;
             rows.push_back(std::move(r));
         }
-        TreeUtils::RebuildTreeIndex(rows);
+        views::TreeUtils::RebuildTreeIndex(rows);
 
         // ---- Visibility walk: skip closed subtrees in O(1) -----------------
         visibleIdx.clear();
@@ -415,7 +416,7 @@ namespace tachyon
                 flameStylesInit = true;
             }
 
-            const int rowH     = theme.tableRowHeight > 0 ? theme.tableRowHeight : styleManager.Px(18);
+            const int rowH     = views::GetStyles(*this, viewsContext).tableRowHeight > 0 ? views::GetStyles(*this, viewsContext).tableRowHeight : styleManager.Px(18);
             int       maxDepth = 0;
             for (const auto& s : samples) maxDepth = (s.depth > maxDepth) ? s.depth : maxDepth;
             const int W = p.flameWidth > 0 ? p.flameWidth : styleManager.Px(600);
@@ -529,49 +530,49 @@ namespace tachyon
 
         // ---- Columns -------------------------------------------------------
         // Made the first time it's built; the cells read this panel's rows.
-        std::vector<VirtualTableColumn>& columns = p.columns;
+        std::vector<views::VirtualTableColumn>& columns = p.columns;
         if (columns.empty()) columns =
         {
             {
                 // Scope takes the width the numbers leave; they keep theirs.
-                { .header = "Scope", .initialWidth = 200, .minWidth = 100, .maxWidth = 600, .locked = true, .sizing = ColumnSizing::Stretch },
+                { .header = "Scope", .initialWidth = 200, .minWidth = 100, .maxWidth = 600, .locked = true, .sizing = views::ColumnSizing::Stretch },
                 [this, &p](int rowIdx) {
                     std::vector<ProfRow>& rows = p.rows;
                     std::vector<int>& visibleIdx = p.visibleIdx;
                     if (rowIdx < 0 || rowIdx >= int(visibleIdx.size())) return;
                     ProfRow& r = rows[visibleIdx[rowIdx]];
                     const bool branch = (r.skipCount > 0);
-                    TreeCell(r.name, r.depth, branch ? &p.openState[r.key] : nullptr,
+                    views::TreeCell(*this, viewsContext, r.name, r.depth, branch ? &p.openState[r.key] : nullptr,
                              IconID::Invalid, r.ancestorLineMask, r.isLastSibling);
                 }
             },
             {
-                { .header = "Total ms", .initialWidth = 72, .minWidth = 56, .maxWidth = 160, .sizing = ColumnSizing::Fixed },
+                { .header = "Total ms", .initialWidth = 72, .minWidth = 56, .maxWidth = 160, .sizing = views::ColumnSizing::Fixed },
                 [this, &p](int rowIdx) {
                     std::vector<ProfRow>& rows = p.rows;
                     std::vector<int>& visibleIdx = p.visibleIdx;
                     if (rowIdx < 0 || rowIdx >= int(visibleIdx.size())) return;
-                    Cell(rows[visibleIdx[rowIdx]].totalStr);
+                    views::Cell(*this, viewsContext, rows[visibleIdx[rowIdx]].totalStr);
                 }
             },
             {
-                { .header = "Self ms", .initialWidth = 72, .minWidth = 56, .maxWidth = 160, .sizing = ColumnSizing::Fixed },
+                { .header = "Self ms", .initialWidth = 72, .minWidth = 56, .maxWidth = 160, .sizing = views::ColumnSizing::Fixed },
                 [this, &p](int rowIdx) {
                     std::vector<ProfRow>& rows = p.rows;
                     std::vector<int>& visibleIdx = p.visibleIdx;
                     if (rowIdx < 0 || rowIdx >= int(visibleIdx.size())) return;
-                    Cell(rows[visibleIdx[rowIdx]].selfStr);
+                    views::Cell(*this, viewsContext, rows[visibleIdx[rowIdx]].selfStr);
                 }
             },
             {
-                { .header = "% frame", .initialWidth = 108, .minWidth = 96, .maxWidth = 160, .sizing = ColumnSizing::Fixed },
+                { .header = "% frame", .initialWidth = 108, .minWidth = 96, .maxWidth = 160, .sizing = views::ColumnSizing::Fixed },
                 [this, &p](int rowIdx) {
                     std::vector<ProfRow>& rows = p.rows;
                     std::vector<int>& visibleIdx = p.visibleIdx;
                     if (rowIdx < 0 || rowIdx >= int(visibleIdx.size())) return;
                     // A bar at the cell's left (so the bars line up), the number right-aligned.
                     const ProfRow& r = rows[visibleIdx[rowIdx]];
-                    Cell([this, pct = r.pctFrame, text = r.pctStr]() {
+                    views::Cell(*this, viewsContext, [this, pct = r.pctFrame, text = r.pctStr]() {
                         BeginHorizontal(idManager.AllocateDynamicID("pctTrack"), profilerPctTrackStyleRef,
                                         LayoutOverride{}.NoGrow().NoShrink());
                         const int trackW = styleManager.Px(36);
@@ -586,35 +587,35 @@ namespace tachyon
                 }
             },
             {
-                { .header = "Calls", .initialWidth = 52, .minWidth = 40, .maxWidth = 100, .sizing = ColumnSizing::Fixed },
+                { .header = "Calls", .initialWidth = 52, .minWidth = 40, .maxWidth = 100, .sizing = views::ColumnSizing::Fixed },
                 [this, &p](int rowIdx) {
                     std::vector<ProfRow>& rows = p.rows;
                     std::vector<int>& visibleIdx = p.visibleIdx;
                     if (rowIdx < 0 || rowIdx >= int(visibleIdx.size())) return;
-                    Cell(rows[visibleIdx[rowIdx]].callsStr);
+                    views::Cell(*this, viewsContext, rows[visibleIdx[rowIdx]].callsStr);
                 }
             },
         };
 
         // Numbers right-aligned; set each frame as styles reload.
         for (size_t i = 1; i < columns.size(); ++i)
-            columns[i].column.cellStyle = theme.tableCellNumberStyleRef;
+            columns[i].column.cellStyle = views::GetStyles(*this, viewsContext).tableCellNumberStyleRef;
         columns[3].column.cellStyle = profilerPctCellStyleRef;
         // Plain rows (no stripes) and no lines between the columns.
-        tableState.rowStyle         = theme.tableRowStyleRef;
+        tableState.rowStyle         = views::GetStyles(*this, viewsContext).tableRowStyleRef;
         tableState.columnSeparators = false;
 
         // The flex-fill row (flex-basis:0) bounds the table to the panel height
         // so its body scrolls internally instead of overflowing the panel.
-        std::span<VirtualTableColumn> columnSpan(columns.data(), columns.size());
+        std::span<views::VirtualTableColumn> columnSpan(columns.data(), columns.size());
         BeginHorizontal(idManager.AllocateDynamicID("profilerFill"),
                         theme.flexFillRowStyleRef, LayoutOverride::Auto().FlexGrow(1));
         // A stable static id keeps the table's scroll state put: AllocateDynamicID
         // folds a per-parent counter, so the flame graph's varying element count
         // would otherwise shift the table id each frame and reset its scroll.
-        VirtualTable(p.tableID,
+        views::VirtualTable(*this, viewsContext, p.tableID,
                      tableState, columnSpan,
-                     int(visibleIdx.size()), 0, theme.tableStyleRef,
+                     int(visibleIdx.size()), 0, views::GetStyles(*this, viewsContext).tableStyleRef,
                      LayoutOverride{}.FlexGrow(1));
         EndHorizontal();
         EndVertical();

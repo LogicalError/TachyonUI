@@ -10,7 +10,7 @@ namespace tachyon
     struct VisualTextStyle;
 }
 
-namespace tachyon::TableHelpers
+namespace tachyon::views::TableHelpers
 {
     /// @addtogroup controls_data
     /// @{

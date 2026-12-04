@@ -477,8 +477,6 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/gui_content.h
   gui_controls/gui_widget_state_types.h
   gui_controls/gui_node_view_types.h
-  gui_controls/gui_table_types.h
-  gui_controls/gui_tree_grid_types.h
   gui_controls/gui_docking_types.h
   gui_controls/gui_menu_manager.h
   gui_controls/gui_menu_manager.cpp
@@ -503,8 +501,6 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/gui_dock_node.h
   gui_controls/gui_dock_node.cpp
 
-  gui_controls/gui_table_helpers.h
-  gui_controls/gui_table_helpers.cpp
 
   gui_controls/gui_theme.h
   gui_controls/gui_theme.cpp
@@ -528,7 +524,6 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/gui_node_view_helpers.h
   gui_controls/gui_node_view_helpers.cpp
 
-  gui_controls/gui_tree_utils.h
 
   gui_controls/controls.cpp
   gui_controls/controls_box_fields.cpp
@@ -537,17 +532,9 @@ list(APPEND GUI_CONTROLS_FILES
   gui_controls/controls_tooltips_menus.cpp
   gui_controls/controls_reorderable.cpp
   gui_controls/controls_scrollbar.cpp
-  gui_controls/controls_tree_list.cpp
-  gui_controls/controls_grid_view.cpp
-  gui_controls/controls_table.cpp
-  gui_controls/controls_table_cells.cpp
-  gui_controls/controls_table_handlers.cpp
-  gui_controls/controls_table_virtual.cpp
-  gui_controls/controls_table_internal.h
   gui_controls/controls_tabs.cpp
   gui_controls/controls_documents.cpp
   gui_controls/controls_docking.cpp
-  gui_controls/controls_settings.cpp
   gui_controls/gui_ui_state.cpp
   gui_controls/gui_view_state.cpp
   gui_controls/gui_view_state.h
@@ -610,6 +597,28 @@ add_library(TachyonUI::gui_color ALIAS gui_color)
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_COLOR_FILES})
 target_link_libraries(gui_color PUBLIC gui_controls)
 
+# Views: list, tree and grid views, tables, the settings panel. An extension on gui_controls.
+set(GUI_VIEWS_FILES
+  gui_views/gui_views.h
+  gui_views/gui_views.cpp
+  gui_views/gui_table_types.h
+  gui_views/gui_tree_grid_types.h
+  gui_views/gui_tree_utils.h
+  gui_views/gui_table_helpers.h
+  gui_views/gui_table_helpers.cpp
+  gui_views/controls_table_internal.h
+  gui_views/controls_table.cpp
+  gui_views/controls_table_cells.cpp
+  gui_views/controls_table_handlers.cpp
+  gui_views/controls_table_virtual.cpp
+  gui_views/controls_tree_list.cpp
+  gui_views/controls_grid_view.cpp
+  gui_views/controls_settings.cpp)
+add_library(gui_views STATIC ${GUI_VIEWS_FILES})
+add_library(TachyonUI::gui_views ALIAS gui_views)
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_VIEWS_FILES})
+target_link_libraries(gui_views PUBLIC gui_controls)
+
 # Where GUIApplication::SetResourceRoot finds the resources in this build; the
 # installed package defines it for its own folder.
 target_compile_definitions(gui_controls INTERFACE
@@ -628,9 +637,10 @@ tachyon_apply_compile_options(gui_controls)
 tachyon_apply_compile_options(gui_dialogs)
 tachyon_apply_compile_options(gui_curves)
 tachyon_apply_compile_options(gui_color)
+tachyon_apply_compile_options(gui_views)
 tachyon_precompile_headers(gui_core <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector>)
 tachyon_precompile_headers(gui_controls <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector> <gui_controls/gui_application.h>)
-set_target_properties(gui_core gui_controls gui_dialogs gui_curves gui_color PROPERTIES FOLDER "Core")
+set_target_properties(gui_core gui_controls gui_dialogs gui_curves gui_color gui_views PROPERTIES FOLDER "Core")
 
 # For the install rules and the package.
 set(TACHYON_BACKEND_TARGETS ${TACHYON_BACKEND_TARGETS} PARENT_SCOPE)

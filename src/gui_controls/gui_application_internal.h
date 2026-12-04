@@ -15,7 +15,6 @@ namespace tachyon
         using GUIApplication::m_menuRects;
         using GUIApplication::m_labelGroup;
         using GUIApplication::m_buttonGroup;
-        using GUIApplication::m_renameSub;
         using GUIApplication::m_reorderable;
         using GUIApplication::m_dockTabDragSub;
         using GUIApplication::m_toolbarWindowDrag;
@@ -31,9 +30,6 @@ namespace tachyon
         using GUIApplication::contextMenuTargetID;
         using GUIApplication::tabDragGhostWindowID;
 
-        using GUIApplication::m_columnDrag;
-        using GUIApplication::m_treeDropState;
-        using GUIApplication::m_tableEmit;
         using GUIApplication::m_dockingState;
         using GUIApplication::m_floatingDockWindows;
         using GUIApplication::activeWindowID;

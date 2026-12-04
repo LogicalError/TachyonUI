@@ -1,10 +1,11 @@
-#include <gui_controls/gui_application.h>
-#include <gui_controls/gui_table_helpers.h>
+#include <gui_views/gui_views.h>
+#include <gui_views/controls_table_internal.h>
+#include <gui_views/gui_table_helpers.h>
 
 #include <algorithm>
 #include <cstdint>
 
-namespace tachyon
+namespace tachyon::views
 {
 
 
@@ -12,16 +13,16 @@ namespace tachyon
     // GridView
     // ---------------------------------------------------------------------------
 
-    bool GUIApplication::BeginGridView(ID id, int* selectedIndex, StyleRef style,
+    bool BeginGridView(GUIApplication& app, Context& context, ID id, int* selectedIndex, StyleRef style,
                                     MultiSelectState* multiSelect,
                                     ItemDragDropConfig* dragDrop,
                                     LayoutOverride&& constraints)
     {
-        m_gridViewState = {};
-        m_gridViewState.containerID   = id;
-        m_gridViewState.selectedIndex = selectedIndex;
-        m_gridViewState.multiSelect   = multiSelect;
-        m_gridViewState.dragDrop      = dragDrop;
+        context.gridViewState = {};
+        context.gridViewState.containerID   = id;
+        context.gridViewState.selectedIndex = selectedIndex;
+        context.gridViewState.multiSelect   = multiSelect;
+        context.gridViewState.dragDrop      = dragDrop;
 
         if (multiSelect)
             multiSelect->orderedItemIDs.clear();
@@ -32,14 +33,14 @@ namespace tachyon
         tachyon::Element container{};
         container.id       = id;
         container.styleRef = style;
-        container.state    = guiStateManager.GetCurrentState(id);
-        container.eventHandler = [this, id, selIdx, multiSelect](ElementEvent&& event) -> bool
+        container.state    = app.guiStateManager.GetCurrentState(id);
+        container.eventHandler = [&context, &app, id, selIdx, multiSelect](ElementEvent&& event) -> bool
         {
             switch (event.type)
             {
                 case tachyon::EventType::MouseDown:
                     if (!event.state.LeftPressed()) break;
-                    TakeFocus(guiStateManager, event.id);
+                    TakeFocus(app.guiStateManager, event.id);
                     return true;
 
                 case tachyon::EventType::KeyDown:
@@ -47,10 +48,10 @@ namespace tachyon
                     // F2 - rename the last-clicked item (multi-select grids).
                     if (event.state.lastKey == tachyon::KeyCode::F2 && multiSelect)
                     {
-                        auto it = m_gridItemRenameByID.find(multiSelect->lastClickedID);
-                        if (it != m_gridItemRenameByID.end() && it->second.renameBuf)
+                        auto it = context.gridItemRenameByID.find(multiSelect->lastClickedID);
+                        if (it != context.gridItemRenameByID.end() && it->second.renameBuf)
                         {
-                            (*m_renameSub).Start(multiSelect->lastClickedID,
+                            context.rename.Start(multiSelect->lastClickedID,
                                                  it->second.renameBuf, it->second.renameSeed);
                             return true;
                         }
@@ -59,8 +60,8 @@ namespace tachyon
                     if (!selIdx) break;
 
                     // Compute grid dimensions from laid-out child rects
-                    auto containerRef = elementStorage.FindElementRefByID(id);
-                    auto childRange = elementStorage.GetChildRange(containerRef);
+                    auto containerRef = app.elementStorage.FindElementRefByID(id);
+                    auto childRange = app.elementStorage.GetChildRange(containerRef);
                     int total = static_cast<int>(childRange.Size());
                     if (total <= 0) break;
 
@@ -68,11 +69,11 @@ namespace tachyon
                     // wrapping included), not innerWidth / itemWidth.
                     uint32_t childDepth = containerRef.depth + 1;
                     int cols = 1;
-                    if (const auto* firstRect = elementStorage.GetElementRectPtr(ElementRef{childDepth, childRange.begin}))
+                    if (const auto* firstRect = app.elementStorage.GetElementRectPtr(ElementRef{childDepth, childRange.begin}))
                     {
                         while (cols < total)
                         {
-                            const auto* r = elementStorage.GetElementRectPtr(
+                            const auto* r = app.elementStorage.GetElementRectPtr(
                                 ElementRef{ childDepth, childRange.begin + static_cast<uint32_t>(cols) });
                             if (!r || r->rect.y != firstRect->rect.y) break;
                             ++cols;
@@ -104,32 +105,33 @@ namespace tachyon
             return false;
         };
 
-        RegisterElement(std::move(container), std::move(constraints));
-        RegisterTabStop(id);
-        VERIFY(elementStorage.BeginChildren());
+        app.RegisterElement(std::move(container), std::move(constraints));
+        app.RegisterTabStop(id);
+        VERIFY(app.elementStorage.BeginChildren());
         return true;
     }
 
-    void GUIApplication::EndGridView()
+    void EndGridView(GUIApplication& app, Context& context)
     {
-        VERIFY(elementStorage.EndChildren());
-        m_gridViewState = {};
+        VERIFY(app.elementStorage.EndChildren());
+        context.gridViewState = {};
     }
 
-    bool GUIApplication::GridViewItem(ID id, const GUIContent& content,
+    bool GridViewItem(GUIApplication& app, Context& context, ID id, const GUIContent& content,
                                    tachyon::ElementState extraState, std::string* renameBuffer,
                                    StyleRef itemStyle, LayoutOverride&& constraints)
     {
+        const Styles& styles = GetStyles(app, context);
         const IconID           icon = content.icon;
         const std::string_view text = content.text;
-        ShowContentTooltip(id, content);
-        int itemIndex = m_gridViewState.nextItemIndex++;
-        int* selectedIndex        = m_gridViewState.selectedIndex;
-        MultiSelectState* multi   = m_gridViewState.multiSelect;
-        tachyon::ID containerID       = m_gridViewState.containerID;
-        ItemDragDropConfig* dd    = m_gridViewState.dragDrop;
-        DoubleClickTracker* clickTracker = m_gridViewState.clickTracker;
-        tachyon::ID* pendingRename    = m_gridViewState.pendingRenameClick;
+        app.ShowContentTooltip(id, content);
+        int itemIndex = context.gridViewState.nextItemIndex++;
+        int* selectedIndex        = context.gridViewState.selectedIndex;
+        MultiSelectState* multi   = context.gridViewState.multiSelect;
+        tachyon::ID containerID       = context.gridViewState.containerID;
+        ItemDragDropConfig* dd    = context.gridViewState.dragDrop;
+        DoubleClickTracker* clickTracker = context.gridViewState.clickTracker;
+        tachyon::ID* pendingRename    = context.gridViewState.pendingRenameClick;
 
         bool selected = false;
         if (multi)
@@ -137,52 +139,52 @@ namespace tachyon
         else if (selectedIndex)
             selected = *selectedIndex == itemIndex;
 
-        StyleRef style = (itemStyle != StyleRef{}) ? itemStyle : theme.gridViewItemStyleRef;
+        StyleRef style = (itemStyle != StyleRef{}) ? itemStyle : styles.gridViewItemStyleRef;
 
         // Record the rename binding for the F2 / Ctrl+Shift+Click / slow re-click triggers.
         if (renameBuffer)
         {
-            auto& info = m_gridItemRenameByID[id];
+            auto& info = context.gridItemRenameByID[id];
             info.renameBuf = renameBuffer;
             info.renameSeed.assign(text);
         }
 
         // Drop the rename when its editor lost focus (click-away cancel).
-        if (renameBuffer && (*m_renameSub).isActive &&
-            (*m_renameSub).targetID == id &&
-            !(*m_renameSub).firstFrame &&
-            guiStateManager.Interaction().GetFocusedID() != id)
+        if (renameBuffer && context.rename.isActive &&
+            context.rename.targetID == id &&
+            !context.rename.firstFrame &&
+            app.guiStateManager.Interaction().GetFocusedID() != id)
         {
-            (*m_renameSub).Cancel();
+            context.rename.Cancel();
         }
 
         // Renaming: the cell becomes [icon, one-line inline editor], laid out like the
         // item's icon placement. Not selectable / draggable while editing.
-        if (renameBuffer && (*m_renameSub).isActive && (*m_renameSub).targetID == id)
+        if (renameBuffer && context.rename.isActive && context.rename.targetID == id)
         {
             if (multi)
                 multi->orderedItemIDs.push_back(id);
 
             const VisualTextStyle* vts =
-                styleManager.GetVisualTextStyle(style.visualTextStyleIndex, tachyon::ElementState::None);
+                app.styleManager.GetVisualTextStyle(style.visualTextStyleIndex, tachyon::ElementState::None);
             const bool iconBeside = vts && (vts->iconSide == IconSide::Left
                                          || vts->iconSide == IconSide::Right);
-            const int32_t iconSize = (vts && vts->iconSize > 0) ? vts->iconSize : styleManager.Px(16);
+            const int32_t iconSize = (vts && vts->iconSize > 0) ? vts->iconSize : app.styleManager.Px(16);
 
             // The parts' IDs under the item's own, so they don't depend on what came before.
-            [[maybe_unused]] const bool pushed = idManager.PushParent(id);
-            const tachyon::ID boxID      = idManager.AllocateDynamicID("rename_box");
-            const tachyon::ID iconElemID = idManager.AllocateDynamicID("rename_icon");
-            if (pushed) (void)idManager.PopParent();
+            [[maybe_unused]] const bool pushed = app.idManager.PushParent(id);
+            const tachyon::ID boxID      = app.idManager.AllocateDynamicID("rename_box");
+            const tachyon::ID iconElemID = app.idManager.AllocateDynamicID("rename_icon");
+            if (pushed) (void)app.idManager.PopParent();
             tachyon::Element box{};
             box.id       = boxID;
-            box.styleRef = iconBeside ? theme.gridViewRenameListItemStyleRef
-                                      : theme.gridViewRenameItemStyleRef;
-            box.state    = guiStateManager.GetCurrentState(boxID);
-            auto boxRes = elementStorage.Add(std::move(box), std::move(constraints));
+            box.styleRef = iconBeside ? styles.gridViewRenameListItemStyleRef
+                                      : styles.gridViewRenameItemStyleRef;
+            box.state    = app.guiStateManager.GetCurrentState(boxID);
+            auto boxRes = app.elementStorage.Add(std::move(box), std::move(constraints));
             VERIFY(boxRes.status);
-            VERIFY(windowRegistry.Add(boxRes.ref));
-            VERIFY(elementStorage.BeginChildren());
+            VERIFY(app.windowRegistry.Add(boxRes.ref));
+            VERIFY(app.elementStorage.BeginChildren());
 
             if (icon != IconID::Invalid)
             {
@@ -190,37 +192,37 @@ namespace tachyon
                 icn.id       = iconElemID;
                 icn.iconID   = icon;
                 icn.flags    = tachyon::ElementFlags::NoInput;
-                icn.styleRef = theme.gridViewRenameIconStyleRef;
-                icn.state    = guiStateManager.GetCurrentState(iconElemID);
-                auto icnRes = elementStorage.Add(std::move(icn),
+                icn.styleRef = styles.gridViewRenameIconStyleRef;
+                icn.state    = app.guiStateManager.GetCurrentState(iconElemID);
+                auto icnRes = app.elementStorage.Add(std::move(icn),
                     LayoutOverride{}.Size(Pixels{ iconSize }, Pixels{ iconSize }).NoGrow().NoShrink());
                 VERIFY(icnRes.status);
-                VERIFY(windowRegistry.Add(icnRes.ref));
+                VERIFY(app.windowRegistry.Add(icnRes.ref));
             }
 
-            TreeItemRenameCheck(id, renameBuffer,
-                                iconBeside ? theme.treeTableTextEditStyleRef
-                                           : theme.gridViewRenameEditStyleRef);
+            TreeItemRenameCheck(app, context, id, renameBuffer,
+                                iconBeside ? styles.treeTableTextEditStyleRef
+                                           : styles.gridViewRenameEditStyleRef);
 
-            VERIFY(elementStorage.EndChildren());
+            VERIFY(app.elementStorage.EndChildren());
             return false;
         }
 
-        if (selected) guiStateManager.Construction().PushSelected();
+        if (selected) app.guiStateManager.Construction().PushSelected();
 
         tachyon::Element item{};
         item.id       = id;
-        item.state    = guiStateManager.GetCurrentState(id) | extraState;
+        item.state    = app.guiStateManager.GetCurrentState(id) | extraState;
         // The item a drag would drop into stands out: shown as pressed (:active).
-        if (dd && dd->payloadType != 0 && guiStateManager.Drag().IsDropTargetFor(id, dd->payloadType)
-            && (!dd->canDrop || dd->canDrop(guiStateManager.Drag().GetPayloadValue(), id)))
+        if (dd && dd->payloadType != 0 && app.guiStateManager.Drag().IsDropTargetFor(id, dd->payloadType)
+            && (!dd->canDrop || dd->canDrop(app.guiStateManager.Drag().GetPayloadValue(), id)))
             item.state |= tachyon::ElementState::Active;
         item.styleRef = style;
         item.iconID   = icon;
-        item.textID   = textSystem->RegisterText(id, icon, text, style, item.state);
+        item.textID   = app.textSystem->RegisterText(id, icon, text, style, item.state);
 
-        item.eventHandler = [this, containerID, id, itemIndex, selectedIndex, multi, dd,
-                             clickTracker, pendingRename, onOpen = m_gridViewState.onOpen,
+        item.eventHandler = [&app, &context, containerID, id, itemIndex, selectedIndex, multi, dd,
+                             clickTracker, pendingRename, onOpen = context.gridViewState.onOpen,
                              wasSelected = selected, canRename = (renameBuffer != nullptr)]
             (ElementEvent&& event) -> bool
         {
@@ -236,10 +238,10 @@ namespace tachyon
                     // Ctrl+Shift+Click - start rename (same as table rows).
                     if (canRename && ctrl && shift)
                     {
-                        auto it = m_gridItemRenameByID.find(id);
-                        if (it != m_gridItemRenameByID.end() && it->second.renameBuf)
+                        auto it = context.gridItemRenameByID.find(id);
+                        if (it != context.gridItemRenameByID.end() && it->second.renameBuf)
                         {
-                            (*m_renameSub).Start(id, it->second.renameBuf, it->second.renameSeed);
+                            context.rename.Start(id, it->second.renameBuf, it->second.renameSeed);
                             if (clickTracker) clickTracker->Reset();
                             return true;
                         }
@@ -319,15 +321,15 @@ namespace tachyon
                         *selectedIndex = itemIndex;
                     }
 
-                    TakeFocus(guiStateManager, containerID);
-                    guiStateManager.Interaction().SetClicked(id);
+                    TakeFocus(app.guiStateManager, containerID);
+                    app.guiStateManager.Interaction().SetClicked(id);
 
                     // Prime a pending drag (promoted once past the threshold). Inlined rather
                     // than chaining MakeDragSourceHandler: Chain stops at the `return true` below.
                     if (dd && dd->payloadType != 0)
                     {
                         uintptr_t payloadValue = dd->getPayload ? dd->getPayload(id) : 0;
-                        guiStateManager.Drag().Begin(id, dd->payloadType, payloadValue,
+                        app.guiStateManager.Drag().Begin(id, dd->payloadType, payloadValue,
                                                   event.state.screenPos, std::any(),
                                                   dd->visualizer);
                     }
@@ -338,12 +340,12 @@ namespace tachyon
                 {
                     if (!dd || dd->payloadType == 0) break;
                     if ((event.state.buttons & tachyon::MouseButtons::Left) == tachyon::MouseButtons::None) break;
-                    guiStateManager.Drag().UpdateFromInput(event.state);
+                    app.guiStateManager.Drag().UpdateFromInput(event.state);
                     // A press that became a drag doesn't rename on release, even dropped back on
                     // the item: the drop ends the drag before the item sees its MouseUp.
-                    if (pendingRename && *pendingRename == id && guiStateManager.Drag().IsDragging())
+                    if (pendingRename && *pendingRename == id && app.guiStateManager.Drag().IsDragging())
                         *pendingRename = tachyon::ID::Invalid();
-                    return guiStateManager.Drag().GetDraggedID() == id;
+                    return app.guiStateManager.Drag().GetDraggedID() == id;
                 }
 
                 case tachyon::EventType::MouseUp:
@@ -353,12 +355,12 @@ namespace tachyon
                     {
                         *pendingRename = tachyon::ID::Invalid();
                         // A promoted drag supersedes the armed rename.
-                        if (!guiStateManager.Drag().IsDragging())
+                        if (!app.guiStateManager.Drag().IsDragging())
                         {
-                            auto it = m_gridItemRenameByID.find(id);
-                            if (it != m_gridItemRenameByID.end() && it->second.renameBuf)
+                            auto it = context.gridItemRenameByID.find(id);
+                            if (it != context.gridItemRenameByID.end() && it->second.renameBuf)
                             {
-                                (*m_renameSub).Start(id, it->second.renameBuf, it->second.renameSeed);
+                                context.rename.Start(id, it->second.renameBuf, it->second.renameSeed);
                                 return true;
                             }
                         }
@@ -389,12 +391,12 @@ namespace tachyon
                     }));
         }
 
-        auto addRes = elementStorage.Add(std::move(item), std::move(constraints));
+        auto addRes = app.elementStorage.Add(std::move(item), std::move(constraints));
         VERIFY(addRes.status);
-        VERIFY(windowRegistry.Add(addRes.ref));
+        VERIFY(app.windowRegistry.Add(addRes.ref));
 
-        if (selected) guiStateManager.Construction().PopSelected();
-        return guiStateManager.Interaction().HasBeenClicked(id);
+        if (selected) app.guiStateManager.Construction().PopSelected();
+        return app.guiStateManager.Interaction().HasBeenClicked(id);
     }
 
     // ---------------------------------------------------------------------------
@@ -402,7 +404,7 @@ namespace tachyon
     // Only visible rows are emitted; spacers stand in for the rest so the
     // content height (and scrollbar) spans the whole grid.
     // ---------------------------------------------------------------------------
-    void GUIApplication::VirtualGridView(ID id, GridViewVirtualState& vstate,
+    void VirtualGridView(GUIApplication& app, Context& context, ID id, GridViewVirtualState& vstate,
                                          int itemCount, int2 cellSize,
                                          const std::function<void(int index, ID itemID)>& generateItem,
                                          int* selectedIndex,
@@ -412,26 +414,27 @@ namespace tachyon
                                          StyleRef rowStyle,
                                          LayoutOverride&& constraints)
     {
-        if (scrollStyle == StyleRef{}) scrollStyle = theme.gridViewScrollStyleRef;
-        if (rowStyle    == StyleRef{}) rowStyle    = theme.gridViewRowStyleRef;
+        const Styles& styles = GetStyles(app, context);
+        if (scrollStyle == StyleRef{}) scrollStyle = styles.gridViewScrollStyleRef;
+        if (rowStyle    == StyleRef{}) rowStyle    = styles.gridViewRowStyleRef;
 
         // Per-frame state read by GridViewItem (selection / drag-drop / id).
-        m_gridViewState = {};
-        m_gridViewState.containerID        = id;
-        m_gridViewState.selectedIndex      = selectedIndex;
-        m_gridViewState.multiSelect        = multiSelect;
-        m_gridViewState.dragDrop           = dragDrop;
-        m_gridViewState.clickTracker       = &vstate.internal.itemClickTracker;
-        m_gridViewState.pendingRenameClick = &vstate.internal.pendingRenameClick;
-        m_gridViewState.onOpen             = &vstate.onOpen;
+        context.gridViewState = {};
+        context.gridViewState.containerID        = id;
+        context.gridViewState.selectedIndex      = selectedIndex;
+        context.gridViewState.multiSelect        = multiSelect;
+        context.gridViewState.dragDrop           = dragDrop;
+        context.gridViewState.clickTracker       = &vstate.internal.itemClickTracker;
+        context.gridViewState.pendingRenameClick = &vstate.internal.pendingRenameClick;
+        context.gridViewState.onOpen             = &vstate.onOpen;
         if (multiSelect)
             multiSelect->orderedItemIDs.clear();
 
         // Wheel-scroll and the scrollbar both need the scroll-offset handle to exist.
-        auto& scrollManagement = guiStateManager.GetScrollManagement();
+        auto& scrollManagement = app.guiStateManager.GetScrollManagement();
         (void)scrollManagement.GetOrCreateScrollOffsetHandle(id);
 
-        const LayoutStyle* rowLayout = styleManager.GetLayoutStyle(rowStyle.layoutStyleIndex);
+        const LayoutStyle* rowLayout = app.styleManager.GetLayoutStyle(rowStyle.layoutStyleIndex);
         const int kGap                = rowLayout ? rowLayout->layoutData.flex.gap : 0;
         constexpr int kBufferRows     = 2;
 
@@ -447,7 +450,7 @@ namespace tachyon
         int availW    = viewW;
         int cols      = colsForWidth(availW);
         int totalRows = (itemCount + cols - 1) / cols;
-        const int scrollbarThickness = theme.scrollbarThickness;
+        const int scrollbarThickness = app.theme.scrollbarThickness;
         if (static_cast<int64_t>(totalRows) * rowStride > viewH && viewW > scrollbarThickness)
         {
             availW    = viewW - scrollbarThickness;
@@ -474,7 +477,7 @@ namespace tachyon
             if (scrollManagement.IsScrollOffsetHandleValid(handle))
                 scrollY = -scrollManagement.GetScrollOffset(handle).y; // negative offset = scrolled down
         }
-        const auto range = tachyon::TableHelpers::ComputeVirtualRowRange(
+        const auto range = tachyon::views::TableHelpers::ComputeVirtualRowRange(
             scrollY, viewH, rowStride, totalRows, kBufferRows);
         const int firstRow = range.firstVisible;
         const int lastRow  = range.lastVisible;
@@ -483,15 +486,15 @@ namespace tachyon
         tachyon::Element container{};
         container.id       = id;
         container.styleRef = scrollStyle;
-        container.state    = guiStateManager.GetCurrentState(id);
+        container.state    = app.guiStateManager.GetCurrentState(id);
         container.eventHandler =
-            [this, selectedIndex, multiSelect, itemCount, vsPtr = &vstate](ElementEvent&& event) -> bool
+            [&context, &app, selectedIndex, multiSelect, itemCount, vsPtr = &vstate](ElementEvent&& event) -> bool
             {
                 switch (event.type)
                 {
                     case tachyon::EventType::MouseDown:
                         if (!event.state.LeftPressed()) break;
-                        TakeFocus(guiStateManager, event.id);
+                        TakeFocus(app.guiStateManager, event.id);
                         return true;
 
                     case tachyon::EventType::KeyDown:
@@ -504,12 +507,12 @@ namespace tachyon
                                 target = multiSelect->lastClickedID;
                             else if (selectedIndex && *selectedIndex >= 0
                                      && vsPtr->internal.itemsRangeID != tachyon::ID::Invalid())
-                                target = idManager.GetSubID(vsPtr->internal.itemsRangeID,
+                                target = app.idManager.GetSubID(vsPtr->internal.itemsRangeID,
                                                             static_cast<uint32_t>(*selectedIndex));
-                            auto it = m_gridItemRenameByID.find(target);
-                            if (it != m_gridItemRenameByID.end() && it->second.renameBuf)
+                            auto it = context.gridItemRenameByID.find(target);
+                            if (it != context.gridItemRenameByID.end() && it->second.renameBuf)
                             {
-                                (*m_renameSub).Start(target, it->second.renameBuf, it->second.renameSeed);
+                                context.rename.Start(target, it->second.renameBuf, it->second.renameSeed);
                                 return true;
                             }
                             break;
@@ -524,7 +527,7 @@ namespace tachyon
                                 target = multiSelect->selectedIDs.count(multiSelect->lastClickedID) ? multiSelect->lastClickedID : tachyon::ID::Invalid();
                             else if (selectedIndex && *selectedIndex >= 0 && *selectedIndex < itemCount
                                      && vsPtr->internal.itemsRangeID != tachyon::ID::Invalid())
-                                target = idManager.GetSubID(vsPtr->internal.itemsRangeID, static_cast<uint32_t>(*selectedIndex));
+                                target = app.idManager.GetSubID(vsPtr->internal.itemsRangeID, static_cast<uint32_t>(*selectedIndex));
                             if (target == tachyon::ID::Invalid())
                                 break;
                             vsPtr->onOpen(target);
@@ -547,7 +550,7 @@ namespace tachyon
 
                         // Scroll the new item's row into view; it may lie outside the
                         // virtualization window, so work from the row pitch, not an element.
-                        auto& sm = guiStateManager.GetScrollManagement();
+                        auto& sm = app.guiStateManager.GetScrollManagement();
                         const auto handle = sm.GetOrCreateScrollOffsetHandle(event.id);
                         const int2 offset = sm.GetScrollOffset(handle);
                         const int  top    = (next / navCols) * vsPtr->internal.rowStride;
@@ -575,15 +578,15 @@ namespace tachyon
                         return !dd->canDrop || dd->canDrop(payloadValue, id);
                     }));
         }
-        RegisterElement(std::move(container), std::move(constraints));
-        RegisterTabStop(id);
+        app.RegisterElement(std::move(container), std::move(constraints));
+        app.RegisterTabStop(id);
 
         // Capture this frame's viewport for next frame's column / row-window math.
-        const auto containerRef = elementStorage.FindElementRefByID(id);
+        const auto containerRef = app.elementStorage.FindElementRefByID(id);
         if (containerRef.IsValid())
         {
             GridViewVirtualState* vs = &vstate;
-            (void)elementStorage.AddPostLayout(containerRef,
+            (void)app.elementStorage.AddPostLayout(containerRef,
                 [vs](tachyon::PostLayoutContext& plctx)
                 {
                     const auto inner = plctx.ElementInnerRect();
@@ -594,15 +597,15 @@ namespace tachyon
 
         // Scope internal dynamic IDs under `id`: the emitted row count varies with scroll and
         // would otherwise shift the IDs of later siblings. The scrollbar ID comes first so it's stable.
-        (void)idManager.PushParent(id);
-        const tachyon::ID scrollbarID = idManager.AllocateDynamicID("_grid_vscroll");
+        (void)app.idManager.PushParent(id);
+        const tachyon::ID scrollbarID = app.idManager.AllocateDynamicID("_grid_vscroll");
 
         // One ranged ID spans all items; an item's ID is the sub-ID at its dataset index,
         // so it's stable across frames and the index is recoverable from it.
         const uint64_t prevItemsHash = vstate.internal.itemsRangeID != tachyon::ID::Invalid()
             ? vstate.internal.itemsRangeID.value.rangedParts.hashValue : 0;
         const tachyon::ID itemsRangeID = (itemCount > 0)
-            ? idManager.AllocateRangedID(static_cast<uint32_t>(itemCount), "_grid_items")
+            ? app.idManager.AllocateRangedID(static_cast<uint32_t>(itemCount), "_grid_items")
             : tachyon::ID::Invalid();
         vstate.internal.itemsRangeID = itemsRangeID; // read by the container's F2 handler
 
@@ -625,19 +628,19 @@ namespace tachyon
         if (selectedIndex && *selectedIndex >= itemCount)
             *selectedIndex = itemCount - 1;
 
-        VERIFY(elementStorage.BeginChildren());
+        VERIFY(app.elementStorage.BeginChildren());
 
         // Transparent, non-interactive block reserving the height of the rows
         // scrolled off above / below the visible window.
-        auto emitSpacer = [this](int height)
+        auto emitSpacer = [&app](int height)
         {
             if (height <= 0) return;
-            const tachyon::ID spacerID = idManager.AllocateDynamicID("_grid_spacer");
+            const tachyon::ID spacerID = app.idManager.AllocateDynamicID("_grid_spacer");
             tachyon::Element spacer{};
             spacer.id       = spacerID;
-            spacer.styleRef = theme.emptyHorzStyleRef;
+            spacer.styleRef = app.theme.emptyHorzStyleRef;
             spacer.flags    = tachyon::ElementFlags::NoInput;
-            RegisterElement(std::move(spacer),
+            app.RegisterElement(std::move(spacer),
                             tachyon::LayoutOverride{}.Height(Pixels{ height }).NoGrow().NoShrink());
         };
 
@@ -645,13 +648,13 @@ namespace tachyon
 
         for (int r = firstRow; r < lastRow; ++r)
         {
-            const tachyon::ID rowID = idManager.AllocateDynamicID("_grid_row");
+            const tachyon::ID rowID = app.idManager.AllocateDynamicID("_grid_row");
             tachyon::Element row{};
             row.id       = rowID;
             row.styleRef = rowStyle;
-            RegisterElement(std::move(row),
+            app.RegisterElement(std::move(row),
                             tachyon::LayoutOverride{}.Height(Pixels{ rowStride }).NoGrow().NoShrink());
-            VERIFY(elementStorage.BeginChildren());
+            VERIFY(app.elementStorage.BeginChildren());
             const int base = r * cols;
             for (int c = 0; c < cols; ++c)
             {
@@ -661,20 +664,20 @@ namespace tachyon
                 vstate.cellStretchedW = std::max(cellW, colBound(c + 1) - colBound(c));
                 // GridViewItem reads nextItemIndex as the dataset index, so
                 // per-item selection and drag payloads map to the real index.
-                m_gridViewState.nextItemIndex = idx;
-                const tachyon::ID itemID = idManager.GetSubID(itemsRangeID, static_cast<uint32_t>(idx));
+                context.gridViewState.nextItemIndex = idx;
+                const tachyon::ID itemID = app.idManager.GetSubID(itemsRangeID, static_cast<uint32_t>(idx));
                 generateItem(idx, itemID);
             }
-            VERIFY(elementStorage.EndChildren());
+            VERIFY(app.elementStorage.EndChildren());
         }
 
         emitSpacer((totalRows - lastRow) * rowStride);
 
         // Vertical scrollbar overlay - self-hides when there's no overflow.
-        VerticalScrollbar(scrollbarID, id);
+        app.VerticalScrollbar(scrollbarID, id);
 
-        VERIFY(elementStorage.EndChildren());
-        (void)idManager.PopParent();
-        m_gridViewState = {};
+        VERIFY(app.elementStorage.EndChildren());
+        (void)app.idManager.PopParent();
+        context.gridViewState = {};
     }
 }

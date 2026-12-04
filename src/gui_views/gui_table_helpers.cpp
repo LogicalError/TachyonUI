@@ -1,9 +1,9 @@
-#include <gui_controls/gui_table_helpers.h>
+#include <gui_views/gui_table_helpers.h>
 
 
 #include <algorithm>
 
-namespace tachyon::TableHelpers
+namespace tachyon::views::TableHelpers
 {
     VirtualRowRange ComputeVirtualRowRange(int32_t scrollY,
                                            int32_t viewportH,

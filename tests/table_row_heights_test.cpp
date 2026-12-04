@@ -3,6 +3,7 @@
 // headers 26-28.
 
 #include <gtest/gtest.h>
+#include <gui_views/gui_views.h>
 
 #include "headless_gui_app.h"
 
@@ -35,12 +36,13 @@ namespace
         }
         int Px(int n) { return app.styleManager.Px(n); }
         HeadlessGUIApp app;
+        views::Context viewsContext;
     };
 
     TEST_F(TableRowHeights, ProfilerRowsAre22)
     {
-        EXPECT_EQ(RowHeight(app, app.theme.tableCellStyleRef), Px(22));
-        EXPECT_EQ(app.theme.tableRowHeight, Px(22));
+        EXPECT_EQ(RowHeight(app, views::GetStyles(app, viewsContext).tableCellStyleRef), Px(22));
+        EXPECT_EQ(views::GetStyles(app, viewsContext).tableRowHeight, Px(22));
     }
 
     TEST_F(TableRowHeights, DataTableRowsAre24)
@@ -61,13 +63,13 @@ namespace
     // Number cells sit in the same rows as text cells, so they are as high.
     TEST_F(TableRowHeights, NumberCellsMatchTheirRows)
     {
-        EXPECT_EQ(RowHeight(app, app.theme.tableCellNumberStyleRef), RowHeight(app, app.theme.tableCellStyleRef));
+        EXPECT_EQ(RowHeight(app, views::GetStyles(app, viewsContext).tableCellNumberStyleRef), RowHeight(app, views::GetStyles(app, viewsContext).tableCellStyleRef));
         EXPECT_EQ(RowHeight(app, app.theme.GetStyle("data-table-number")), RowHeight(app, app.theme.GetStyle("data-table-cell")));
     }
 
     TEST_F(TableRowHeights, HeadersAre26To28)
     {
-        const int h = RowHeight(app, app.theme.tableHeaderStyleRef);
+        const int h = RowHeight(app, views::GetStyles(app, viewsContext).tableHeaderStyleRef);
         EXPECT_GE(h, Px(26));
         EXPECT_LE(h, Px(28));
     }

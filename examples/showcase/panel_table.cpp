@@ -1,4 +1,5 @@
 #include "application.h"
+#include <gui_views/gui_views.h>
 
 #include <algorithm>
 #include <array>
@@ -45,9 +46,9 @@ namespace tachyon
         }
     }
 
-    void Application::SelectionModeSwitch(TableSelectionMode& mode)
+    void Application::SelectionModeSwitch(views::TableSelectionMode& mode)
     {
-        static constexpr std::string_view kModes[] = { "Row", "Cell" };   // TableSelectionMode's order
+        static constexpr std::string_view kModes[] = { "Row", "Cell" };   // views::TableSelectionMode's order
         // A toolbar above the table, padded, with a line under it.
         BeginHorizontal(idManager.AllocateDynamicID("selectionModeBar"), tableToolbarStyleRef, LayoutOverride::Auto().NoShrink());
             Text(idManager.AllocateDynamicID(), "Selection mode", theme.staticTextStyleRef);
@@ -58,8 +59,8 @@ namespace tachyon
     // A Table panel's own: its sort, widths, selection and column order.
     struct TablePanel
     {
-        TableState                      state;
-        std::vector<VirtualTableColumn> columns;
+        views::TableState                      state;
+        std::vector<views::VirtualTableColumn> columns;
     };
 
     ID Application::CreateTablePanel(std::unordered_map<ID, Panel>& panels, std::string title)
@@ -72,30 +73,30 @@ namespace tachyon
             // left, and other columns can't be dragged past it.
             {
                 .column = { .header = "#", .initialWidth = 64,  .minWidth = 40, .maxWidth = 160, .locked = true,
-                            .sizing = ColumnSizing::Fixed },
+                            .sizing = views::ColumnSizing::Fixed },
                 .generateCell = [this, &rows](int rowIdx) {
-                    char buf[16]; std::snprintf(buf, sizeof(buf), "%d", rows[rowIdx].index); Cell(buf);
+                    char buf[16]; std::snprintf(buf, sizeof(buf), "%d", rows[rowIdx].index); views::Cell(*this, viewsContext, buf);
                 },
                 .sortAscending = [&rows](int a, int b) { return rows[a].index < rows[b].index; },
             },
             {
                 .column = { .header = "Name", .initialWidth = 160, .minWidth = 60, .maxWidth = 400 },
                 .generateCell = [this, &rows](int rowIdx) {
-                    Cell(rows[rowIdx].name.c_str());
+                    views::Cell(*this, viewsContext, rows[rowIdx].name.c_str());
                 },
                 .sortAscending = [&rows](int a, int b) { return rows[a].name < rows[b].name; },
             },
             {
                 .column = { .header = "Hex", .initialWidth = 120, .minWidth = 60, .maxWidth = 200 },
                 .generateCell = [this, &rows](int rowIdx) {
-                    char buf[16]; std::snprintf(buf, sizeof(buf), "0x%06X", rows[rowIdx].hex); Cell(buf);
+                    char buf[16]; std::snprintf(buf, sizeof(buf), "0x%06X", rows[rowIdx].hex); views::Cell(*this, viewsContext, buf);
                 },
                 .sortAscending = [&rows](int a, int b) { return rows[a].hex < rows[b].hex; },
             },
             {
                 .column = { .header = "Multiple", .initialWidth = 140, .minWidth = 60, .maxWidth = 400 },
                 .generateCell = [this, &rows](int rowIdx) {
-                    char buf[40]; std::snprintf(buf, sizeof(buf), "%d x 7 = %d", rows[rowIdx].index, rows[rowIdx].multiple); Cell(buf);
+                    char buf[40]; std::snprintf(buf, sizeof(buf), "%d x 7 = %d", rows[rowIdx].index, rows[rowIdx].multiple); views::Cell(*this, viewsContext, buf);
                 },
                 .sortAscending = [&rows](int a, int b) { return rows[a].multiple < rows[b].multiple; },
             },
@@ -117,19 +118,19 @@ namespace tachyon
     void Application::RenderTablePanel(TablePanel& panel)
     {
         // ---- Virtual-scrolled table (50k rows, click-to-sort, drag-to-reorder)
-        std::vector<VirtualTableColumn>& columns = panel.columns;
-        TableState& state = panel.state;
+        std::vector<views::VirtualTableColumn>& columns = panel.columns;
+        views::TableState& state = panel.state;
 
         // The row number is a count: right-aligned, so its digits line up. Hex codes and the
         // multiplications read as text, at the start, in the mono font. Set each frame as
         // styles reload.
-        for (VirtualTableColumn& c : columns)
+        for (views::VirtualTableColumn& c : columns)
             c.column.cellStyle = c.column.header == "#"    ? dataTableNumberStyleRef
                                : c.column.header == "Name" ? StyleRef::Invalid()
                                                            : dataTableCodeStyleRef;
 
         const int kTotalRows = int(GetDemoRows().size());
-        std::span<VirtualTableColumn> columnSpan(columns.data(), columns.size());
+        std::span<views::VirtualTableColumn> columnSpan(columns.data(), columns.size());
 
 
         // ---- Mode switcher -------------------------------------------------
@@ -140,9 +141,9 @@ namespace tachyon
         // Fills the panel and scrolls: sized to its 50k rows it would be past the
         // 16-bit layout range and not show at all.
         state.cellStyle = dataTableCellStyleRef;
-        VirtualTable(idManager.AllocateDynamicID("tablePanelVirtual"),
+        views::VirtualTable(*this, viewsContext, idManager.AllocateDynamicID("tablePanelVirtual"),
                      state,
-                     columnSpan, kTotalRows, 0, theme.tableFillStyleRef,
+                     columnSpan, kTotalRows, 0, views::GetStyles(*this, viewsContext).tableFillStyleRef,
                      LayoutOverride::Auto().FlexGrow(1).MinHeight(0));
     }
 

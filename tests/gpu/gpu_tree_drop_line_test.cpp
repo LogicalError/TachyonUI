@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <gui_controls/gui_application_internal.h>
+#include <gui_views/gui_views.h>
 
 #include "gpu_injected_input.h"
 
@@ -24,7 +25,8 @@ namespace
     public:
         ID windowID = ID::Invalid();
         ID tableID  = ID::Invalid();
-        TableState state;
+        views::Context viewsContext;
+        views::TableState state;
         ItemDragDropConfig dragDrop;
         std::vector<std::string> names{ "Alpha", "Beta", "Gamma", "Delta" };
 
@@ -33,18 +35,19 @@ namespace
             if (BeginWindow(windowID, "Tree", theme.mainWindowStyleRef, LayoutOverride{}.Size(500, 300),
                             ElementFlags::WindowRenderToImage))
             {
-                VirtualTableColumn cols[2];
-                cols[0].column = TableColumn{ .header = {}, .initialWidth = kFirstColumnWidth, .minWidth = kFirstColumnWidth,
-                                              .maxWidth = kFirstColumnWidth, .sizing = ColumnSizing::Fixed };
-                cols[0].generateCell = [this](int) { Cell(""); };
-                cols[1].column = TableColumn{ .header = {} };
-                cols[1].generateCell = [this](int row) { TreeCell(names[size_t(row)], 0, nullptr); };
+                views::VirtualTableColumn cols[2];
+                cols[0].column = views::TableColumn{ .header = {}, .initialWidth = kFirstColumnWidth, .minWidth = kFirstColumnWidth,
+                                              .maxWidth = kFirstColumnWidth, .sizing = views::ColumnSizing::Fixed };
+                cols[0].generateCell = [this](int) { views::Cell(*this, viewsContext, ""); };
+                cols[1].column = views::TableColumn{ .header = {} };
+                cols[1].generateCell = [this](int row) { views::TreeCell(*this, viewsContext, names[size_t(row)], 0, nullptr); };
                 state.showHeaders = false;
                 state.rowDragDrop = &dragDrop;
-                VirtualTable(tableID, state, std::span<VirtualTableColumn>(cols, 2), int(names.size()), 0, {},
+                views::VirtualTable(*this, viewsContext, tableID, state, std::span<views::VirtualTableColumn>(cols, 2), int(names.size()), 0, {},
                              LayoutOverride{}.FlexGrow(1));
             }
             EndWindow();
+            views::EndGUI(*this, viewsContext);
         }
 
         bool Start()
@@ -113,8 +116,8 @@ namespace
             ASSERT_TRUE(app.Frames(1));
         }
         ASSERT_TRUE(app.Frames(2));
-        ASSERT_EQ(app.m_treeDropState.targetRowID, app.state.RowIDForIndex(2));
-        ASSERT_EQ(app.m_treeDropState.position, TreeDropPosition::Before);
+        ASSERT_EQ(app.viewsContext.treeDrop.targetRowID, app.state.RowIDForIndex(2));
+        ASSERT_EQ(app.viewsContext.treeDrop.position, TreeDropPosition::Before);
         const std::vector<uint8_t> during = app.Pixels();
         app.InjectMouseButton(app.windowID, { x, to.y + 3 }, MouseButtons::Left, false);
         ASSERT_TRUE(app.Frames(1));
@@ -134,7 +137,7 @@ namespace
                 { firstX = px; break; }
             }
         // The items' icons come after the first column and the tree's arrow column.
-        const int itemsX = to.x + kFirstColumnWidth + app.theme.treeTableExpanderWidth;
+        const int itemsX = to.x + kFirstColumnWidth + views::GetStyles(app, app.viewsContext).treeTableExpanderWidth;
         ASSERT_GE(firstX, 0) << "the drop line is drawn";
         EXPECT_GE(firstX, itemsX) << "it starts at the items' icons; the row starts at " << to.x;
         EXPECT_LE(firstX, itemsX + 16) << "at the items' icons, not further in";

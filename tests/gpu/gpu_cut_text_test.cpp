@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <gui_controls/gui_application_internal.h>
+#include <gui_views/gui_views.h>
 
 #include "gpu_injected_input.h"
 
@@ -77,6 +78,7 @@ namespace
         IconID icon = IconID::Invalid;
         bool drawn = false;
         int frame = 0;
+        views::Context viewsContext;
 
         void OnGUI() override
         {
@@ -86,13 +88,13 @@ namespace
                 BeginVertical(LayoutOverride{}.FlexGrow(1));
                 if (gridItem)
                 {
-                    BeginGridView(idManager.AllocateDynamicID("grid"));
+                    views::BeginGridView(*this, viewsContext, idManager.AllocateDynamicID("grid"));
                     Style item = styleManager.ToPixels(theme.gridViewItemBaseStyle);
                     item.iconSize = static_cast<uint16_t>(styleManager.Px(34));
-                    GridViewItem(labelID, GUIContent{ icon, kText }, ElementState::None, nullptr,
-                                 styleManager.Register(item, StyleUnits::Pixels),
-                                 LayoutOverride{}.Size(Pixels{ styleManager.Px(96) }, Pixels{ styleManager.Px(86) }));
-                    EndGridView();
+                    views::GridViewItem(*this, viewsContext, labelID, GUIContent{ icon, kText }, ElementState::None, nullptr,
+                                        styleManager.Register(item, StyleUnits::Pixels),
+                                        LayoutOverride{}.Size(Pixels{ styleManager.Px(96) }, Pixels{ styleManager.Px(86) }));
+                    views::EndGridView(*this, viewsContext);
                 }
                 else
                     Label(labelID, kText, LayoutOverride{}.Width(90));

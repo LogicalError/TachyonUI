@@ -88,8 +88,8 @@ Guide: @ref md_docs_2controls_2sliders "Sliders".
 @ingroup controls
 @brief Color and gradient fields with their picker popups.
 
-Calls (members of tachyon::GUIApplication):
-@ref tachyon::GUIApplication::ColorField "ColorField",
+Calls (members of tachyon::GUIApplication, and free functions of the libraries):
+@ref tachyon::color::ColorField "ColorField",
 @ref tachyon::GUIApplication::GradientField "GradientField".
 Guide: @ref md_docs_2controls_2color-and-gradient "Color and gradient fields".
 
@@ -97,9 +97,9 @@ Guide: @ref md_docs_2controls_2color-and-gradient "Color and gradient fields".
 @ingroup controls
 @brief List views and drag-to-reorder groups.
 
-Calls (members of tachyon::GUIApplication):
-@ref tachyon::GUIApplication::BeginListView "BeginListView",
-@ref tachyon::GUIApplication::ListItem "ListItem",
+Calls (members of tachyon::GUIApplication, and free functions of the libraries):
+@ref tachyon::views::BeginListView "BeginListView",
+@ref tachyon::views::ListItem "ListItem",
 @ref tachyon::GUIApplication::BeginReorderableGroup "BeginReorderableGroup",
 @ref tachyon::GUIApplication::BeginReorderableItem "BeginReorderableItem".
 Guide: @ref md_docs_2controls_2lists "Lists and reorderable groups".
@@ -108,16 +108,16 @@ Guide: @ref md_docs_2controls_2lists "Lists and reorderable groups".
 @ingroup controls
 @brief Columns, sorting, selection and data sources for tables, tree views and grid views.
 
-Calls (members of tachyon::GUIApplication):
-@ref tachyon::GUIApplication::BeginTable "BeginTable",
-@ref tachyon::GUIApplication::BeginRow "BeginRow",
-@ref tachyon::GUIApplication::Cell "Cell",
-@ref tachyon::GUIApplication::TreeCell "TreeCell",
-@ref tachyon::GUIApplication::VirtualTable "VirtualTable",
-@ref tachyon::GUIApplication::VirtualTreeView "VirtualTreeView",
-@ref tachyon::GUIApplication::BeginGridView "BeginGridView",
-@ref tachyon::GUIApplication::GridViewItem "GridViewItem",
-@ref tachyon::GUIApplication::VirtualGridView "VirtualGridView".
+Calls (free functions of tachyon::views):
+@ref tachyon::views::BeginTable "BeginTable",
+@ref tachyon::views::BeginRow "BeginRow",
+@ref tachyon::views::Cell "Cell",
+@ref tachyon::views::TreeCell "TreeCell",
+@ref tachyon::views::VirtualTable "VirtualTable",
+@ref tachyon::views::VirtualTreeView "VirtualTreeView",
+@ref tachyon::views::BeginGridView "BeginGridView",
+@ref tachyon::views::GridViewItem "GridViewItem",
+@ref tachyon::views::VirtualGridView "VirtualGridView".
 Tree and grid views: @ref md_docs_2controls_2trees-and-grids "Tree and grid views".
 Guide: @ref md_docs_2controls_2tables "Tables".
 
@@ -138,7 +138,7 @@ Guide: @ref md_docs_2controls_2tabs-docking-toolbars "Tabs, docking and toolbars
 @ingroup controls
 @brief Menus, context menus, the menu and title bar, tooltips, message dialogs and toasts.
 
-Calls (members of tachyon::GUIApplication):
+Calls (members of tachyon::GUIApplication, and free functions of the libraries):
 @ref tachyon::GUIApplication::BeginMenu "BeginMenu",
 @ref tachyon::GUIApplication::MenuItem "MenuItem",
 @ref tachyon::GUIApplication::BeginMenuBar "BeginMenuBar",
@@ -146,9 +146,9 @@ Calls (members of tachyon::GUIApplication):
 @ref tachyon::GUIApplication::BeginContextMenu "BeginContextMenu",
 @ref tachyon::GUIApplication::SetTooltip "SetTooltip",
 @ref tachyon::GUIApplication::BeginTooltip "BeginTooltip",
-@ref tachyon::GUIApplication::MessageDialog "MessageDialog",
-@ref tachyon::GUIApplication::ShowToast "ShowToast",
-@ref tachyon::GUIApplication::Banner "Banner".
+@ref tachyon::dialogs::MessageDialog "MessageDialog",
+@ref tachyon::dialogs::ShowToast "ShowToast",
+@ref tachyon::dialogs::Banner "Banner".
 Tooltips and dialogs:
 @ref md_docs_2controls_2tooltips-and-dialogs "Tooltips and message dialogs".
 Guide: @ref md_docs_2controls_2menus "Menus".
@@ -166,12 +166,12 @@ Guide: @ref md_docs_2controls_2node-view "Node view".
 @ingroup controls
 @brief Breadcrumb, status bar, command search and the settings panel.
 
-Calls (members of tachyon::GUIApplication):
+Calls (members of tachyon::GUIApplication, and free functions of the libraries):
 @ref tachyon::GUIApplication::Breadcrumb "Breadcrumb",
 @ref tachyon::GUIApplication::BeginStatusBar "BeginStatusBar",
 @ref tachyon::GUIApplication::StatusText "StatusText",
 @ref tachyon::GUIApplication::CommandSearch "CommandSearch",
-@ref tachyon::GUIApplication::RenderSettingsPanel "RenderSettingsPanel".
+@ref tachyon::views::RenderSettingsPanel "RenderSettingsPanel".
 Guide: @ref md_docs_2controls_2other-controls "Other controls".
 
 @defgroup layout Layout

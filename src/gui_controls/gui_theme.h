@@ -68,7 +68,7 @@ namespace tachyon
 
     /// The library's styles, icons and theme metrics, the defaults the controls draw with.
     /// LoadTheme registers every class of the style files; each xxxStyleRef below is the
-    /// class of the same name in kebab-case (tableRowAltStyleRef -> .table-row-alt) unless
+    /// class of the same name in kebab-case (menuItemRowStyleRef -> .menu-item-row) unless
     /// its comment names another. They are reassigned on every theme (re)load.
     ///
     /// An app's own classes (from SetStyleFiles) are found by name; look them up in OnGUI,
@@ -185,45 +185,18 @@ namespace tachyon
         StyleRef dialogIconButtonStyleRef {};               ///< dialog: a small borderless icon button (previous / next)
         StyleRef dialogSquareButtonStyleRef {};             ///< dialog: a small bordered icon button (duplicate)
         StyleRef dialogDeleteButtonStyleRef {};             ///< dialog: the same, in the error color
-        StyleRef tableStyleRef {};           ///< Table: the table
         /// Table bounded to its flex container (flex-basis:0): it doesn't grow, its rows scroll.
-        StyleRef tableFillStyleRef {};
         /// Header grid, a sibling of the body so it doesn't scroll with the rows.
-        StyleRef tableHeaderSectionStyleRef {};
-        StyleRef tableBodiesRowStyleRef {};      ///< row holding the table's body sections, bounded to the table
-        StyleRef tableScrollableBodyStyleRef {}; ///< a scrolling section body
         /// SectionSizing::FitContent section body.
-        StyleRef tableFitContentBodyStyleRef {};
-        StyleRef tableRowStyleRef {};     ///< row backdrop (odd rows)
-        StyleRef tableRowAltStyleRef {};  ///< row backdrop (even rows)
-        StyleRef tableRowBarStyleRef {};  ///< accent bar on a selected row's left
-        StyleRef listRowStyleRef {};      ///< rounded row without stripes (tree views, TableState::rowStyle)
         /// Row-mode tree cell: transparent hover/selected, so the row backdrop shows them.
-        StyleRef treeTableCellRowModeStyleRef {};
         /// The arrow's NoInput glyph, inside a full-row-height hit wrapper
         /// (treeTableArrowStyleRef) for forgiving clicks.
-        StyleRef treeTableArrowGlyphStyleRef {};
         /// Inline-rename editor. Same box as treeTableTextStyleRef (both have a 1px border),
         /// so the text doesn't move when a rename starts.
-        StyleRef treeTableTextEditStyleRef {};
-        StyleRef tableHeaderStyleRef {};    ///< a column header
         /// Locked column headers: default cursor, since they can't be dragged.
-        StyleRef tableHeaderLockedStyleRef {};
-        StyleRef tableHeaderEndStyleRef {};       ///< as tableHeaderStyleRef, over cells aligned to the end (numbers)
-        StyleRef tableHeaderLockedEndStyleRef {}; ///< as tableHeaderLockedStyleRef, over cells aligned to the end
-        StyleRef tableSizerStyleRef {};     ///< a column's resize handle
-        StyleRef tableSeparatorStyleRef {}; ///< the divider between table sections
-        StyleRef tableCellStyleRef {};      ///< a cell
-        StyleRef tableCellNumberStyleRef {};  ///< right-aligned number cell (TableColumn::cellStyle)
-        StyleRef tableCellCompactStyleRef {}; ///< tighter-padded cell for dense tables (opt-in via VirtualTable cellStyle)
         /// @name Tree table cells
         /// Tree column: [indent][arrow|spacer][icon?][text], guide lines custom-drawn.
         ///@{
-        StyleRef treeTableCellStyleRef {};
-        StyleRef treeTableIndentStyleRef {};
-        StyleRef treeTableArrowStyleRef {};
-        StyleRef treeTableIconStyleRef {};
-        StyleRef treeTableTextStyleRef {};
         ///@}
         StyleRef nodeViewStyleRef {};       ///< NodeView: the canvas
         StyleRef viewBackgroundStyleRef {}; ///< solid backdrop (--bg-app) for the View panel's toolbar dock
@@ -390,22 +363,9 @@ namespace tachyon
         StyleRef horzReorderableGroupWrapStyleRef{};
         StyleRef vertReorderableGroupWrapStyleRef{};
         ///@}
-        StyleRef listViewStyleRef {};         ///< BeginListView's default
-        StyleRef listItemStyleRef {};         ///< ListItem's default
-        StyleRef listItemRowStyleRef {};      ///< reorderable list item outer container
         StyleRef listItemDragKnobHorzStyleRef {}; ///< reorderable list item drag handle (horizontal list - drag along x)
         StyleRef listItemDragKnobVertStyleRef {}; ///< reorderable list item drag handle (vertical list - drag along y)
-        StyleRef listItemBodyStyleRef {};     ///< reorderable list item text/icon body
-        StyleRef treeViewStyleRef {};         ///< a tree view
-        StyleRef gridViewStyleRef {};         ///< BeginGridView's default
-        StyleRef gridViewItemStyleRef {};     ///< a grid view cell, by default
-        StyleRef gridViewScrollStyleRef {};   ///< virtualized grid scroll viewport (column)
-        StyleRef gridViewRowStyleRef {};      ///< one row strip of cells in the virtual grid
         StyleRef gridViewListItemStyleRef {}; ///< list-mode cell: icon left, name right, one line
-        StyleRef gridViewRenameItemStyleRef {};     ///< rename-mode cell: icon above inline editor
-        StyleRef gridViewRenameListItemStyleRef {}; ///< rename-mode list row: icon left of editor
-        StyleRef gridViewRenameIconStyleRef {};     ///< the icon child of a renaming cell
-        StyleRef gridViewRenameEditStyleRef {};     ///< grid-mode inline editor (full cell width)
         StyleRef flexFillRowStyleRef {};      ///< horizontal flex bounded to its parent (flex-basis:0)
         StyleRef flexFillColStyleRef {};      ///< vertical flex bounded to its parent (flex-basis:0)
         StyleRef flatButtonStyleRef {};       ///< button that reads as plain left-aligned text (no chrome)
@@ -419,9 +379,6 @@ namespace tachyon
         ///@}
         /// Parsed .grid-view-item, for cloning with another iconSize (registering is deduped).
         Style    gridViewItemBaseStyle {};
-        /// Line height of a grid view cell's name in pixels, measured in ComputeRowMetrics so
-        /// names never clip.
-        int32_t  gridViewItemLineHeight = 0;
         int32_t  gridViewListRowHeight  = 0; ///< a list-mode grid view row, in pixels (ComputeRowMetrics)
         /// @name Tabs
         /// A tab bar, a tab, a tab's icon and text, and its close button.
@@ -477,9 +434,6 @@ namespace tachyon
         StyleRef dockLeafStyleRef {};        ///< vertical flex: [tab bar][content]
         StyleRef dockContentStyleRef {};     ///< content area holding the selected panel's draw()
 
-        StyleRef settingsPageSelectionRef {};   ///< the settings page list (.settings-page-selection)
-        StyleRef settingsPageStyleRef     {};   ///< settings page body - dock-content layout + left padding off the sizer
-        StyleRef settingsSizerStyleRef    {};   ///< between the page list and the page: a 1px line, lit while hovered
         StyleRef shortcutButtonStyleRef   {};   ///< ShortcutButton: a flat row of keycaps
         StyleRef keycapStyleRef           {};   ///< a key in a ShortcutButton
         StyleRef shortcutMutedStyleRef    {};   ///< a ShortcutButton's "Unassigned" and the comma between a chord's steps
@@ -491,8 +445,6 @@ namespace tachyon
         IconID treeArrowRight    = IconID::Invalid; ///< tree expander: collapsed
         IconID treeArrowDown     = IconID::Invalid; ///< tree expander: expanded
 
-        IconID sortArrowUpIcon = IconID::Invalid;   ///< table header: sorted descending
-        IconID sortArrowDownIcon = IconID::Invalid; ///< table header: sorted ascending
 
         IconID tabCloseIcon = IconID::Invalid; ///< a tab's close button
         IconID menuCheckIcon = IconID::Invalid; ///< marks the current/checked item in a menu
@@ -537,7 +489,6 @@ namespace tachyon
         tachyon::VisualColorStyleIndex lineYellowStyle;        ///< --warn
         tachyon::VisualColorStyleIndex lineWhiteStyle;         ///< --text-1
         tachyon::VisualColorStyleIndex lineDarkStyle;          ///< --bg-app
-        tachyon::VisualColorStyleIndex treeGuideLineStyle;     ///< --tree-guide: tree guide lines (transparent: none)
         tachyon::VisualColorStyleIndex dividerHoverLineStyle; ///< a hovered divider drawn as a line (label sizer)
         tachyon::VisualColorStyleIndex nanTextColor;          ///< a number field's NaN
         /// A state machine's transitions: an arrow, a hovered one, a selected one; and the mark
@@ -581,20 +532,6 @@ namespace tachyon
         tachyon::VisualColorStyleIndex popupArrowFill;        ///< --bg-popup: property help's arrow
         tachyon::VisualColorStyleIndex popupArrowLine;        ///< --line-strong: its edges
         tachyon::VisualColorStyleIndex invalidLine;           ///< --error: an error tooltip's arrow edges, a field's error icon
-
-        /// Table row height in pixels, measured from real font metrics in ComputeRowMetrics.
-        /// Must match the rendered rows exactly, or the max scroll oscillates.
-        int32_t tableRowHeight = 0;
-
-        /// @name Tree table metrics
-        /// Pixels, read from the stylesheet in ComputeRowMetrics; a theme that omits one gets
-        /// the measured text line height.
-        ///@{
-        int32_t treeTableIndent        = 0; ///< per indent level
-        int32_t treeTableExpanderWidth = 0; ///< the expander column (arrow or leaf spacer)
-        int32_t treeTableIconSize      = 0; ///< a node's icon
-        int32_t treeTableArrowGlyphSize = 0; ///< the expander arrow
-        ///@}
 
         /// Node-view grid pitch: half a property row, measured in ComputeRowMetrics.
         int32_t nodeGridSize = 0;

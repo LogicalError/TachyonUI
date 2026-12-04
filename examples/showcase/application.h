@@ -7,6 +7,7 @@
 #include <gui_core/input/gui_pointer_drag.h>
 #include <gui_curves/gui_curves.h>
 #include <gui_color/gui_color.h>
+#include <gui_views/gui_views.h>
 
 #include "scene.h"
 #if TACHYON_VULKAN || TACHYON_D3D12 || TACHYON_SDLGPU || TACHYON_METAL
@@ -119,7 +120,7 @@ namespace tachyon
         struct SettingsView
         {
             IDManager*         ids = nullptr;   // its pages' static IDs and the Reset dialog's go back to it
-            SettingsPanelState settings;
+            views::SettingsPanelState settings;
 
             // The theme editor on the Appearance page: its search, which categories are open,
             // and the Reset dialog.
@@ -142,29 +143,29 @@ namespace tachyon
                 // Category-list VirtualTreeView. Rows / visible rows are rebuilt each frame;
                 // catInternalMulti is the table's sub-range selection, mapped to/from
                 // catSelection's IDs.
-                std::vector<TreeViewRow> catRows;
+                std::vector<views::TreeViewRow> catRows;
                 std::vector<int>         catVisibleIdx;
-                TableState               catTableState;
+                views::TableState               catTableState;
                 MultiSelectState         catInternalMulti;
 
                 // Must persist across frames: the column-sizer double-click handler
                 // holds &column.internal.maxContentWidth and fires after OnGUI returns.
                 struct VisRow { uint32_t mode; uint32_t entryIdx; };
-                std::vector<VirtualTableColumn> columns;         // persistent column template (built once)
-                std::vector<VirtualTableColumn> activeColumns;   // per-frame active subset (Context dropped in single-category view)
+                std::vector<views::VirtualTableColumn> columns;         // persistent column template (built once)
+                std::vector<views::VirtualTableColumn> activeColumns;   // per-frame active subset (Context dropped in single-category view)
                 std::vector<VisRow>             visRows;
                 // Filter fingerprint: visRows are rebuilt only when it changes. A mask
                 // of 0 never occurs, so it forces a rebuild on the first frame.
                 uint64_t                        filterMask = 0;
                 std::string                     filterQuery;
-                TableState                      tableState;      // Category/Command/Shortcut
+                views::TableState                      tableState;      // Category/Command/Shortcut
             } shortcuts;
 
             ~SettingsView()
             {
                 if (!ids)
                     return;
-                for (const SettingsPanelState::Page& page : settings.pages)
+                for (const views::SettingsPanelState::Page& page : settings.pages)
                     ids->ReleaseStaticID(page.id);
                 if (themeEditor.resetDialogID != ID::Invalid())
                     ids->ReleaseStaticID(themeEditor.resetDialogID);
@@ -182,9 +183,9 @@ namespace tachyon
             bool         isOpen      = true;
             IconID       icon        = IconID::Invalid;
             tachyon::ID  id          = tachyon::ID::Invalid();
-            // Descendant count. Recomputed by TreeUtils::RebuildTreeIndex after edits.
+            // Descendant count. Recomputed by views::TreeUtils::RebuildTreeIndex after edits.
             int          skipCount   = 0;
-            // Guide-line metadata (also recomputed by TreeUtils::RebuildTreeIndex):
+            // Guide-line metadata (also recomputed by views::TreeUtils::RebuildTreeIndex):
             //   ancestorLineMask - bit d set iff the ancestor at depth d+1 has
             //       a next sibling, so its connector line passes this row at column d.
             //   isLastSibling    - last child of its parent; the own-depth guide
@@ -751,6 +752,8 @@ namespace tachyon
         dialogs::Context dialogContext;
         /// The color controls' state: their pickers, gradient swatches.
         color::Context colorContext;
+        /// The views' state: lists, trees, grids, tables, the settings panel.
+        views::Context viewsContext;
         /// The curves' state: curve fields, the curve editor, plots.
         curves::Context curvesContext;
         /// The app-level controls' state: the timeline and the viewport.
@@ -770,7 +773,7 @@ namespace tachyon
         void SetFontScale(float percent);
         void RenderSettingsShortcuts(SettingsView::Shortcuts& page);
         /// A table's selection mode as a "Select" label and a Row | Cell segmented control.
-        void SelectionModeSwitch(TableSelectionMode& mode);
+        void SelectionModeSwitch(views::TableSelectionMode& mode);
         /// Reduced motion as settingsMotionIndex says.
         void ApplyMotionSetting();
         /// The wheel mode settingsWheelIndex says.

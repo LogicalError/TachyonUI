@@ -1,5 +1,20 @@
 # Tree and grid views
 
+- Tree views and grid views are in the views library, not in `GUIApplication`:
+  - link `TachyonUI::gui_views` and include `<gui_views/gui_views.h>`
+  - they're in namespace `tachyon::views`, as are their types (`views::TableState`)
+  - each takes the app first, then a `views::Context` your app owns, for example a member
+    of your app class:
+
+    ```cpp
+    views::Context viewsContext;   // a member of your app class
+    views::VirtualTreeView(*this, viewsContext, rows, visibleIdx, treeState);
+    ```
+
+  - call `views::EndGUI(*this, viewsContext)` last in `OnGUI`: it reports a list, grid or
+    table left open
+  - their styles and sizes are in `views::GetStyles(app, viewsContext)`
+
 ## Tree views
 
 A tree view shows items that contain other items, like folders in folders. The user opens
@@ -15,13 +30,13 @@ A single-column tree that builds only the rows on screen.
 - A non-empty `header` shows a header row above the tree.
 
 ```cpp
-void VirtualTreeView(ID id, std::vector<TreeViewRow>& rows, std::vector<int>& visibleIdx, TableState& state,
+void VirtualTreeView(GUIApplication& app, Context& context, ID id, std::vector<views::TreeViewRow>& rows, std::vector<int>& visibleIdx, views::TableState& state,
                      StyleRef style = {}, LayoutOverride&& constraints = {}, std::string_view header = {});
-static void RebuildTreeViewIndex(std::vector<TreeViewRow>& rows);
-static void WalkTreeViewVisibility(const std::vector<TreeViewRow>& rows, const std::unordered_set<ID>& openRows,
+void RebuildTreeViewIndex(std::vector<views::TreeViewRow>& rows);
+void WalkTreeViewVisibility(const std::vector<views::TreeViewRow>& rows, const std::unordered_set<ID>& openRows,
                                    std::vector<int>& visibleIdx);
-static void WalkTreeViewVisibility(const std::vector<TreeViewRow>& rows, std::vector<int>& visibleIdx, TableState& state);
-ID TreeDropTargetRow() const;
+void WalkTreeViewVisibility(const std::vector<views::TreeViewRow>& rows, std::vector<int>& visibleIdx, views::TableState& state);
+ID TreeDropTargetRow(const Context& context);
 ```
 
 The rows:
@@ -44,13 +59,13 @@ Which rows are open belongs to the view, not the rows:
 - Put a row in `openRows` to open it from code.
 
 ```cpp
-// members: std::vector<TreeViewRow> rows; std::vector<int> visibleIdx; TableState treeState
+// members: std::vector<views::TreeViewRow> rows; std::vector<int> visibleIdx; views::TableState treeState
 rows = {
     { .id = sceneID,  .name = "Scene",  .depth = 0 },
     { .id = cameraID, .name = "Camera", .depth = 1 },
     { .id = lightID,  .name = "Light",  .depth = 1 },
 };
-RebuildTreeViewIndex(rows);
+views::RebuildTreeViewIndex(rows);
 treeState.openRows.insert(sceneID);   // the scene starts open
 ```
 
@@ -65,14 +80,14 @@ What the view gives back:
 - The CSS classes: `tree-view` for the view, `list-row` for the rows.
 
 ```cpp
-RebuildTreeViewIndex(rows);   // after structural changes
-VirtualTreeView(treeID, rows, visibleIdx, treeState, {}, LayoutOverride{}.FlexGrow(1));
+views::RebuildTreeViewIndex(rows);   // after structural changes
+views::VirtualTreeView(*this, viewsContext, treeID, rows, visibleIdx, treeState, {}, LayoutOverride{}.FlexGrow(1));
 ```
 
 ```cpp
 if (treeState.selectedRowID != ID::Invalid())
 {
-    const TreeViewRow& selected = rows[size_t(visibleIdx[treeState.selectedRowID.value.subRangeParts.index])];
+    const views::TreeViewRow& selected = rows[size_t(visibleIdx[treeState.selectedRowID.value.subRangeParts.index])];
     Text("Selected: " + selected.name);
 }
 ```
@@ -93,22 +108,22 @@ A grid view lays items out in rows and columns, like the icons of a file explore
 - An `ItemDragDropConfig` lets the user drag items.
 
 ```cpp
-bool BeginGridView(ID id, int* selectedIndex, StyleRef style, MultiSelectState* multiSelect = nullptr,
+bool BeginGridView(GUIApplication& app, Context& context, ID id, int* selectedIndex, StyleRef style, MultiSelectState* multiSelect = nullptr,
                    ItemDragDropConfig* dragDrop = nullptr, LayoutOverride&& constraints = {});
-bool BeginGridView(ID id, int* selectedIndex = nullptr, MultiSelectState* multiSelect = nullptr,
+bool BeginGridView(GUIApplication& app, Context& context, ID id, int* selectedIndex = nullptr, MultiSelectState* multiSelect = nullptr,
                    ItemDragDropConfig* dragDrop = nullptr, LayoutOverride&& constraints = {});
-void EndGridView();
-bool GridViewItem(ID id, const GUIContent& content, ElementState extraState = ElementState::None,
+void EndGridView(GUIApplication& app, Context& context);
+bool GridViewItem(GUIApplication& app, Context& context, ID id, const GUIContent& content, ElementState extraState = ElementState::None,
                   std::string* renameBuffer = nullptr, StyleRef itemStyle = {}, LayoutOverride&& constraints = {});
-bool IsRenaming() const;
+bool IsRenaming(const Context& context);
 ```
 
 ```cpp
-if (BeginGridView(&selectedAsset))
+if (views::BeginGridView(*this, viewsContext, &selectedAsset))
 {
     for (const Asset& asset : assets)
-        GridViewItem({ asset.icon, asset.name });
-    EndGridView();
+        views::GridViewItem(*this, viewsContext, { asset.icon, asset.name });
+    views::EndGridView(*this, viewsContext);
 }
 ```
 
@@ -116,11 +131,11 @@ With several items selected:
 
 ```cpp
 // members: int selectedAsset = -1; MultiSelectState assetSelection
-if (BeginGridView(&selectedAsset, &assetSelection))
+if (views::BeginGridView(*this, viewsContext, &selectedAsset, &assetSelection))
 {
     for (const Asset& asset : assets)
-        GridViewItem({ asset.icon, asset.name });
-    EndGridView();
+        views::GridViewItem(*this, viewsContext, { asset.icon, asset.name });
+    views::EndGridView(*this, viewsContext);
 }
 Text(std::to_string(assetSelection.selectedIDs.size()) + " selected");
 ```
@@ -139,7 +154,7 @@ Text(std::to_string(assetSelection.selectedIDs.size()) + " selected");
 
 ```cpp
 for (Asset& asset : assets)
-    GridViewItem(asset.id, { asset.icon, asset.name }, ElementState::None, &asset.name);
+    views::GridViewItem(*this, viewsContext, asset.id, { asset.icon, asset.name }, ElementState::None, &asset.name);
 ```
 
 ### VirtualGridView
@@ -153,7 +168,7 @@ A grid that builds only the rows of items on screen, for folders with many files
 - Every cell is `cellSize` pixels.
 
 ```cpp
-void VirtualGridView(ID id, GridViewVirtualState& vstate, int itemCount, int2 cellSize,
+void VirtualGridView(GUIApplication& app, Context& context, ID id, views::GridViewVirtualState& vstate, int itemCount, int2 cellSize,
                      const std::function<void(int index, ID itemID)>& generateItem,
                      int* selectedIndex = nullptr, MultiSelectState* multiSelect = nullptr,
                      ItemDragDropConfig* dragDrop = nullptr, StyleRef scrollStyle = {}, StyleRef rowStyle = {},
@@ -167,8 +182,8 @@ void VirtualGridView(ID id, GridViewVirtualState& vstate, int itemCount, int2 ce
 - The CSS classes: `grid-view-scroll` and `grid-view-row`.
 
 ```cpp
-VirtualGridView(gridID, gridState, int(files.size()), int2{ styleManager.Px(96), styleManager.Px(96) },
-                [this](int i, ID itemID) { GridViewItem(itemID, { files[i].icon, files[i].name }); },
+views::VirtualGridView(*this, viewsContext, gridID, gridState, int(files.size()), int2{ styleManager.Px(96), styleManager.Px(96) },
+                [this](int i, ID itemID) { views::GridViewItem(*this, viewsContext, itemID, { files[i].icon, files[i].name }); },
                 &selectedFile);
 ```
 
@@ -176,8 +191,8 @@ To make the cells fill the whole width, pass `cellStretchedW` back as the cell w
 
 ```cpp
 const int width = gridState.cellStretchedW > 0 ? gridState.cellStretchedW : styleManager.Px(96);
-VirtualGridView(gridID, gridState, int(files.size()), int2{ width, styleManager.Px(96) },
-                [this](int i, ID itemID) { GridViewItem(itemID, { files[i].icon, files[i].name }); },
+views::VirtualGridView(*this, viewsContext, gridID, gridState, int(files.size()), int2{ width, styleManager.Px(96) },
+                [this](int i, ID itemID) { views::GridViewItem(*this, viewsContext, itemID, { files[i].icon, files[i].name }); },
                 &selectedFile);
 ```
 

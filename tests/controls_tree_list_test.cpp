@@ -1,6 +1,6 @@
 // Integration tests for VirtualTreeView (the flat-data tree-view widget,
 // backed by VirtualTable + TreeCell). Selection and scroll live on
-// TableState; the widget exposes sub-range row IDs as TableState.selectedRowID
+// views::TableState; the widget exposes sub-range row IDs as views::TableState.selectedRowID
 // - translate to the dataset (flat) index via visibleIdx.
 
 #include <gtest/gtest.h>
@@ -11,6 +11,7 @@
 #include <gui_core/gui_id_manager.h>
 #include <gui_core/state/gui_state_manager.h>
 #include <gui_core/elements/gui_element_storage.h>
+#include <gui_views/gui_views.h>
 
 namespace tachyon
 {
@@ -22,11 +23,12 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            views::Context viewsContext;
             ID treeID{};
 
-            std::vector<tachyon::TreeViewRow> rows;
+            std::vector<tachyon::views::TreeViewRow> rows;
             std::vector<int>                         visibleIdx;
-            tachyon::TableState               state;
+            tachyon::views::TableState               state;
 
             void SetUp() override
             {
@@ -51,7 +53,7 @@ namespace tachyon
                 };
                 for (int i = 0; i < n; ++i)
                 {
-                    tachyon::TreeViewRow row{};
+                    tachyon::views::TreeViewRow row{};
                     row.id     = makeID();
                     row.name   = "Branch";
                     row.depth  = 0;
@@ -60,21 +62,21 @@ namespace tachyon
                         state.openRows.insert(rows.back().id);
                     for (int c = 0; c < childrenPerNode; ++c)
                     {
-                        tachyon::TreeViewRow child{};
+                        tachyon::views::TreeViewRow child{};
                         child.id    = makeID();
                         child.name  = "Leaf";
                         child.depth = 1;
                         rows.push_back(std::move(child));
                     }
                 }
-                app.RebuildTreeViewIndex(rows);
+                views::RebuildTreeViewIndex(rows);
             }
 
             void RenderFrame()
             {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    app.VirtualTreeView(
+                    views::VirtualTreeView(app, viewsContext,
                         treeID, rows, visibleIdx, state,
                         StyleRef{}, LayoutOverride{}.Size(400, 300));
                     app.EndRootWindow();
@@ -82,11 +84,11 @@ namespace tachyon
             }
 
             // Whether this view has flat row lat open, and opening or closing it.
-            bool IsOpen(size_t flat) const { return state.openRows.contains(TreeViewRowKey(rows[flat], flat)); }
+            bool IsOpen(size_t flat) const { return state.openRows.contains(views::TreeViewRowKey(rows[flat], flat)); }
             void SetOpen(size_t flat, bool open)
             {
-                if (open) state.openRows.insert(TreeViewRowKey(rows[flat], flat));
-                else      state.openRows.erase(TreeViewRowKey(rows[flat], flat));
+                if (open) state.openRows.insert(views::TreeViewRowKey(rows[flat], flat));
+                else      state.openRows.erase(views::TreeViewRowKey(rows[flat], flat));
             }
 
             // Row backdrop ID for a visible row index (usable outside a frame).
@@ -165,18 +167,18 @@ namespace tachyon
             state.selectedRowID = RowIDAt(2);
 
             rows.erase(rows.begin());
-            app.RebuildTreeViewIndex(rows);
+            views::RebuildTreeViewIndex(rows);
             RenderFrame();
             EXPECT_EQ(state.selectedRowID, RowIDAt(1)) << "the row moved up one";
             ASSERT_EQ(rows[1].id, third);
 
             std::swap(rows[0], rows[1]);   // same positions shown, other rows in them
-            app.RebuildTreeViewIndex(rows);
+            views::RebuildTreeViewIndex(rows);
             RenderFrame();
             EXPECT_EQ(state.selectedRowID, RowIDAt(0));
 
             rows.erase(rows.begin());      // the selected row itself
-            app.RebuildTreeViewIndex(rows);
+            views::RebuildTreeViewIndex(rows);
             RenderFrame();
             EXPECT_EQ(state.selectedRowID, ID::Invalid());
         }
@@ -199,14 +201,14 @@ namespace tachyon
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
-                    GUIApplication::WalkTreeViewVisibility(rows, visibleIdx, state);
-                    VirtualTableColumn cols[1];
-                    cols[0].column = TableColumn{ .header = {} };
+                    views::WalkTreeViewVisibility(rows, visibleIdx, state);
+                    views::VirtualTableColumn cols[1];
+                    cols[0].column = views::TableColumn{ .header = {} };
                     cols[0].generateCell = [&](int row) {
                         const size_t flat = size_t(visibleIdx[row]);
-                        app.TreeCell(rows[flat].name, rows[flat].depth, GUIApplication::TreeViewOpenRef(rows, flat, state));
+                        views::TreeCell(app, viewsContext, rows[flat].name, rows[flat].depth, views::TreeViewOpenRef(rows, flat, state));
                     };
-                    app.VirtualTable(treeID, state, std::span<VirtualTableColumn>(cols, 1), int(visibleIdx.size()), 0,
+                    views::VirtualTable(app, viewsContext, treeID, state, std::span<views::VirtualTableColumn>(cols, 1), int(visibleIdx.size()), 0,
                                      StyleRef{}, LayoutOverride{}.Size(400, 300));
                     app.EndRootWindow();
                 });
@@ -281,7 +283,7 @@ namespace tachyon
                 {
                     tachyon::ElementRef ref{ d, i };
                     if (!app.elementStorage.IsValidRef(ref)) continue;
-                    if (app.elementStorage.GetElementUnsafe(ref).styleRef != app.theme.treeTableIconStyleRef) continue;
+                    if (app.elementStorage.GetElementUnsafe(ref).styleRef != views::GetStyles(app, viewsContext).treeTableIconStyleRef) continue;
                     if (const auto* rp = app.elementStorage.GetElementRectPtr(ref)) { iconRect = rp->rect; }
                 }
             ASSERT_GT(iconRect.w, 0);
@@ -307,11 +309,11 @@ namespace tachyon
                 state = {};
                 ItemDragDropConfig dd{ .payloadType = 1 };
                 state.rowDragDrop = dragDrop ? &dd : nullptr;
-                app.m_renameSub->Cancel();
+                viewsContext.rename.Cancel();
 
                 auto render = [&] {
                     app.BeginRootWindow();
-                    app.VirtualTreeView(treeID, rows, visibleIdx, state, StyleRef{}, LayoutOverride{}.Size(400, 150));
+                    views::VirtualTreeView(app, viewsContext, treeID, rows, visibleIdx, state, StyleRef{}, LayoutOverride{}.Size(400, 150));
                     app.EndRootWindow();
                 };
                 app.Frame(render);
@@ -326,8 +328,8 @@ namespace tachyon
                 app.ClickAt(pt);
                 app.Frame(render);
                 app.Frame(render);
-                const bool renaming = app.m_renameSub->isActive;
-                app.m_renameSub->Cancel();
+                const bool renaming = viewsContext.rename.isActive;
+                viewsContext.rename.Cancel();
                 return renaming;
             };
             EXPECT_TRUE(slowReClickStartsRename(false));
@@ -364,7 +366,7 @@ namespace tachyon
                 RenderFrame();
                 app.InjectMouseMove(end, MouseButtons::Left);
                 RenderFrame();
-                const TreeDropState over = app.m_treeDropState;
+                const views::TreeDropState over = viewsContext.treeDrop;
                 app.InjectMouseUp(end);
                 RenderFrame();
                 RenderFrame();
@@ -373,7 +375,7 @@ namespace tachyon
             const int h = app.GetElementRect(RowIDAt(0)).h;
 
             // An open branch's bottom: its first child's top.
-            TreeDropState over = dragTo(0, h - 2);
+            views::TreeDropState over = dragTo(0, h - 2);
             EXPECT_EQ(over.targetRowID, RowIDAt(1));
             EXPECT_EQ(over.position, TreeDropPosition::Before);
             EXPECT_EQ(over.targetDepth, 1);
@@ -398,11 +400,11 @@ namespace tachyon
             BuildFlatTree(/*n*/1, /*children*/2, /*open*/true);
             const ID treeIDB = app.idManager.CreateStaticID();
             std::vector<int> visibleIdxB;
-            TableState       stateB;   // nothing open
+            views::TableState       stateB;   // nothing open
             auto renderBoth = [&] {
                 app.BeginRootWindow();
-                app.VirtualTreeView(treeID,  rows, visibleIdx,  state,  StyleRef{}, LayoutOverride{}.Size(400, 150));
-                app.VirtualTreeView(treeIDB, rows, visibleIdxB, stateB, StyleRef{}, LayoutOverride{}.Size(400, 150));
+                views::VirtualTreeView(app, viewsContext, treeID,  rows, visibleIdx,  state,  StyleRef{}, LayoutOverride{}.Size(400, 150));
+                views::VirtualTreeView(app, viewsContext, treeIDB, rows, visibleIdxB, stateB, StyleRef{}, LayoutOverride{}.Size(400, 150));
                 app.EndRootWindow();
             };
             app.Frame(renderBoth);
@@ -430,7 +432,7 @@ namespace tachyon
         TEST_F(VirtualTreeViewTest, ARowWithoutAnIDOpensByPosition)
         {
             BuildFlatTree(/*n*/2, /*children*/1, /*open*/false);
-            for (TreeViewRow& r : rows) r.id = ID::Invalid();
+            for (views::TreeViewRow& r : rows) r.id = ID::Invalid();
             SetOpen(2, true);
             RenderFrame();
             EXPECT_EQ(visibleIdx, (std::vector<int>{ 0, 2, 3 }));
@@ -443,9 +445,9 @@ namespace tachyon
 
             // Tree B = an independent tree view (own id / rows / state).
             const tachyon::ID treeIDB = app.idManager.CreateStaticID();
-            std::vector<tachyon::TreeViewRow> rowsB;
+            std::vector<tachyon::views::TreeViewRow> rowsB;
             std::vector<int>                         visibleIdxB;
-            tachyon::TableState               stateB{};
+            tachyon::views::TableState               stateB{};
             {
                 int idc = 6000;
                 auto makeID = [&] {
@@ -454,21 +456,21 @@ namespace tachyon
                     id.value.dynamicParts.hashValue = ++idc;
                     return id;
                 };
-                tachyon::TreeViewRow branch{};
+                tachyon::views::TreeViewRow branch{};
                 branch.id = makeID(); branch.name = "Branch"; branch.depth = 0;
                 stateB.openRows.insert(branch.id);
                 rowsB.push_back(std::move(branch));
-                tachyon::TreeViewRow leaf{};
+                tachyon::views::TreeViewRow leaf{};
                 leaf.id = makeID(); leaf.name = "Leaf"; leaf.depth = 1;
                 rowsB.push_back(std::move(leaf));
-                app.RebuildTreeViewIndex(rowsB);
+                views::RebuildTreeViewIndex(rowsB);
             }
 
             auto renderBoth = [&] {
                 app.BeginRootWindow();
-                app.VirtualTreeView(treeID,  rows,  visibleIdx,  state,
+                views::VirtualTreeView(app, viewsContext, treeID,  rows,  visibleIdx,  state,
                                     StyleRef{}, LayoutOverride{}.Size(400, 150));
-                app.VirtualTreeView(treeIDB, rowsB, visibleIdxB, stateB,
+                views::VirtualTreeView(app, viewsContext, treeIDB, rowsB, visibleIdxB, stateB,
                                     StyleRef{}, LayoutOverride{}.Size(400, 150));
                 app.EndRootWindow();
             };

@@ -18,31 +18,6 @@ namespace tachyon
     /// @addtogroup controls
     /// @{
 
-    /// In-place rename of a tree / list / grid row (F2, Ctrl+Shift+Click or a slow re-click);
-    /// the target row emits a text field instead of its label. One rename at a time.
-    class RenameSubsystem
-    {
-    public:
-        tachyon::ID      targetID   = tachyon::ID::Invalid();   ///< the row being renamed
-        bool         isActive   = false;
-        /// Set on the frame the rename starts, when a commit left over from an earlier edit
-        /// must not end it; cleared once the field is built.
-        bool         firstFrame = false;
-        std::string* editBuffer = nullptr;   ///< the caller's buffer the field edits
-
-        /// Starts renaming row `id`: `buffer` is set to `text` and edited in place.
-        void Start(tachyon::ID id, std::string* buffer, std::string_view text)
-        {
-            targetID = id; isActive = true; firstFrame = true;
-            editBuffer = buffer; *buffer = text;
-        }
-        /// Ends the rename without touching the buffer.
-        void Cancel()
-        {
-            targetID = tachyon::ID::Invalid(); isActive = false; firstFrame = false; editBuffer = nullptr;
-        }
-    };
-
     /// Slider track widths written by the sliders' custom draws and read next frame
     /// (keyboard step sizes, drag mapping).
     class SliderFieldTrackSubsystem

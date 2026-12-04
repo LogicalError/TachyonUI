@@ -14,7 +14,7 @@
 #include <stdint.h>
 #include <vector>
 
-namespace tachyon::TreeUtils
+namespace tachyon::views::TreeUtils
 {
     /// @addtogroup controls_data
     /// @{

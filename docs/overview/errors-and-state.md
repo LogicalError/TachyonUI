@@ -42,13 +42,21 @@ once what to keep:
 ```cpp
 PersistWindow("main", mainWindowID);         // position, size, mode and monitor
 PersistDocking("dock", dockingLayout);       // panels by type, else title
-PersistTable("assets", tableState, columns); // column widths and order
 PersistValue("zoom", zoom);                  // an app setting (bool, int, float, string)
+views::PersistTable(*this, "assets", tableState, columns); // column widths and order
 ```
 
 There is also:
 
 - `PersistToolbars`
+- `PersistJson`, for a library's own state: what its `save` function gives is kept under a
+  section and a key, and `RestoreUIState` gives it back to its `restore` function.
+  - `views::PersistTable` is built on it, in the `"tables"` section:
+
+  ```cpp
+  PersistJson("tables", "assets", save, restore);   // save: JsonValue(), restore: void(const JsonValue&)
+  ```
+
 - `PersistThemeVariables`, for the changes made to each palette with `SetThemeVariable`:
 
   ```cpp
@@ -91,7 +99,7 @@ A panel can keep its own view with its layout: a pan and zoom, a camera, the pag
   - the part of a timeline in view (`TimelineViewState`);
   - the part of a curve plot in view (`CurveViewState`);
   - a viewport's camera (`ViewportCamera`);
-  - the settings page open (`SettingsPanelState`), by its name.
+  - the settings page open (`views::SettingsPanelState`, in `<gui_views/gui_views.h>`), by its name.
 
 ```cpp
 const ID graphPanel = CreatePanel(layout.panels, "Graph", IconID::Invalid, [this] { GraphPanel(); });

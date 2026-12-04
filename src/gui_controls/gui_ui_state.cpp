@@ -285,15 +285,23 @@ namespace tachyon
     void GUIApplication::PersistValue(std::string key, int& value)                       { Upsert(m_persistValues, std::move(key), PersistedValue::Target(&value)); }
     void GUIApplication::PersistValue(std::string key, float& value)                     { Upsert(m_persistValues, std::move(key), PersistedValue::Target(&value)); }
     void GUIApplication::PersistValue(std::string key, std::string& value)               { Upsert(m_persistValues, std::move(key), PersistedValue::Target(&value)); }
-    void GUIApplication::PersistTable(std::string key, TableState& state, std::span<VirtualTableColumn> columns)
-    {
-        Upsert(m_persistTables, std::move(key), PersistedTable::Target{ &state, columns });
-    }
     void GUIApplication::PersistDocuments(std::string key, std::function<std::vector<DocumentWindowRef>()> windows)
     {
         Upsert(m_persistDocuments, std::move(key), std::move(windows));
     }
     void GUIApplication::PersistShortcuts(std::string key, CommandManager& commands)     { Upsert(m_persistShortcuts, std::move(key), &commands); }
+    void GUIApplication::PersistJson(std::string section, std::string key, std::function<JsonValue()> save,
+                                     std::function<void(const JsonValue&)> restore)
+    {
+        for (PersistedJson& entry : m_persistJson)
+            if (entry.section == section && entry.key == key)
+            {
+                entry.save    = std::move(save);
+                entry.restore = std::move(restore);
+                return;
+            }
+        m_persistJson.push_back({ std::move(section), std::move(key), std::move(save), std::move(restore) });
+    }
     void GUIApplication::PersistLayoutPresets(std::string key, LayoutPresets& presets)   { Upsert(m_persistPresets, std::move(key), &presets); }
     void GUIApplication::PersistThemeVariables(std::string key)
     {
@@ -446,23 +454,6 @@ namespace tachyon
         }
         doc.Set("documents", std::move(documents));
 
-        JsonValue tables = JsonValue::MakeObject();
-        for (const auto& [key, table] : m_persistTables)
-        {
-            JsonValue columns = JsonValue::MakeArray();
-            for (size_t i = 0; i < table.columns.size(); ++i)
-            {
-                const TableColumn& column = table.columns[i].column;
-                const int32_t width = i < table.state->columnWidths.size() ? table.state->columnWidths[i] : column.initialWidth.value;
-                JsonValue c = JsonValue::MakeObject();
-                c.Set("column", std::string(column.header));
-                c.Set("width", width);
-                columns.Push(std::move(c));
-            }
-            tables.Set(key, std::move(columns));
-        }
-        doc.Set("tables", std::move(tables));
-
         JsonValue toolbars = JsonValue::MakeObject();
         for (const auto& [key, sides] : m_persistToolbars)
             toolbars.Set(key, ToolbarSidesJson(sides));
@@ -523,6 +514,19 @@ namespace tachyon
             themeVariables.Set(key, std::move(byTheme));
         }
         doc.Set("themeVariables", std::move(themeVariables));
+
+        // The libraries' own, each section an object of keys.
+        for (size_t i = 0; i < m_persistJson.size(); ++i)
+        {
+            const std::string& name = m_persistJson[i].section;
+            if (std::any_of(m_persistJson.begin(), m_persistJson.begin() + i, [&](const PersistedJson& e) { return e.section == name; }))
+                continue;
+            JsonValue section = JsonValue::MakeObject();
+            for (const PersistedJson& entry : m_persistJson)
+                if (entry.section == name && entry.save)
+                    section.Set(entry.key, entry.save());
+            doc.Set(name, std::move(section));
+        }
 
         JsonValue values = JsonValue::MakeObject();
         for (const auto& [key, target] : m_persistValues)
@@ -618,42 +622,6 @@ namespace tachyon
             m_savedDocuments[key] = std::move(windows);
         }
 
-        // Tables: columns in their saved order (new ones after), with their saved widths.
-        for (const auto& [key, table] : m_persistTables)
-        {
-            const JsonValue* saved = section("tables", key);
-            if (!saved || !saved->IsArray())
-                continue;
-            const size_t count = table.columns.size();
-            std::vector<size_t> order;
-            std::vector<int32_t> widths;
-            std::vector<bool> taken(count, false);
-            for (const JsonValue& c : saved->Items())
-            {
-                const std::string& header = c.Find("column") ? c.Find("column")->AsString() : std::string();
-                for (size_t i = 0; i < count; ++i)
-                    if (!taken[i] && table.columns[i].column.header == header)
-                    {
-                        taken[i] = true;
-                        order.push_back(i);
-                        const TableColumn& col = table.columns[i].column;
-                        const double w = c.Find("width") ? c.Find("width")->AsNumber(col.initialWidth.value) : col.initialWidth.value;
-                        widths.push_back(std::clamp(int32_t(std::lround(w)), col.minWidth.value, col.maxWidth.value));
-                        break;
-                    }
-            }
-            for (size_t i = 0; i < count; ++i)
-                if (!taken[i]) { order.push_back(i); widths.push_back(table.columns[i].column.initialWidth.value); }
-
-            std::vector<VirtualTableColumn> reordered;
-            reordered.reserve(count);
-            for (const size_t i : order) reordered.push_back(std::move(table.columns[i]));
-            std::move(reordered.begin(), reordered.end(), table.columns.begin());
-            if (table.state->sortColumn >= 0 && size_t(table.state->sortColumn) < count)
-                table.state->sortColumn = int(std::find(order.begin(), order.end(), size_t(table.state->sortColumn)) - order.begin());
-            table.state->columnWidths = std::move(widths);
-        }
-
         // Toolbars: each named item on its saved side and place; the rest stay where they are.
         for (const auto& [key, sides] : m_persistToolbars)
         {
@@ -735,6 +703,11 @@ namespace tachyon
                 m_themeReloadPending = true;
             }
         }
+
+        // The libraries' own: each gets what's saved under its section and key.
+        for (const PersistedJson& entry : m_persistJson)
+            if (const JsonValue* saved = section(entry.section.c_str(), entry.key); saved && entry.restore)
+                entry.restore(*saved);
 
         // App values, by their own type; a value of another type is skipped.
         for (const auto& [key, target] : m_persistValues)

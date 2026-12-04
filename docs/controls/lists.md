@@ -2,15 +2,30 @@
 
 ## BeginListView / ListItem
 
+- List views are in the views library, not in `GUIApplication`:
+  - link `TachyonUI::gui_views` and include `<gui_views/gui_views.h>`
+  - they're in namespace `tachyon::views`, as are their types (`views::TableState`)
+  - each takes the app first, then a `views::Context` your app owns, for example a member
+    of your app class:
+
+    ```cpp
+    views::Context viewsContext;   // a member of your app class
+    if (auto list = views::ListView(*this, viewsContext, &selected, count)) { ... }
+    ```
+
+  - call `views::EndGUI(*this, viewsContext)` last in `OnGUI`: it reports a list, grid or
+    table left open
+  - their styles and sizes are in `views::GetStyles(app, viewsContext)`
+
 A list of items, one of which can be selected. Call `BeginListView`, then `ListItem` for
 each item, then `EndListView`.
 
 ```cpp
-bool BeginListView(ID id, int* selectedIndex, int itemCount, ItemDragDropConfig* dragDrop, StyleRef style,
+bool BeginListView(GUIApplication& app, Context& context, ID id, int* selectedIndex, int itemCount, ItemDragDropConfig* dragDrop, StyleRef style,
                    LayoutOverride&& constraints = {});
-void EndListView();
-bool ListItem(ID id, const GUIContent& content, StyleRef style, LayoutOverride&& constraints = {});
-int  FindListItemIndex(ID id) const;
+void EndListView(GUIApplication& app, Context& context);
+bool ListItem(GUIApplication& app, Context& context, ID id, const GUIContent& content, StyleRef style, LayoutOverride&& constraints = {});
+int  FindListItemIndex(const Context& context, ID id);
 ```
 
 - `selectedIndex` points to the index of the selected item.
@@ -29,18 +44,18 @@ Classes:
 - with drag and drop also `list-item-row`, `list-item-body`, `list-item-drag-knob-vert`
 
 ```cpp
-BeginListView(&selected, int(names.size()));
+views::BeginListView(*this, viewsContext, &selected, int(names.size()));
 for (const std::string& name : names)
-    ListItem(name);
-EndListView();
+    views::ListItem(*this, viewsContext, name);
+views::EndListView(*this, viewsContext);
 ```
 
 ```cpp
-BeginListView(&selected, int(names.size()));
+views::BeginListView(*this, viewsContext, &selected, int(names.size()));
 for (const std::string& name : names)
-    if (ListItem(name))   // true the frame after a click
+    if (views::ListItem(*this, viewsContext, name))   // true the frame after a click
         OpenFile(name);
-EndListView();
+views::EndListView(*this, viewsContext);
 ```
 
 With drag and drop, the config says what an item carries and what a drop does:
@@ -48,17 +63,17 @@ With drag and drop, the config says what an item carries and what a drop does:
 ```cpp
 // Once, e.g. in Initialize (member: ItemDragDropConfig namesDragDrop):
 namesDragDrop.payloadType = 1;
-namesDragDrop.getPayload  = [this](ID itemID) { return uintptr_t(FindListItemIndex(itemID)); };
+namesDragDrop.getPayload  = [this](ID itemID) { return uintptr_t(views::FindListItemIndex(viewsContext, itemID)); };
 namesDragDrop.onReorder   = [this](uintptr_t from, ID targetID, TreeDropPosition)
 {
-    MoveName(int(from), FindListItemIndex(targetID));
+    MoveName(int(from), views::FindListItemIndex(viewsContext, targetID));
 };
 
 // Each frame:
-BeginListView(&selected, int(names.size()), &namesDragDrop);
+views::BeginListView(*this, viewsContext, &selected, int(names.size()), &namesDragDrop);
 for (const std::string& name : names)
-    ListItem(name);
-EndListView();
+    views::ListItem(*this, viewsContext, name);
+views::EndListView(*this, viewsContext);
 ```
 
 ## BeginReorderableGroup / BeginReorderableItem

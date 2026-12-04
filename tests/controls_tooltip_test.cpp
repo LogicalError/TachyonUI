@@ -10,6 +10,7 @@
 #include <gui_core/state/gui_state_manager.h>
 #include <gui_controls/gui_tooltip_manager.h>
 #include <gui_color/gui_color.h>
+#include <gui_views/gui_views.h>
 
 #include <functional>
 #include <optional>
@@ -26,6 +27,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            views::Context viewsContext;
             color::Context colorContext;
             void SetUp()    override { ASSERT_TRUE(app.Initialize()); }
             void TearDown() override { app.Cleanup(); }
@@ -705,7 +707,6 @@ namespace tachyon
                                              std::pair{ KeyCode::Menu, KeyModifier::None } })
             {
                 HeadlessGUIApp keys;
-                color::Context colorContext;
                 ASSERT_TRUE(keys.Initialize());
                 const ID buttonID = keys.idManager.CreateStaticID();
                 auto draw = [&] {
@@ -875,15 +876,15 @@ namespace tachyon
                 app.BeginHorizontal(app.idManager.AllocateDynamicID("indent"), app.theme.emptyHorzStyleRef, LayoutOverride{}.Width(Pixels{ 300 }));
                 app.EndHorizontal();
                 gridID = app.idManager.AllocateDynamicID("grid");
-                app.BeginGridView(gridID);
+                views::BeginGridView(app, viewsContext, gridID);
                 cut = app.idManager.AllocateDynamicID("item");
                 // An icon drawn larger than it is, and a gap under it, as the showcase's files.
                 Style item = app.styleManager.ToPixels(app.theme.gridViewItemBaseStyle);
                 item.iconSize    = 34;
                 item.iconTextGap = 6;
-                app.GridViewItem(cut, GUIContent{ icon, kLongName }, ElementState::None, nullptr,
+                views::GridViewItem(app, viewsContext, cut, GUIContent{ icon, kLongName }, ElementState::None, nullptr,
                                  app.styleManager.Register(item, StyleUnits::Pixels), LayoutOverride{}.Size(80, 86));
-                app.EndGridView();
+                views::EndGridView(app, viewsContext);
                 app.EndHorizontal();
                 at = itemID = cut;
             });
@@ -990,7 +991,6 @@ namespace tachyon
             EXPECT_EQ(e.text.Max(0), e.cut.Max(0) - 8);
 
             HeadlessGUIApp centered;
-            color::Context colorContext;
             ASSERT_TRUE(centered.Initialize());
             const StyleRef middle = AlignedStyle(centered, TextAlign::Center);
             e = PointAtCutText(centered, [&](ID& at, ID& cut) { CutLabel(centered, kLongName, 80, cut, middle, 300); at = cut; });
@@ -1052,7 +1052,6 @@ namespace tachyon
             EXPECT_EQ(e.text.w, 16 + label->iconTextGap + 32);
 
             HeadlessGUIApp tiles;
-            color::Context colorContext;
             ASSERT_TRUE(tiles.Initialize());
             Style s{};
             s.padding.left = 8;
@@ -1262,7 +1261,6 @@ namespace tachyon
         TEST_F(ControlsTooltipTest, AnErrorTooltipSaysWhyAValueIsntAccepted)
         {
             HeadlessGUIApp light("themes/light.css");
-            color::Context colorContext;
             ASSERT_TRUE(light.Initialize());
             float opacity = 1.8f;
             PointAt(light, [&] {
@@ -1424,7 +1422,6 @@ namespace tachyon
             for (bool own : { true, false })
             {
                 HeadlessGUIApp rows;
-                color::Context colorContext;
                 ASSERT_TRUE(rows.Initialize());
                 PointAt(rows, [&] {
                     rows.BeginDisabled();
@@ -1453,7 +1450,6 @@ namespace tachyon
             for (const Case c : { Case{ "start", 0 }, Case{ "end", 1 }, Case{ "middle", 2 } })
             {
                 HeadlessGUIApp a;
-                color::Context colorContext;
                 ASSERT_TRUE(a.Initialize());
                 Style s{};
                 s.padding.left = 8;
