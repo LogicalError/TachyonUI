@@ -169,7 +169,7 @@ if(TACHYON_INSTALL)
 
   install(FILES LICENSE THIRD_PARTY_NOTICES.txt DESTINATION share/TachyonUI)
 
-  set(_tachyon_resource_excludes PATTERN showcase.css EXCLUDE)
+  set(_tachyon_resource_excludes PATTERN showcase.css EXCLUDE PATTERN app_controls.css EXCLUDE)
   if(NOT TACHYON_FALLBACK_FONTS)
     list(APPEND _tachyon_resource_excludes PATTERN Noto-otf EXCLUDE)
   endif()

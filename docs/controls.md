@@ -34,7 +34,6 @@ results all controls share.
 | [Color and gradient fields](controls/color-and-gradient.md) | `ColorField`, `GradientField` and their pickers |
 | [Curves](controls/curves.md) | `CurveField` and its curve editor, `EvaluateCurve` |
 | [Plots](controls/plots.md) | `Plot`: histograms and other series, with handles (Levels) |
-| [Viewport](controls/viewport.md) | `Viewport`: your 3D scene, its camera, and gizmos to move, rotate and scale |
 | [Menus](controls/menus.md) | Menus, menu items, menu bar, title bar, context menus |
 | [Tooltips and message dialogs](controls/tooltips-and-dialogs.md) | Tooltips, modal `MessageDialog` |
 | [Lists and reorderable groups](controls/lists.md) | List views, drag-to-reorder groups |
@@ -42,10 +41,17 @@ results all controls share.
 | [Tree and grid views](controls/trees-and-grids.md) | `VirtualTreeView`, grid views, virtual grid views |
 | [Tabs, docking and toolbars](controls/tabs-docking-toolbars.md) | Tab bars, docking containers, toolbars, toolbar dock |
 | [Node view](controls/node-view.md) | `RenderNodeView` node graph editor |
-| [Timeline](controls/timeline.md) | `Timeline` playback row, `TimelineEditor` animation editor, `AdvanceTimeline` |
 | [Other controls](controls/other-controls.md) | Breadcrumb, status bar, progress bars, spinners and skeletons, task progress and background tasks, command search, settings panel |
 | [Custom drawing](controls/custom-drawing.md) | Drawing shapes and text inside an element |
 | [Default CSS classes](controls/css-classes.md) | Each control's class when you pass no style |
+
+Two more controls are example code rather than the library. They're in `examples/app_controls`,
+and show how an app writes controls of its own; copy them, or use them as a model:
+
+| Page | Covers |
+| --- | --- |
+| [Viewport](controls/viewport.md) | `Viewport`: your 3D scene, its camera, and gizmos to move, rotate and scale |
+| [Timeline](controls/timeline.md) | `Timeline` playback row, `TimelineEditor` animation editor, `AdvanceTimeline` |
 
 <!--!
 \htmlonly <div class="page-tree"> \endhtmlonly

@@ -1,5 +1,5 @@
-#include <gui_controls/gui_application.h>
-#include <gui_controls/gui_viewport_types.h>
+#include <app_controls/gui_app_controls.h>
+#include <app_controls/gui_viewport_types.h>
 
 #include <algorithm>
 #include <array>
@@ -10,7 +10,7 @@
 // camera's mouse and keys; the move, rotate and scale gizmos over the selection; the tools
 // down the left and the axes at the top right.
 
-namespace tachyon
+namespace tachyon::app_controls
 {
     namespace
     {
@@ -66,10 +66,10 @@ namespace tachyon
         }
     }
 
-    bool GUIApplication::Viewport(ID id, ViewportView& view, LayoutOverride&& constraints)
+    bool Viewport(GUIApplication& app, Context& context, ID id, ViewportView& view, LayoutOverride&& constraints)
     {
         ViewportView* v = &view;
-        const bool disabled = guiStateManager.Construction().IsDisabled();
+        const bool disabled = app.guiStateManager.Construction().IsDisabled();
         if (disabled && (v->gizmoDrag.IsHeld() || v->cameraDrag.IsHeld()))
         {
             if (v->gizmoDrag.IsHeld()) v->selection = v->gizmoDrag.before;
@@ -85,11 +85,11 @@ namespace tachyon
 
         // Flying: the camera moves while fly keys are held, by the time the frame took.
         if (v->cameraMove == ViewportView::CameraMove::Look)
-            FlyCamera(*v, std::min(frameTime, 0.1f));
+            FlyCamera(*v, std::min(app.frameTime, 0.1f));
         else
             v->flyKeys = 0;
 
-        const ElementState state = guiStateManager.GetCurrentState(id);
+        const ElementState state = app.guiStateManager.GetCurrentState(id);
         if ((state & ElementState::Hover) == ElementState::None && !v->gizmoDrag.IsHeld())
             v->hover.Clear();
 
@@ -97,10 +97,10 @@ namespace tachyon
         // frame is recorded, after this frame's input, as the gizmo drawn over it is.
         ImageIndex image = ImageIndex::Invalid;
         const IntRect last = view.viewRect;
-        if (view.onRender && graphicsContext != nullptr && last.w > 0 && last.h > 0)
+        if (view.onRender && app.graphicsContext != nullptr && last.w > 0 && last.h > 0)
         {
             const uint2 size{ uint32_t(last.w), uint32_t(last.h) };
-            image = graphicsContext->RenderScene(id, windowRegistry.GetCurrentWindowID(), size, view.background,
+            image = app.graphicsContext->RenderScene(id, app.windowRegistry.GetCurrentWindowID(), size, view.background,
                 [v, size](const ScenePayload& payload) {
                     if (!v->onRender) return;
                     const float aspect = float(size.x) / float(size.y);
@@ -113,14 +113,14 @@ namespace tachyon
         EventHandler handler;
         if (!disabled)
         {
-            GUIStateManager& gsm = guiStateManager;
-            const ElementStorage& es = elementStorage;
-            const WheelMode wheelMode = GetWheelMode();
-            const float axisRadius = float(styleManager.Px(int32_t(kAxisGizmoRadius)));
-            const float axisMargin = float(styleManager.Px(int32_t(kAxisGizmoMargin)));
-            const float axisReach  = float(styleManager.Px(9));
-            const float notch      = float(styleManager.Px(40));   // a wheel notch scrolls this far
-            const int32_t dragDistance = styleManager.Px(kDragStartDistance);
+            GUIStateManager& gsm = app.guiStateManager;
+            const ElementStorage& es = app.elementStorage;
+            const WheelMode wheelMode = app.GetWheelMode();
+            const float axisRadius = float(app.styleManager.Px(int32_t(kAxisGizmoRadius)));
+            const float axisMargin = float(app.styleManager.Px(int32_t(kAxisGizmoMargin)));
+            const float axisReach  = float(app.styleManager.Px(9));
+            const float notch      = float(app.styleManager.Px(40));   // a wheel notch scrolls this far
+            const int32_t dragDistance = app.styleManager.Px(kDragStartDistance);
             handler = [&gsm, &es, v, wheelMode, axisRadius, axisMargin, axisReach, notch, dragDistance](ElementEvent&& event) -> bool
             {
                 if (event.rect == nullptr)
@@ -305,70 +305,70 @@ namespace tachyon
             };
         }
 
-        Element element{ .id = id, .eventHandler = std::move(handler), .styleRef = theme.viewportStyleRef, .state = state };
-        const ElementRef ref = RegisterControl(std::move(element), std::move(constraints));
+        Element element{ .id = id, .eventHandler = std::move(handler), .styleRef = GetStyles(app, context).viewportStyleRef, .state = state };
+        const ElementRef ref = app.RegisterControl(std::move(element), std::move(constraints));
         if (!ref.IsValid())
             return changed;
         // Laid out: the size the scene is drawn at next, and, in a cached panel, the panel
         // built again next frame. Asked for now rather than while building, as building's
         // request is cleared when the panel is captured after layout.
-        VERIFY(elementStorage.AddPostLayout(ref, [this, v, id](PostLayoutContext& ctx) {
+        VERIFY(app.elementStorage.AddPostLayout(ref, [&app, v, id](PostLayoutContext& ctx) {
             v->viewRect = ctx.ElementInnerRect();
-            RebuildCachedScopesAbove(id);
+            app.RebuildCachedScopesAbove(id);
         }));
 
         // The tools down the left: a button each, the one in use selected.
-        VERIFY(elementStorage.BeginChildren());
-        const bool pushed = idManager.PushParent(id);
+        VERIFY(app.elementStorage.BeginChildren());
+        const bool pushed = app.idManager.PushParent(id);
         if (view.showTools)
         {
-            BeginVertical(idManager.AllocateDynamicID("viewport_tools"), theme.viewportToolsStyleRef,
-                          LayoutOverride{}.Absolute(styleManager.Px(8), styleManager.Px(8)));
+            app.BeginVertical(app.idManager.AllocateDynamicID("viewport_tools"), GetStyles(app, context).viewportToolsStyleRef,
+                          LayoutOverride{}.Absolute(app.styleManager.Px(8), app.styleManager.Px(8)));
             struct ToolButton { ViewportTool tool; IconID icon; const char* tip; const char* name; };
             const ToolButton tools[] = {
-                { ViewportTool::Select, theme.viewportSelectIcon, "Select (Q)", "viewport_select" },
-                { ViewportTool::Move,   theme.viewportMoveIcon,   "Move (W)",   "viewport_move" },
-                { ViewportTool::Rotate, theme.viewportRotateIcon, "Rotate (E)", "viewport_rotate" },
-                { ViewportTool::Scale,  theme.viewportScaleIcon,  "Scale (R)",  "viewport_scale" } };
+                { ViewportTool::Select, GetStyles(app, context).viewportSelectIcon, "Select (Q)", "viewport_select" },
+                { ViewportTool::Move,   GetStyles(app, context).viewportMoveIcon,   "Move (W)",   "viewport_move" },
+                { ViewportTool::Rotate, GetStyles(app, context).viewportRotateIcon, "Rotate (E)", "viewport_rotate" },
+                { ViewportTool::Scale,  GetStyles(app, context).viewportScaleIcon,  "Scale (R)",  "viewport_scale" } };
             for (const ToolButton& t : tools)
             {
                 const bool active = view.tool == t.tool;
-                if (active) BeginSelected();
-                Button(idManager.AllocateDynamicID(t.name), GUIContent{ t.icon, {}, t.tip }, [v, tool = t.tool]() { v->tool = tool; },
-                       theme.viewportToolStyleRef);
-                if (active) EndSelected();
+                if (active) app.BeginSelected();
+                app.Button(app.idManager.AllocateDynamicID(t.name), GUIContent{ t.icon, {}, t.tip }, [v, tool = t.tool]() { v->tool = tool; },
+                       GetStyles(app, context).viewportToolStyleRef);
+                if (active) app.EndSelected();
             }
-            EndVertical();
+            app.EndVertical();
         }
 
         // The axes' letters, for the top right.
         std::array<TextID, 3> axisLabels{};
-        const ID labelsID = idManager.AllocateRangedID(3, "viewport_axis_labels");
+        const ID labelsID = app.idManager.AllocateRangedID(3, "viewport_axis_labels");
         for (uint32_t a = 0; a < 3; ++a)
-            axisLabels[a] = textSystem->RegisterText(idManager.GetSubID(labelsID, a), a == 0 ? "X" : a == 1 ? "Y" : "Z",
-                                                     theme.viewportAxisLabelStyleRef, ElementState::None);
+            axisLabels[a] = app.textSystem->RegisterText(app.idManager.GetSubID(labelsID, a), a == 0 ? "X" : a == 1 ? "Y" : "Z",
+                                                     GetStyles(app, context).viewportAxisLabelStyleRef, ElementState::None);
         std::array<int2, 3> labelSizes{};
         for (size_t a = 0; a < 3; ++a)
         {
-            const TextMeasurement m = textSystem->MeasureText(axisLabels[a], TextWrapContext{});
+            const TextMeasurement m = app.textSystem->MeasureText(axisLabels[a], TextWrapContext{});
             labelSizes[a] = { m.maxWidth, m.maxHeight };
         }
         if (pushed)
-            (void)idManager.PopParent();
-        VERIFY(elementStorage.EndChildren());
+            (void)app.idManager.PopParent();
+        VERIFY(app.elementStorage.EndChildren());
 
         // ---- Drawing: the scene, the gizmo over it, the axes ----------------------
-        const int32_t px1 = std::max(1, styleManager.Px(1));
-        const float axisRadius = float(styleManager.Px(int32_t(kAxisGizmoRadius)));
-        const float axisMargin = float(styleManager.Px(int32_t(kAxisGizmoMargin)));
-        const VisualColorStyleIndex background = AppColorStyle(idManager.AllocateDynamicID("viewport-background"), view.background);
-        VERIFY(elementStorage.AddCustomDraw(ref, [=, this](CustomDrawContext& ctx)
+        const int32_t px1 = std::max(1, app.styleManager.Px(1));
+        const float axisRadius = float(app.styleManager.Px(int32_t(kAxisGizmoRadius)));
+        const float axisMargin = float(app.styleManager.Px(int32_t(kAxisGizmoMargin)));
+        const VisualColorStyleIndex background = app.AppColorStyle(app.idManager.AllocateDynamicID("viewport-background"), view.background);
+        VERIFY(app.elementStorage.AddCustomDraw(ref, [=, &app](CustomDrawContext& ctx)
         {
             const IntRect inner = ctx.ElementInnerRect();
             const IntRect area{ 0, 0, inner.w, inner.h };
             const float2 size{ float(inner.w), float(inner.h) };
             if (image != ImageIndex::Invalid)
-                ctx.RenderQuad(area, theme.imageFillColorStyle, 0.0f, image);
+                ctx.RenderQuad(area, app.theme.imageFillColorStyle, 0.0f, image);
             else
                 ctx.RenderQuad(area, background);
 
@@ -377,7 +377,7 @@ namespace tachyon
             auto pt = [](float2 p) { return int2{ int32_t(std::lround(p.x)), int32_t(std::lround(p.y)) }; };
             auto colorOf = [&](GizmoPart part, int axis) {
                 const bool lit = part == v->activePart || (v->activePart == GizmoPart::None && part == v->hover.part);
-                return lit ? theme.curveChannelColors[0] : theme.curveChannelColors[size_t(1 + axis)];
+                return lit ? app.theme.curveChannelColors[0] : app.theme.curveChannelColors[size_t(1 + axis)];
             };
 
             // The gizmo over the selection.
@@ -430,8 +430,8 @@ namespace tachyon
                                 const VisualColorStyleIndex color = colorOf(planes[n], n);
                                 const int2 outline[4] = { pt(q[0]), pt(q[1]), pt(q[2]), pt(q[3]) };
                                 ctx.RenderPolyline(outline, /*closed*/ true, LineStyle{ .colorStyleIndex = color, .lineWidth = float(px1) });
-                                ctx.RenderTriangle(q[0], q[1], q[2], theme.curveChannelFadedColors[size_t(1 + n)]);
-                                ctx.RenderTriangle(q[0], q[2], q[3], theme.curveChannelFadedColors[size_t(1 + n)]);
+                                ctx.RenderTriangle(q[0], q[1], q[2], app.theme.curveChannelFadedColors[size_t(1 + n)]);
+                                ctx.RenderTriangle(q[0], q[2], q[3], app.theme.curveChannelFadedColors[size_t(1 + n)]);
                             }
                         }
                         for (int a = 0; a < 3; ++a)
@@ -442,7 +442,7 @@ namespace tachyon
                             const VisualColorStyleIndex color = colorOf(PartOfAxis(a), a);
                             ctx.RenderLine(pt(center), pt(end), LineStyle{ .colorStyleIndex = color, .lineWidth = width });
                             const float2 dir = Normalize2(end - center);
-                            const float head = float(styleManager.Px(10));
+                            const float head = float(app.styleManager.Px(10));
                             if (v->tool == ViewportTool::Move)
                             {
                                 const float2 side{ -dir.y, dir.x };
@@ -459,8 +459,8 @@ namespace tachyon
                     if (v->tool != ViewportTool::Rotate)
                     {
                         const bool lit = v->activePart == GizmoPart::Center || (v->activePart == GizmoPart::None && v->hover.part == GizmoPart::Center);
-                        const float dot = float(styleManager.Px(6));
-                        ctx.RenderDisc(pt(center), dot, lit ? theme.curveChannelColors[0] : theme.curveSelectedKeyColor);
+                        const float dot = float(app.styleManager.Px(6));
+                        ctx.RenderDisc(pt(center), dot, lit ? app.theme.curveChannelColors[0] : app.theme.curveSelectedKeyColor);
                     }
                 }
             }
@@ -468,7 +468,7 @@ namespace tachyon
             // The axes at the top right: each world axis as the camera sees it; the positive
             // ends lettered, the negative ones faded. A click on one looks along it.
             const float2 axisCenter{ size.x - axisMargin, axisMargin };
-            const float dotRadius = float(styleManager.Px(8));
+            const float dotRadius = float(app.styleManager.Px(8));
             std::array<int, 6> order{ 0, 1, 2, 3, 4, 5 };
             // The ends farther away first, so the nearer ones are drawn over them.
             std::sort(order.begin(), order.end(), [&](int i, int j) {
@@ -482,13 +482,13 @@ namespace tachyon
                 const float2 end = AxisGizmoEnd(camera, axisCenter, axisRadius, dir);
                 if (i < 3)
                 {
-                    ctx.RenderLine(pt(axisCenter), pt(end), LineStyle{ .colorStyleIndex = theme.curveChannelColors[size_t(1 + a)], .lineWidth = float(px1) * 2.0f });
-                    ctx.RenderDisc(pt(end), dotRadius, theme.curveChannelColors[size_t(1 + a)]);
+                    ctx.RenderLine(pt(axisCenter), pt(end), LineStyle{ .colorStyleIndex = app.theme.curveChannelColors[size_t(1 + a)], .lineWidth = float(px1) * 2.0f });
+                    ctx.RenderDisc(pt(end), dotRadius, app.theme.curveChannelColors[size_t(1 + a)]);
                     const int2 s = labelSizes[size_t(a)];
                     ctx.RenderText(axisLabels[size_t(a)], IntRect{ int32_t(end.x) - s.x / 2, int32_t(end.y) - s.y / 2, s.x, s.y });
                 }
                 else
-                    ctx.RenderDisc(pt(end), dotRadius * 0.7f, theme.curveChannelFadedColors[size_t(1 + a)]);
+                    ctx.RenderDisc(pt(end), dotRadius * 0.7f, app.theme.curveChannelFadedColors[size_t(1 + a)]);
             }
         }));
         return changed;

@@ -3,8 +3,6 @@
 #include <gui_controls/gui_application.h>
 #include <gui_controls/gui_curve_types.h>
 #include <gui_controls/gui_node_view_types.h>
-#include <gui_controls/gui_timeline_types.h>
-#include <gui_controls/gui_viewport_types.h>
 
 #include <string>
 #include <string_view>
@@ -25,18 +23,11 @@ namespace tachyon
     std::string SaveViewState(const NodeViewState& view);
     bool        RestoreViewState(NodeViewState& view, std::string_view state);
 
-    /// The part of a timeline in view and its zoom slider.
-    std::string SaveViewState(const TimelineViewState& view);
-    bool        RestoreViewState(TimelineViewState& view, std::string_view state);
 
     /// The part of a curve plot in view in its editor. Empty until the editor has shown it.
     std::string SaveViewState(const CurveViewState& view);
     bool        RestoreViewState(CurveViewState& view, std::string_view state);
 
-    /// A viewport's camera: where it looks, from how far and which way, its field of view and
-    /// whether it's orthographic.
-    std::string SaveViewState(const ViewportCamera& camera);
-    bool        RestoreViewState(ViewportCamera& camera, std::string_view state);
 
     /// The settings page open, by its name. False when no page has that name: the one open
     /// stays.

@@ -2,6 +2,9 @@
 
 #include <gui_core/gui_result.h>
 
+#include <optional>
+#include <span>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -83,5 +86,15 @@ namespace tachyon
 
         std::variant<std::nullptr_t, bool, double, std::string, Array, Object> m_value = nullptr;
     };
+
+    /// The JSON object in `text`, such as a view's saved state; empty when it isn't one.
+    std::optional<JsonValue> ParseJsonObject(std::string_view text);
+    /// `object`'s member `name`, a finite number; empty when it isn't one.
+    std::optional<float> JsonFloat(const JsonValue& object, std::string_view name);
+    /// `object`'s member `name`, an array of exactly `out.size()` finite numbers, into `out`;
+    /// false, with `out` as it was, when it isn't one.
+    bool JsonFloats(const JsonValue& object, std::string_view name, std::span<float> out);
+    /// An array of `values`, to Set as a member.
+    JsonValue JsonFloatArray(std::initializer_list<float> values);
     /// @}
 }

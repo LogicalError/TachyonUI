@@ -21,8 +21,6 @@ list(APPEND GUI_CORE_TEST_FILES
   progress_composites_test.cpp
   node_view_frame_test.cpp
   node_view_state_machine_test.cpp
-  timeline_test.cpp
-  timeline_editor_test.cpp
   theme_variables_test.cpp
   box_fields_test.cpp
   curve_test.cpp
@@ -68,7 +66,6 @@ list(APPEND GUI_CORE_TEST_FILES
   node_view_wire_edit_test.cpp
   node_view_edit_test.cpp
   edit_id_release_test.cpp
-  timeline_internal_test.cpp
   popup_escape_test.cpp
   label_group_alignment_test.cpp
   drag_drop_test.cpp
@@ -79,7 +76,6 @@ list(APPEND GUI_CORE_TEST_FILES
   navigation_test.cpp
   math3d_test.cpp
   image_batcher_test.cpp
-  viewport_test.cpp
   harness_self_test.cpp
   frame_pipeline_test.cpp
   frame_clock_test.cpp
@@ -130,7 +126,6 @@ list(APPEND GUI_CORE_TEST_FILES
   static_id_release_test.cpp
   controls_documents_test.cpp
   node_view_two_views_test.cpp
-  timeline_two_views_test.cpp
   curve_plot_two_views_test.cpp
   controls_notifications_test.cpp
   skribidi_shaping_test.cpp
@@ -162,7 +157,6 @@ list(APPEND GUI_CORE_TEST_FILES
   scoped_temp_dir.h
   fake_clock.h
   skribidi_test_fixture.h
-  headless_gui_app.cpp
   mock_window_backend.h
   window_registry_test.cpp
   text_editor_coordinate_test.cpp
@@ -181,6 +175,14 @@ if(TACHYON_VULKAN)
     frame_waits_test.cpp)
 endif()
 
+# The headless app the tests drive (HeadlessGUIApp) and its mock window backend, for every
+# test program that builds controls.
+add_library(tachyon_test_harness STATIC headless_gui_app.cpp headless_gui_app.h mock_window_backend.h)
+target_include_directories(tachyon_test_harness PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(tachyon_test_harness PUBLIC gui_controls GTest::gtest GTest::gmock)
+tachyon_apply_compile_options(tachyon_test_harness)
+set_target_properties(tachyon_test_harness PROPERTIES FOLDER "Tests")
+
 add_executable(gui_core_tests ${GUI_CORE_TEST_FILES})
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${GUI_CORE_TEST_FILES})
 # The tutorial's app (docs/tutorial.md), whose panels tutorial_test.cpp drives.
@@ -198,7 +200,7 @@ target_compile_definitions(gui_core_tests PRIVATE TACHYON_FRAME_ALLOC_BENCH=$<BO
 # that integration tests drive through the headless harness. It transitively
 # exposes gui_core, so unit tests that only touch the lower layer still work.
 # gui_backend_default registers the backends built, as an app's would.
-target_link_libraries(gui_core_tests PRIVATE gui_controls gui_dialogs gui_backend_default GTest::gtest_main GTest::gmock)
+target_link_libraries(gui_core_tests PRIVATE gui_controls gui_dialogs gui_backend_default tachyon_test_harness GTest::gtest_main GTest::gmock)
 
 # Match gui_core/gui_controls so /GL objects don't force a linker restart.
 tachyon_apply_compile_options(gui_core_tests)
@@ -245,12 +247,22 @@ set_target_properties(gui_ui_only_tests PROPERTIES
 if(TARGET tachyon_app_controls)
   set(_app_controls_test_dir "${PROJECT_SOURCE_DIR}/examples/app_controls/tests")
   add_executable(app_controls_tests
+    "${_app_controls_test_dir}/app_controls_test.h"
     "${_app_controls_test_dir}/file_system_test.cpp"
     "${_app_controls_test_dir}/file_thumbnails_test.cpp"
+    "${_app_controls_test_dir}/timeline_test.cpp"
+    "${_app_controls_test_dir}/timeline_editor_test.cpp"
+    "${_app_controls_test_dir}/timeline_internal_test.cpp"
+    "${_app_controls_test_dir}/timeline_two_views_test.cpp"
+    "${_app_controls_test_dir}/timeline_focus_test.cpp"
+    "${_app_controls_test_dir}/viewport_test.cpp"
+    "${_app_controls_test_dir}/app_view_state_test.cpp"
+    "${_app_controls_test_dir}/app_edit_id_release_test.cpp"
     main.cpp)
-  # The tests share this folder's helpers (gui_text_system_stub.h, fake_clock.h).
+  # The tests share this folder's helpers (gui_text_system_stub.h, fake_clock.h) and the
+  # headless app.
   target_include_directories(app_controls_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-  target_link_libraries(app_controls_tests PRIVATE tachyon_app_controls GTest::gtest GTest::gmock)
+  target_link_libraries(app_controls_tests PRIVATE tachyon_app_controls tachyon_test_harness gui_backend_default GTest::gtest GTest::gmock)
   tachyon_apply_compile_options(app_controls_tests)
   tachyon_copy_runtime_dlls(app_controls_tests)
   gtest_discover_tests(app_controls_tests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

@@ -20,7 +20,7 @@
 #pragma comment(lib, "ole32.lib")
 #endif
 
-namespace tachyon
+namespace tachyon::app_controls
 {
 #ifdef _WIN32
     bool detail::IconPixels(void* icon, uint32_t& width, uint32_t& height, std::vector<uint8_t>& rgba)

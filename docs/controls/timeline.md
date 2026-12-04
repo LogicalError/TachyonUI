@@ -1,5 +1,21 @@
 # Timeline
 
+> **Example code, not the library.** `Timeline` and `TimelineEditor` are in `examples/app_controls`, a small library
+> the showcase links (`tachyon_app_controls`), in namespace `tachyon::app_controls`. They show
+> how an app writes controls of its own on the library's public API. Copy them into your app, or
+> use them as a model.
+>
+> - Include `<app_controls/gui_app_controls.h>`, and add `themes/app_controls.css` to your
+>   style files, after `styles.css`, for their styles.
+> - Keep an `app_controls::Context` in your app class and pass it after the app:
+>
+>   ```cpp
+>   app_controls::Context controlsContext;   // a member
+>
+>   const std::string_view styleFiles[] = { "styles.css", "app_controls.css" };
+>   SetStyleFiles(styleFiles);   // before Initialize
+>   ```
+
 Two controls for time:
 
 - `Timeline`: a row for playing something back, such as a simulation or a recording.
@@ -11,7 +27,7 @@ Two controls for time:
 A row for playing something back over time: an animation, a simulation, a recording.
 
 ```cpp
-bool Timeline(ID id, TimelineState& state, const TimelineOptions& options, LayoutOverride&& constraints = {});
+bool Timeline(GUIApplication& app, Context& context, ID id, TimelineState& state, const TimelineOptions& options, LayoutOverride&& constraints = {});
 ```
 
 The row has, from left to right:
@@ -88,7 +104,7 @@ bool AdvanceTimeline(TimelineState& state, const TimelineOptions& options, float
 
 ```cpp
 AdvanceTimeline(playback, options, frameTime);
-if (Timeline(playback, options) || playback.playing)
+if (app_controls::Timeline(*this, controlsContext, playback, options) || playback.playing)
     ShowFrameAt(playback.time);
 ```
 
@@ -134,7 +150,7 @@ void OnGUI()
     const TimelineOptions options{ .duration = 10.0f, .fps = 30.0f,
                                    .progress = solver.ComputedSeconds(), .markers = checkpoints };
     AdvanceTimeline(playback, options, frameTime);
-    if (Timeline(playback, options))
+    if (app_controls::Timeline(*this, controlsContext, playback, options))
         solver.ShowFrame(playback.time);
 }
 ```
@@ -167,7 +183,7 @@ The palette sets `--timeline-ready`, `--timeline-tick` and `--timeline-marker`.
 An animation editor: a toolbar over the track list and, beside it, the ruler and the lanes.
 
 ```cpp
-void TimelineEditor(ID id, TimelineViewRef view, LayoutOverride&& constraints = {});   // a TimelineView, or { data, state }
+void TimelineEditor(GUIApplication& app, Context& context, ID id, TimelineViewRef view, LayoutOverride&& constraints = {});   // a TimelineView, or { data, state }
 ```
 
 - The toolbar:
@@ -304,8 +320,8 @@ TimelineData      animation;      // the tracks, the playhead, onEdit
 TimelineViewState top, bottom;    // each panel's: the part in view, the selection
 
 // Each frame, in each panel:
-TimelineEditor({ animation, top });
-TimelineEditor({ animation, bottom });
+app_controls::TimelineEditor(*this, controlsContext, { animation, top });
+app_controls::TimelineEditor(*this, controlsContext, { animation, bottom });
 ```
 
 - Each editor zooms and selects on its own.
@@ -330,7 +346,7 @@ AdvanceTimeline(animation.playback,
                 TimelineOptions{ .duration = animation.duration, .fps = animation.fps,
                                  .loopRange = animation.loopRange },
                 frameTime);
-TimelineEditor(animation);
+app_controls::TimelineEditor(*this, controlsContext, animation);
 ```
 
 ### Mouse
@@ -401,7 +417,7 @@ void OnGUI()
                     TimelineOptions{ .duration = animation.duration, .fps = animation.fps,
                                      .loopRange = animation.loopRange },
                     frameTime);
-    TimelineEditor(animation);
+    app_controls::TimelineEditor(*this, controlsContext, animation);
     scene.Pose(animation.playback.time);
 }
 ```

@@ -2,14 +2,14 @@
 
 // Helpers the Timeline row and the TimelineEditor share: times as text, ticks, frames.
 
-#include <gui_controls/gui_timeline_types.h>
+#include <app_controls/gui_timeline_types.h>
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 #include <string>
 
-namespace tachyon::timeline_internal
+namespace tachyon::app_controls::timeline_internal
 {
     inline float Finite(float value, float fallback)
     {

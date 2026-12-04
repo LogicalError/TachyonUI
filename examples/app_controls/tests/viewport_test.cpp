@@ -2,15 +2,15 @@
 
 #include <gtest/gtest.h>
 
-#include "headless_gui_app.h"
+#include "app_controls_test.h"
 
-#include <gui_controls/gui_viewport_types.h>
+#include <app_controls/gui_viewport_types.h>
 
 #include <cmath>
 #include <numbers>
 #include <vector>
 
-namespace tachyon
+namespace tachyon::app_controls
 {
     using GUITest::HeadlessGUIApp;
 
@@ -327,6 +327,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            mutable Context controlsContext;
             ViewportView   view;
             ID             viewID{};
             int            changes = 0;
@@ -335,6 +336,7 @@ namespace tachyon
 
             void SetUp() override
             {
+                app.SetStyleFiles(kStyleFiles);
                 ASSERT_TRUE(app.Initialize());
                 app.runPostLayoutCallbacks = true;
                 viewID = app.idManager.CreateStaticID();
@@ -352,7 +354,7 @@ namespace tachyon
             {
                 app.Frame([&] {
                     app.BeginRootWindow({ 1000, 700 }, ElementFlags::None, app.theme.mainWindowStyleRef);
-                    if (app.Viewport(viewID, view, LayoutOverride{}.Size(800, 600)))
+                    if (Viewport(app, controlsContext, viewID, view, LayoutOverride{}.Size(800, 600)))
                         ++changes;
                     app.EndRootWindow();
                 });
@@ -387,7 +389,7 @@ namespace tachyon
                 const auto& storage = app.elementStorage;
                 for (auto it = storage.TopDownDepthScanBegin(); it != storage.TopDownDepthScanEnd(); ++it)
                     for (const Element& e : it->GetChildren(storage))
-                        if (e.styleRef.visualBoxStyleIndex == app.theme.viewportToolStyleRef.visualBoxStyleIndex)
+                        if (e.styleRef.visualBoxStyleIndex == ControlStyles(app, controlsContext).viewportToolStyleRef.visualBoxStyleIndex)
                             buttons.push_back(e.id);
                 return buttons;
             }
@@ -408,7 +410,7 @@ namespace tachyon
                     if (app.BeginCached(scope, app.theme.emptyVertStyleRef, 0, LayoutOverride{}.Size(width, 600)))
                     {
                         ++builds;
-                        app.Viewport(viewID, view, LayoutOverride{}.FlexGrow(1));
+                        Viewport(app, controlsContext, viewID, view, LayoutOverride{}.FlexGrow(1));
                     }
                     app.EndCached();
                     app.EndRootWindow();
@@ -637,7 +639,7 @@ namespace tachyon
                 app.Frame([&] {
                     app.BeginRootWindow({ 1000, 700 }, ElementFlags::None, app.theme.mainWindowStyleRef);
                     app.BeginDisabled();
-                    app.Viewport(viewID, view, LayoutOverride{}.Size(800, 600));
+                    Viewport(app, controlsContext, viewID, view, LayoutOverride{}.Size(800, 600));
                     app.EndDisabled();
                     app.EndRootWindow();
                 });

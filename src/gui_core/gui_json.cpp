@@ -309,4 +309,41 @@ namespace tachyon
         items.push_back(std::move(value));
         return items.back();
     }
+
+    std::optional<JsonValue> ParseJsonObject(std::string_view text)
+    {
+        Result<JsonValue> parsed = JsonValue::Parse(text);
+        if (!parsed || !parsed->IsObject())
+            return std::nullopt;
+        return std::move(*parsed);
+    }
+
+    std::optional<float> JsonFloat(const JsonValue& object, std::string_view name)
+    {
+        const JsonValue* v = object.Find(name);
+        if (!v || !v->IsNumber() || !std::isfinite(v->AsNumber()))
+            return std::nullopt;
+        return float(v->AsNumber());
+    }
+
+    bool JsonFloats(const JsonValue& object, std::string_view name, std::span<float> out)
+    {
+        const JsonValue* v = object.Find(name);
+        if (!v || !v->IsArray() || v->Items().size() != out.size())
+            return false;
+        for (const JsonValue& item : v->Items())
+            if (!item.IsNumber() || !std::isfinite(item.AsNumber()))
+                return false;
+        for (size_t i = 0; i < out.size(); ++i)
+            out[i] = float(v->Items()[i].AsNumber());
+        return true;
+    }
+
+    JsonValue JsonFloatArray(std::initializer_list<float> values)
+    {
+        JsonValue array = JsonValue::MakeArray();
+        for (const float v : values)
+            array.Push(double(v));
+        return array;
+    }
 }

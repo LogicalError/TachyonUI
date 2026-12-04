@@ -1,5 +1,5 @@
-#include <gui_controls/gui_application_internal.h>
-#include <gui_controls/gui_timeline_internal.h>
+#include <app_controls/gui_app_controls.h>
+#include <app_controls/gui_timeline_internal.h>
 
 #include <gui_core/graphics/gui_custom_draw_context.h>
 #include <gui_core/input/gui_command_manager.h>
@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace tachyon
+namespace tachyon::app_controls
 {
 
     // ---------------------------------------------------------------------------
@@ -383,7 +383,7 @@ namespace tachyon
         };
     }
 
-    void GUIApplication::TimelineEditor(ID id, TimelineViewRef view, LayoutOverride&& constraints)
+    void TimelineEditor(GUIApplication& app, Context& context, ID id, TimelineViewRef view, LayoutOverride&& constraints)
     {
         // The tracks changed since this view last built (an edit here, or in another view of
         // them): let go of what's gone.
@@ -393,7 +393,7 @@ namespace tachyon
         const float frame  = FrameOf(view);
         view.data.playback.time = std::clamp(Finite(view.data.playback.time, 0.0f), 0.0f, length);
         TimelineViewRef v = view;
-        const bool disabled = guiStateManager.Construction().IsDisabled();
+        const bool disabled = app.guiStateManager.Construction().IsDisabled();
 
         // The zoom slider moved last frame: show that much, round the playhead. Then the
         // slider shows the zoom, however it got there.
@@ -412,121 +412,121 @@ namespace tachyon
         }
         const TimelineRange range = ViewRangeOf(view);
         const std::vector<int> rows = ShownRows(view);
-        const int32_t rowHeight = styleManager.Px(28);
+        const int32_t rowHeight = app.styleManager.Px(28);
 
-        BeginVertical(id, theme.timelineEditorStyleRef, std::move(constraints));
-        [[maybe_unused]] const bool pushed = idManager.PushParent(id);
+        app.BeginVertical(id, GetStyles(app, context).timelineEditorStyleRef, std::move(constraints));
+        [[maybe_unused]] const bool pushed = app.idManager.PushParent(id);
         auto playbackChanged = [v] { if (v.data.onPlaybackChanged) v.data.onPlaybackChanged(); };
 
         // ---- The toolbar ----------------------------------------------------------
-        BeginHorizontal(idManager.AllocateDynamicID("toolbar"), theme.timelineToolbarStyleRef);
-        BeginHorizontal(idManager.AllocateDynamicID("transport"), theme.timelineTransportStyleRef);
-        Button(idManager.AllocateDynamicID("start"), GUIContent(theme.timelineStartIcon, {}, "Go to the start"),
-               [v, playbackChanged] { v.data.playback.time = 0.0f; playbackChanged(); }, theme.timelineButtonStyleRef);
-        Button(idManager.AllocateDynamicID("prev"), GUIContent(theme.timelinePrevKeyIcon, {}, "The previous key"),
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("toolbar"), GetStyles(app, context).timelineToolbarStyleRef);
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("transport"), GetStyles(app, context).timelineTransportStyleRef);
+        app.Button(app.idManager.AllocateDynamicID("start"), GUIContent(GetStyles(app, context).timelineStartIcon, {}, "Go to the start"),
+               [v, playbackChanged] { v.data.playback.time = 0.0f; playbackChanged(); }, GetStyles(app, context).timelineButtonStyleRef);
+        app.Button(app.idManager.AllocateDynamicID("prev"), GUIContent(GetStyles(app, context).timelinePrevKeyIcon, {}, "The previous key"),
                [v, playbackChanged] {
                    const std::vector<float> times = AllKeyTimes(v);
                    const auto it = std::lower_bound(times.begin(), times.end(), v.data.playback.time - 1e-4f);
                    v.data.playback.time = it == times.begin() ? 0.0f : *std::prev(it);
                    v.data.playback.playing = false;
                    playbackChanged();
-               }, theme.timelineButtonStyleRef);
-        Button(idManager.AllocateDynamicID("play"),
-               view.data.playback.playing ? GUIContent(theme.timelinePauseIcon, {}, "Pause") : GUIContent(theme.timelinePlayIcon, {}, "Play"),
-               [v, length, playbackChanged] { TogglePlay(v.data.playback, length); playbackChanged(); }, theme.timelinePlayStyleRef);
-        Button(idManager.AllocateDynamicID("next"), GUIContent(theme.timelineNextKeyIcon, {}, "The next key"),
+               }, GetStyles(app, context).timelineButtonStyleRef);
+        app.Button(app.idManager.AllocateDynamicID("play"),
+               view.data.playback.playing ? GUIContent(app.theme.timelinePauseIcon, {}, "Pause") : GUIContent(app.theme.timelinePlayIcon, {}, "Play"),
+               [v, length, playbackChanged] { TogglePlay(v.data.playback, length); playbackChanged(); }, GetStyles(app, context).timelinePlayStyleRef);
+        app.Button(app.idManager.AllocateDynamicID("next"), GUIContent(GetStyles(app, context).timelineNextKeyIcon, {}, "The next key"),
                [v, length, playbackChanged] {
                    const std::vector<float> times = AllKeyTimes(v);
                    const auto it = std::upper_bound(times.begin(), times.end(), v.data.playback.time + 1e-4f);
                    v.data.playback.time = it == times.end() ? length : *it;
                    v.data.playback.playing = false;
                    playbackChanged();
-               }, theme.timelineButtonStyleRef);
-        Button(idManager.AllocateDynamicID("end"), GUIContent(theme.timelineEndIcon, {}, "Go to the end"),
+               }, GetStyles(app, context).timelineButtonStyleRef);
+        app.Button(app.idManager.AllocateDynamicID("end"), GUIContent(GetStyles(app, context).timelineEndIcon, {}, "Go to the end"),
                [v, length, playbackChanged] { v.data.playback.time = length; v.data.playback.playing = false; playbackChanged(); },
-               theme.timelineButtonStyleRef);
-        Toggle(idManager.AllocateDynamicID("loop"), view.data.playback.loop, GUIContent(theme.timelineLoopIcon, {}, "Loop"),
-               [v](bool loop) { v.data.playback.loop = loop; }, theme.timelineLoopStyleRef);
-        EndHorizontal();
-        RegisterElement(Element{ .id = idManager.AllocateDynamicID("divider"), .styleRef = theme.timelineDividerStyleRef,
+               GetStyles(app, context).timelineButtonStyleRef);
+        app.Toggle(app.idManager.AllocateDynamicID("loop"), view.data.playback.loop, GUIContent(GetStyles(app, context).timelineLoopIcon, {}, "Loop"),
+               [v](bool loop) { v.data.playback.loop = loop; }, GetStyles(app, context).timelineLoopStyleRef);
+        app.EndHorizontal();
+        app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("divider"), .styleRef = GetStyles(app, context).timelineDividerStyleRef,
                                  .flags = ElementFlags::NoInput }, LayoutOverride{});
 
-        BeginHorizontal(idManager.AllocateDynamicID("time"), theme.timelineTimeStyleRef);
-        Text(idManager.AllocateDynamicID("now"), ClockText(view.data.playback.time), theme.timelineTimeCurrentStyleRef);
-        Text(idManager.AllocateDynamicID("length"), "/ " + ClockText(length), theme.timelineTimeTotalStyleRef);
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("time"), GetStyles(app, context).timelineTimeStyleRef);
+        app.Text(app.idManager.AllocateDynamicID("now"), ClockText(view.data.playback.time), GetStyles(app, context).timelineTimeCurrentStyleRef);
+        app.Text(app.idManager.AllocateDynamicID("length"), "/ " + ClockText(length), GetStyles(app, context).timelineTimeTotalStyleRef);
         if (frame > 0.0f)
-            Text(idManager.AllocateDynamicID("frame"), FrameText(view.data.playback.time, frame, length), theme.timelineFrameStyleRef);
-        EndHorizontal();
+            app.Text(app.idManager.AllocateDynamicID("frame"), FrameText(view.data.playback.time, frame, length), GetStyles(app, context).timelineFrameStyleRef);
+        app.EndHorizontal();
 
         // The frame rate: the usual ones, and the view's own if it's another.
         {
             const std::string shown = std::format("{:g} fps", Finite(view.data.fps, 0.0f));
-            if (BeginMenu(idManager.AllocateDynamicID("fps"), shown, theme.timelineFpsStyleRef, theme.menuStyleRef, theme.menuItemRowStyleRef))
+            if (app.BeginMenu(app.idManager.AllocateDynamicID("fps"), shown, GetStyles(app, context).timelineFpsStyleRef, app.theme.menuStyleRef, app.theme.menuItemRowStyleRef))
             {
                 for (const float fps : { 12.0f, 24.0f, 25.0f, 30.0f, 48.0f, 50.0f, 60.0f })
-                    MenuItem(std::format("{:g} fps", fps), [v, fps] { v.data.fps = fps; });
+                    app.MenuItem(std::format("{:g} fps", fps), [v, fps] { v.data.fps = fps; });
             }
-            EndMenu();
+            app.EndMenu();
         }
-        Toggle(idManager.AllocateDynamicID("snap"), view.data.snap, GUIContent(theme.timelineSnapIcon, "Snap", "Keys and the loop range land on frames"),
-               [v](bool snap) { v.data.snap = snap; }, theme.timelineSnapStyleRef);
+        app.Toggle(app.idManager.AllocateDynamicID("snap"), view.data.snap, GUIContent(GetStyles(app, context).timelineSnapIcon, "Snap", "Keys and the loop range land on frames"),
+               [v](bool snap) { v.data.snap = snap; }, GetStyles(app, context).timelineSnapStyleRef);
 
-        BeginHorizontal(idManager.AllocateDynamicID("zoom"), theme.timelineZoomStyleRef);
-        RegisterElement(Element{ .id = idManager.AllocateDynamicID("zoomOut"), .iconID = theme.timelineZoomOutIcon,
-                                 .styleRef = theme.timelineZoomIconStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
-        Slider(idManager.AllocateDynamicID("zoomSlider"), view.state.zoom, 0, 100, LayoutOverride{}.Width(110));
-        SetTooltip("Zoom (the wheel over the lanes)");
-        RegisterElement(Element{ .id = idManager.AllocateDynamicID("zoomIn"), .iconID = theme.timelineZoomInIcon,
-                                 .styleRef = theme.timelineZoomIconStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
-        EndHorizontal();
-        EndHorizontal();
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("zoom"), GetStyles(app, context).timelineZoomStyleRef);
+        app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("zoomOut"), .iconID = GetStyles(app, context).timelineZoomOutIcon,
+                                 .styleRef = GetStyles(app, context).timelineZoomIconStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
+        app.Slider(app.idManager.AllocateDynamicID("zoomSlider"), view.state.zoom, 0, 100, LayoutOverride{}.Width(110));
+        app.SetTooltip("Zoom (the wheel over the lanes)");
+        app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("zoomIn"), .iconID = GetStyles(app, context).timelineZoomInIcon,
+                                 .styleRef = GetStyles(app, context).timelineZoomIconStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
+        app.EndHorizontal();
+        app.EndHorizontal();
 
         // ---- The header: the list's, and the ruler ---------------------------------
-        const ID lanesID = idManager.AllocateDynamicID("lanes");
-        BeginHorizontal(idManager.AllocateDynamicID("header"), theme.timelineHeaderStyleRef);
-        BeginHorizontal(idManager.AllocateDynamicID("listHeader"), theme.timelineListHeaderStyleRef);
-        Text(idManager.AllocateDynamicID("tracks"), "Tracks", theme.timelineListTitleStyleRef);
-        SearchField(idManager.AllocateDynamicID("filter"), view.state.filter, theme.searchIcon, TextEditBehavior::ContinuousUpdate,
-                    theme.timelineFilterStyleRef);
+        const ID lanesID = app.idManager.AllocateDynamicID("lanes");
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("header"), GetStyles(app, context).timelineHeaderStyleRef);
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("listHeader"), GetStyles(app, context).timelineListHeaderStyleRef);
+        app.Text(app.idManager.AllocateDynamicID("tracks"), "Tracks", GetStyles(app, context).timelineListTitleStyleRef);
+        app.SearchField(app.idManager.AllocateDynamicID("filter"), view.state.filter, app.theme.searchIcon, TextEditBehavior::ContinuousUpdate,
+                    GetStyles(app, context).timelineFilterStyleRef);
         if (view.state.onAddTrack)
-            Button(idManager.AllocateDynamicID("addTrack"), GUIContent(theme.addIcon, {}, "Add a track"),
-                   [v] { if (v.state.onAddTrack) v.state.onAddTrack(); }, theme.timelineAddTrackStyleRef);
-        EndHorizontal();
+            app.Button(app.idManager.AllocateDynamicID("addTrack"), GUIContent(app.theme.addIcon, {}, "Add a track"),
+                   [v] { if (v.state.onAddTrack) v.state.onAddTrack(); }, GetStyles(app, context).timelineAddTrackStyleRef);
+        app.EndHorizontal();
 
         // The labels of the ruler's major ticks, for the width it had last frame.
-        const float lastWidth = float(view.state.lanesWidth > 0 ? view.state.lanesWidth : styleManager.Px(600));
-        const float minLabelGap = float(styleManager.Px(56));
+        const float lastWidth = float(view.state.lanesWidth > 0 ? view.state.lanesWidth : app.styleManager.Px(600));
+        const float minLabelGap = float(app.styleManager.Px(56));
         const float labelStep = MajorTickStep(lastWidth / std::max(1e-6f, range.end - range.start), minLabelGap);
         std::vector<TickLabel> rulerLabels;
         if (labelStep > 0.0f)
         {
             const int first = int(std::ceil(range.start / labelStep - 1e-3f)), last = int(std::floor(range.end / labelStep + 1e-3f));
-            const ID labelsID = last >= first ? idManager.AllocateRangedID(uint32_t(last - first + 1), "rulerLabels") : ID::Invalid();
+            const ID labelsID = last >= first ? app.idManager.AllocateRangedID(uint32_t(last - first + 1), "rulerLabels") : ID::Invalid();
             for (int i = first; i <= last; ++i)
             {
                 const float t = float(i) * labelStep;
-                const ID labelID = idManager.GetSubID(labelsID, uint32_t(i - first));
-                const TextID text = textSystem->RegisterText(labelID, std::format("{:g}s", t), theme.timelineRulerLabelStyleRef, ElementState::None);
-                const TextMeasurement m = textSystem->MeasureText(text, TextWrapContext{});
+                const ID labelID = app.idManager.GetSubID(labelsID, uint32_t(i - first));
+                const TextID text = app.textSystem->RegisterText(labelID, std::format("{:g}s", t), GetStyles(app, context).timelineRulerLabelStyleRef, ElementState::None);
+                const TextMeasurement m = app.textSystem->MeasureText(text, TextWrapContext{});
                 rulerLabels.push_back({ text, t, { m.maxWidth, m.maxHeight } });
             }
         }
-        const ID pillID = idManager.AllocateDynamicID("playheadLabel");
-        const TextID pillText = textSystem->RegisterText(pillID, std::format("{:.2f}", view.data.playback.time),
-                                                         theme.timelinePlayheadLabelStyleRef, ElementState::None);
-        const TextMeasurement pillSize = textSystem->MeasureText(pillText, TextWrapContext{});
+        const ID pillID = app.idManager.AllocateDynamicID("playheadLabel");
+        const TextID pillText = app.textSystem->RegisterText(pillID, std::format("{:.2f}", view.data.playback.time),
+                                                         GetStyles(app, context).timelinePlayheadLabelStyleRef, ElementState::None);
+        const TextMeasurement pillSize = app.textSystem->MeasureText(pillText, TextWrapContext{});
 
         // The ruler: a press moves the playhead, Shift + a drag sets the loop range, its ends
         // drag, Ctrl + a click clears it.
-        const ID rulerID = idManager.AllocateDynamicID("ruler");
+        const ID rulerID = app.idManager.AllocateDynamicID("ruler");
         EventHandler rulerHandler;
         if (!disabled)
         {
-            GUIStateManager& gsm = guiStateManager;
-            const ElementStorage& es = elementStorage;
-            const int32_t edgeReach = styleManager.Px(4);
-            const int32_t dragDistance = styleManager.Px(kDragStartDistance);
-            rulerHandler = [&gsm, &es, v, lanesID, edgeReach, dragDistance, playbackChanged, wheelMode = GetWheelMode()](ElementEvent&& event) -> bool
+            GUIStateManager& gsm = app.guiStateManager;
+            const ElementStorage& es = app.elementStorage;
+            const int32_t edgeReach = app.styleManager.Px(4);
+            const int32_t dragDistance = app.styleManager.Px(kDragStartDistance);
+            rulerHandler = [&gsm, &es, v, lanesID, edgeReach, dragDistance, playbackChanged, wheelMode = app.GetWheelMode()](ElementEvent&& event) -> bool
             {
                 if (event.rect == nullptr)
                     return false;
@@ -630,8 +630,8 @@ namespace tachyon
                 }
             };
         }
-        const ElementRef rulerRef = RegisterElement(
-            Element{ .id = rulerID, .eventHandler = std::move(rulerHandler), .styleRef = theme.timelineRulerStyleRef,
+        const ElementRef rulerRef = app.RegisterElement(
+            Element{ .id = rulerID, .eventHandler = std::move(rulerHandler), .styleRef = GetStyles(app, context).timelineRulerStyleRef,
                      .flags = view.data.playback.playing ? ElementFlags::Animated : ElementFlags::None },
             LayoutOverride{});
         {
@@ -639,18 +639,18 @@ namespace tachyon
             const float time = view.data.playback.time;
             // A press anywhere on the ruler moves the playhead, so its pill lights up while
             // the ruler is hovered; a loop edge within reach, or being dragged, does too.
-            const bool rulerHovered = (guiStateManager.GetCurrentState(rulerID) & ElementState::Hover) != ElementState::None;
+            const bool rulerHovered = (app.guiStateManager.GetCurrentState(rulerID) & ElementState::Hover) != ElementState::None;
             const bool scrubbing    = view.state.scrub.IsHeld();
             const int  litEdge      = view.state.loopDrag.IsHeld() ? view.state.loopEdge : view.state.loopEdgeHover.Shown(rulerHovered);
             const ElementState pillState = (rulerHovered && litEdge == 0) || scrubbing ? ElementState::Hover : ElementState::None;
-            const VisualBoxStyleIndex tick = theme.timelineTickStyleRef.visualBoxStyleIndex, major = theme.timelineTickMajorStyleRef.visualBoxStyleIndex;
-            const VisualBoxStyleIndex band = theme.timelineLoopRangeStyleRef.visualBoxStyleIndex, edge = theme.timelineLoopEdgeStyleRef.visualBoxStyleIndex;
-            const VisualBoxStyleIndex line = theme.timelinePlayheadStyleRef.visualBoxStyleIndex, pill = theme.timelinePlayheadLabelStyleRef.visualBoxStyleIndex;
-            const int32_t px1 = std::max(1, styleManager.Px(1)), px2 = std::max(1, styleManager.Px(2)), px4 = styleManager.Px(4);
-            const int32_t minorHeight = styleManager.Px(5), majorHeight = styleManager.Px(10);
-            const int32_t pillHeight = styleManager.Px(18), pillMin = styleManager.Px(40), pillPad = styleManager.Px(12);
+            const VisualBoxStyleIndex tick = GetStyles(app, context).timelineTickStyleRef.visualBoxStyleIndex, major = GetStyles(app, context).timelineTickMajorStyleRef.visualBoxStyleIndex;
+            const VisualBoxStyleIndex band = GetStyles(app, context).timelineLoopRangeStyleRef.visualBoxStyleIndex, edge = GetStyles(app, context).timelineLoopEdgeStyleRef.visualBoxStyleIndex;
+            const VisualBoxStyleIndex line = GetStyles(app, context).timelinePlayheadStyleRef.visualBoxStyleIndex, pill = GetStyles(app, context).timelinePlayheadLabelStyleRef.visualBoxStyleIndex;
+            const int32_t px1 = std::max(1, app.styleManager.Px(1)), px2 = std::max(1, app.styleManager.Px(2)), px4 = app.styleManager.Px(4);
+            const int32_t minorHeight = app.styleManager.Px(5), majorHeight = app.styleManager.Px(10);
+            const int32_t pillHeight = app.styleManager.Px(18), pillMin = app.styleManager.Px(40), pillPad = app.styleManager.Px(12);
             const int2 pillTextSize{ pillSize.maxWidth, pillSize.maxHeight };
-            VERIFY(elementStorage.AddCustomDraw(rulerRef, [=](CustomDrawContext& ctx)
+            VERIFY(app.elementStorage.AddCustomDraw(rulerRef, [=](CustomDrawContext& ctx)
             {
                 const IntRect outer = ctx.ElementRect(), inner = ctx.ElementInnerRect();
                 const Geometry g{ range, float(inner.x), float(v.state.lanesWidth > 0 ? v.state.lanesWidth : inner.w) };
@@ -692,13 +692,13 @@ namespace tachyon
                 }
             }));
         }
-        EndHorizontal();
+        app.EndHorizontal();
 
         // ---- The body: the track list and the lanes, scrolled together ------------
-        const ID bodyID = idManager.AllocateDynamicID("body");
-        BeginArea(bodyID, theme.timelineBodyStyleRef, LayoutOverride{}.FlexGrow(1));
-        BeginVertical(idManager.AllocateDynamicID("list"), theme.timelineListStyleRef);
-        const int32_t indent = styleManager.Px(24);
+        const ID bodyID = app.idManager.AllocateDynamicID("body");
+        app.BeginArea(bodyID, GetStyles(app, context).timelineBodyStyleRef, LayoutOverride{}.FlexGrow(1));
+        app.BeginVertical(app.idManager.AllocateDynamicID("list"), GetStyles(app, context).timelineListStyleRef);
+        const int32_t indent = app.styleManager.Px(24);
         for (const int t : rows)
         {
             const TimelineTrack& track = view.data.tracks[size_t(t)];
@@ -706,24 +706,24 @@ namespace tachyon
             const ID trackID = track.stableID;
             const ID rowID = IDManager::ScopedID(id, trackID);
             const bool locked = IsTrackLocked(view.data, t);
-            const ElementState rowState = guiStateManager.GetCurrentState(rowID)
+            const ElementState rowState = app.guiStateManager.GetCurrentState(rowID)
                                         | (view.state.selectedTrack == trackID ? ElementState::Selected : ElementState::None);
             EventHandler rowHandler;
             if (!disabled)
-                rowHandler = [this, v, trackID, lanesID](ElementEvent&& event) -> bool {
+                rowHandler = [&app, v, trackID, lanesID](ElementEvent&& event) -> bool {
                     if (event.type != EventType::MouseDown || !event.state.LeftPressed())
                         return false;
                     v.state.selectedTrack = trackID;
-                    TakeFocus(guiStateManager, lanesID);
+                    TakeFocus(app.guiStateManager, lanesID);
                     return true;
                 };
-            RegisterElement(Element{ .id = rowID, .eventHandler = std::move(rowHandler), .styleRef = theme.timelineRowStyleRef,
+            app.RegisterElement(Element{ .id = rowID, .eventHandler = std::move(rowHandler), .styleRef = GetStyles(app, context).timelineRowStyleRef,
                                      .flags = ElementFlags::PropagatesDescendantState, .state = rowState },
                             LayoutOverride{}.Height(Pixels{ rowHeight }));
-            VERIFY(elementStorage.BeginChildren());
-            [[maybe_unused]] const bool inRow = idManager.PushParent(rowID);
+            VERIFY(app.elementStorage.BeginChildren());
+            [[maybe_unused]] const bool inRow = app.idManager.PushParent(rowID);
             if (track.depth > 0)
-                RegisterElement(Element{ .id = idManager.AllocateDynamicID("indent"), .styleRef = theme.emptyHorzStyleRef,
+                app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("indent"), .styleRef = app.theme.emptyHorzStyleRef,
                                          .flags = ElementFlags::NoInput }, LayoutOverride{}.Width(Pixels{ indent * track.depth }).FlexGrow(0));
 
             // A change to this track, as an edit: what it was and what it'll be.
@@ -739,66 +739,66 @@ namespace tachyon
             {
                 case TimelineTrackKind::Group:
                 {
-                    Button(idManager.AllocateDynamicID("chevron"),
-                           GUIContent(track.expanded ? theme.treeArrowDown : theme.treeArrowRight, {}, track.expanded ? "Collapse" : "Expand"),
+                    app.Button(app.idManager.AllocateDynamicID("chevron"),
+                           GUIContent(track.expanded ? app.theme.treeArrowDown : app.theme.treeArrowRight, {}, track.expanded ? "Collapse" : "Expand"),
                            [v, t] { if (t < (int)v.data.tracks.size()) v.data.tracks[size_t(t)].expanded = !v.data.tracks[size_t(t)].expanded; },
-                           theme.timelineChevronStyleRef);
+                           GetStyles(app, context).timelineChevronStyleRef);
                     const VisualColorStyleIndex chip = track.color.a > 0.0f
-                        ? AppColorStyle(idManager.AllocateDynamicID("chip-color"), track.color) : VisualColorStyleIndex{};
-                    RegisterElement(Element{ .id = idManager.AllocateDynamicID("chip"), .styleRef = theme.timelineChipStyleRef,
+                        ? app.AppColorStyle(app.idManager.AllocateDynamicID("chip-color"), track.color) : VisualColorStyleIndex{};
+                    app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("chip"), .styleRef = GetStyles(app, context).timelineChipStyleRef,
                                              .flags = ElementFlags::NoInput, .colorStyleIndex = chip }, LayoutOverride{});
-                    Text(idManager.AllocateDynamicID("name"), track.name, theme.timelineGroupNameStyleRef);
-                    Button(idManager.AllocateDynamicID("eye"),
-                           GUIContent(track.visible ? theme.timelineEyeIcon : theme.timelineEyeOffIcon, {}, track.visible ? "Hide" : "Show"),
-                           changeTrack([](TimelineTrack& to) { to.visible = !to.visible; }), theme.timelineRowButtonStyleRef);
-                    Button(idManager.AllocateDynamicID("lock"),
-                           GUIContent(track.locked ? theme.timelineLockIcon : theme.timelineUnlockIcon, {}, track.locked ? "Unlock" : "Lock"),
-                           changeTrack([](TimelineTrack& to) { to.locked = !to.locked; }), theme.timelineRowButtonStyleRef);
+                    app.Text(app.idManager.AllocateDynamicID("name"), track.name, GetStyles(app, context).timelineGroupNameStyleRef);
+                    app.Button(app.idManager.AllocateDynamicID("eye"),
+                           GUIContent(track.visible ? app.theme.timelineEyeIcon : app.theme.timelineEyeOffIcon, {}, track.visible ? "Hide" : "Show"),
+                           changeTrack([](TimelineTrack& to) { to.visible = !to.visible; }), app.theme.timelineRowButtonStyleRef);
+                    app.Button(app.idManager.AllocateDynamicID("lock"),
+                           GUIContent(track.locked ? GetStyles(app, context).timelineLockIcon : GetStyles(app, context).timelineUnlockIcon, {}, track.locked ? "Unlock" : "Lock"),
+                           changeTrack([](TimelineTrack& to) { to.locked = !to.locked; }), app.theme.timelineRowButtonStyleRef);
                     break;
                 }
                 case TimelineTrackKind::Property:
                 {
-                    Text(idManager.AllocateDynamicID("name"), track.name, theme.timelineTrackNameStyleRef);
-                    if (locked) BeginDisabled();
-                    Button(idManager.AllocateDynamicID("key"), GUIContent(theme.timelineKeyIcon, {}, "Key at the playhead"),
-                           [this, v, t] { (void)CommitNewKey(idManager, v, t, v.data.playback.time); },
-                           theme.timelineRowButtonStyleRef);
-                    if (locked) EndDisabled();
+                    app.Text(app.idManager.AllocateDynamicID("name"), track.name, GetStyles(app, context).timelineTrackNameStyleRef);
+                    if (locked) app.BeginDisabled();
+                    app.Button(app.idManager.AllocateDynamicID("key"), GUIContent(GetStyles(app, context).timelineKeyIcon, {}, "Key at the playhead"),
+                           [&app, v, t] { (void)CommitNewKey(app.idManager, v, t, v.data.playback.time); },
+                           app.theme.timelineRowButtonStyleRef);
+                    if (locked) app.EndDisabled();
                     break;
                 }
                 case TimelineTrackKind::Audio:
                 {
-                    const ID nameID = idManager.AllocateDynamicID("name");
-                    RegisterElement(Element{ .id = nameID,
-                                             .textID = textSystem->RegisterText(nameID, theme.timelineAudioIcon, track.name, theme.timelineTrackNameStyleRef, ElementState::None),
-                                             .styleRef = theme.timelineTrackNameStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
-                    Toggle(idManager.AllocateDynamicID("mute"), track.muted, GUIContent("M", "Mute"),
-                           [changeTrack](bool) { changeTrack([](TimelineTrack& to) { to.muted = !to.muted; })(); }, theme.timelineMuteStyleRef);
-                    Toggle(idManager.AllocateDynamicID("solo"), track.solo, GUIContent("S", "Solo"),
-                           [changeTrack](bool) { changeTrack([](TimelineTrack& to) { to.solo = !to.solo; })(); }, theme.timelineSoloStyleRef);
+                    const ID nameID = app.idManager.AllocateDynamicID("name");
+                    app.RegisterElement(Element{ .id = nameID,
+                                             .textID = app.textSystem->RegisterText(nameID, GetStyles(app, context).timelineAudioIcon, track.name, GetStyles(app, context).timelineTrackNameStyleRef, ElementState::None),
+                                             .styleRef = GetStyles(app, context).timelineTrackNameStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
+                    app.Toggle(app.idManager.AllocateDynamicID("mute"), track.muted, GUIContent("M", "Mute"),
+                           [changeTrack](bool) { changeTrack([](TimelineTrack& to) { to.muted = !to.muted; })(); }, GetStyles(app, context).timelineMuteStyleRef);
+                    app.Toggle(app.idManager.AllocateDynamicID("solo"), track.solo, GUIContent("S", "Solo"),
+                           [changeTrack](bool) { changeTrack([](TimelineTrack& to) { to.solo = !to.solo; })(); }, GetStyles(app, context).timelineSoloStyleRef);
                     break;
                 }
                 case TimelineTrackKind::Events:
                 {
-                    const ID nameID = idManager.AllocateDynamicID("name");
-                    RegisterElement(Element{ .id = nameID,
-                                             .textID = textSystem->RegisterText(nameID, theme.timelineEventsIcon, track.name, theme.timelineTrackNameStyleRef, ElementState::None),
-                                             .styleRef = theme.timelineTrackNameStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
+                    const ID nameID = app.idManager.AllocateDynamicID("name");
+                    app.RegisterElement(Element{ .id = nameID,
+                                             .textID = app.textSystem->RegisterText(nameID, GetStyles(app, context).timelineEventsIcon, track.name, GetStyles(app, context).timelineTrackNameStyleRef, ElementState::None),
+                                             .styleRef = GetStyles(app, context).timelineTrackNameStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
                     break;
                 }
             }
             if (inRow)
-                (void)idManager.PopParent();
-            VERIFY(elementStorage.EndChildren());
-            if (view.state.onTrackContextMenu && BeginContextMenu(rowID))
+                (void)app.idManager.PopParent();
+            VERIFY(app.elementStorage.EndChildren());
+            if (view.state.onTrackContextMenu && app.BeginContextMenu(rowID))
             {
                 v.state.selectedTrack = trackID;
                 view.state.onTrackContextMenu(t);
             }
             if (view.state.onTrackContextMenu)
-                EndContextMenu();
+                app.EndContextMenu();
         }
-        EndVertical();
+        app.EndVertical();
 
         // The event names, for the draw.
         struct EventLabel { int row; float time; TextID text; int2 size; bool selected; };
@@ -806,25 +806,25 @@ namespace tachyon
         // Where each label is beside its event's line, for the lanes to take it as the event.
         struct LabelSpan { int track; ID event; float time; int32_t from, to; };
         std::vector<LabelSpan> labelSpans;
-        const int32_t labelFrom = std::max(1, styleManager.Px(2)) + styleManager.Px(4), labelPad = 2 * styleManager.Px(5);
+        const int32_t labelFrom = std::max(1, app.styleManager.Px(2)) + app.styleManager.Px(4), labelPad = 2 * app.styleManager.Px(5);
         for (int r = 0; r < (int)rows.size(); ++r)
         {
             const TimelineTrack& track = view.data.tracks[size_t(rows[size_t(r)])];
             if (track.kind != TimelineTrackKind::Events)
                 continue;
-            [[maybe_unused]] const bool inTrack = idManager.PushParent(IDManager::ScopedID(id, track.stableID));
-            const ID labelsID = track.events.empty() ? ID::Invalid() : idManager.AllocateRangedID(uint32_t(track.events.size()), "events");
+            [[maybe_unused]] const bool inTrack = app.idManager.PushParent(IDManager::ScopedID(id, track.stableID));
+            const ID labelsID = track.events.empty() ? ID::Invalid() : app.idManager.AllocateRangedID(uint32_t(track.events.size()), "events");
             for (size_t e = 0; e < track.events.size(); ++e)
             {
                 const TimelineEvent& event = track.events[e];
-                const TextID text = textSystem->RegisterText(idManager.GetSubID(labelsID, uint32_t(e)), event.name,
-                                                             theme.timelineEventLabelStyleRef, ElementState::None);
-                const TextMeasurement m = textSystem->MeasureText(text, TextWrapContext{});
+                const TextID text = app.textSystem->RegisterText(app.idManager.GetSubID(labelsID, uint32_t(e)), event.name,
+                                                             GetStyles(app, context).timelineEventLabelStyleRef, ElementState::None);
+                const TextMeasurement m = app.textSystem->MeasureText(text, TextWrapContext{});
                 eventLabels.push_back({ r, event.time, text, { m.maxWidth, m.maxHeight }, view.state.selectedKeys.contains(event.stableID) });
                 labelSpans.push_back({ rows[size_t(r)], event.stableID, event.time, labelFrom, labelFrom + m.maxWidth + labelPad });
             }
             if (inTrack)
-                (void)idManager.PopParent();
+                (void)app.idManager.PopParent();
         }
 
         // The lanes: keys, clips and events by row. A press on a key selects it and drags
@@ -832,13 +832,13 @@ namespace tachyon
         EventHandler lanesHandler;
         if (!disabled)
         {
-            GUIStateManager& gsm = guiStateManager;
-            const ElementStorage& es = elementStorage;
-            const float reach = float(styleManager.Px(6));
-            const int32_t dragDistance = styleManager.Px(kDragStartDistance);
-            const float edgeReach = float(styleManager.Px(5));
-            lanesHandler = [this, &gsm, &es, v, rows, rowHeight, reach, edgeReach, dragDistance, bodyID, playbackChanged, labelSpans,
-                            wheelMode = GetWheelMode()](ElementEvent&& event) -> bool
+            GUIStateManager& gsm = app.guiStateManager;
+            const ElementStorage& es = app.elementStorage;
+            const float reach = float(app.styleManager.Px(6));
+            const int32_t dragDistance = app.styleManager.Px(kDragStartDistance);
+            const float edgeReach = float(app.styleManager.Px(5));
+            lanesHandler = [&app, &gsm, &es, v, rows, rowHeight, reach, edgeReach, dragDistance, bodyID, playbackChanged, labelSpans,
+                            wheelMode = app.GetWheelMode()](ElementEvent&& event) -> bool
             {
                 if (event.rect == nullptr)
                     return false;
@@ -1123,7 +1123,7 @@ namespace tachyon
                             {
                                 for (int t = 0; t < (int)v.data.tracks.size(); ++t)
                                     if (v.data.tracks[size_t(t)].stableID == v.state.selectedTrack)
-                                        (void)CommitNewKey(idManager, v, t, v.data.playback.time);
+                                        (void)CommitNewKey(app.idManager, v, t, v.data.playback.time);
                                 return true;
                             }
                             case KeyCode::KeyI: case KeyCode::KeyO:
@@ -1171,20 +1171,20 @@ namespace tachyon
             };
         }
         const int lanesHeight = rowHeight * std::max(1, (int)rows.size());
-        const ElementRef lanesRef = RegisterControl(
-            Element{ .id = lanesID, .eventHandler = std::move(lanesHandler), .styleRef = theme.timelineLanesStyleRef,
+        const ElementRef lanesRef = app.RegisterControl(
+            Element{ .id = lanesID, .eventHandler = std::move(lanesHandler), .styleRef = GetStyles(app, context).timelineLanesStyleRef,
                      .flags = view.data.playback.playing ? ElementFlags::Animated : ElementFlags::None,
-                     .state = guiStateManager.GetCurrentState(lanesID) },
+                     .state = app.guiStateManager.GetCurrentState(lanesID) },
             LayoutOverride{}.MinHeight(Pixels{ lanesHeight }).FlexGrow(1));
-        VERIFY(elementStorage.AddPostLayout(lanesRef, [v](PostLayoutContext& ctx) { v.state.lanesWidth = ctx.ElementInnerRect().w; }));
+        VERIFY(app.elementStorage.AddPostLayout(lanesRef, [v](PostLayoutContext& ctx) { v.state.lanesWidth = ctx.ElementInnerRect().w; }));
 
         // The lanes' menu: on a key or event, delete it (the selection, when it's in it); on a
         // lane, a key there, the playhead there, select all.
-        if (!disabled && BeginContextMenu(lanesID))
+        if (!disabled && app.BeginContextMenu(lanesID))
         {
-            if (view.state.menuOpening != ContextMenuOpenings())
+            if (view.state.menuOpening != app.ContextMenuOpenings())
             {
-                view.state.menuOpening = ContextMenuOpenings();
+                view.state.menuOpening = app.ContextMenuOpenings();
                 if (!view.state.menuByPointer)
                 {
                     // From the keyboard: the selection, or the selected track at the playhead.
@@ -1205,7 +1205,7 @@ namespace tachyon
                     for (const TimelineEvent& e : tr.events)
                         isEvent |= e.stableID == view.state.menuKeys[0];
                 const std::string label = count > 1 ? std::format("Delete {} keys", count) : isEvent ? "Delete event" : "Delete key";
-                MenuItem(label, CommandManager::FormatShortcut(KeyCode::Delete, KeyModifier::None), [v] { CommitTimelineEdit(v.data, DeleteSelectedKeysEdit(v)); });
+                app.MenuItem(label, CommandManager::FormatShortcut(KeyCode::Delete, KeyModifier::None), [v] { CommitTimelineEdit(v.data, DeleteSelectedKeysEdit(v)); });
             }
             else
             {
@@ -1213,20 +1213,20 @@ namespace tachyon
                 if (t >= 0 && t < (int)view.data.tracks.size() && view.data.tracks[size_t(t)].kind == TimelineTrackKind::Property)
                 {
                     const bool locked = IsTrackLocked(view.data, t);   // shown, but it can't add one
-                    if (locked) BeginDisabled();
-                    MenuItem("Add key", [this, v, t] {
-                        if (const ID keyID = CommitNewKey(idManager, v, t, v.state.menuTime); keyID != ID::Invalid())
+                    if (locked) app.BeginDisabled();
+                    app.MenuItem("Add key", [&app, v, t] {
+                        if (const ID keyID = CommitNewKey(app.idManager, v, t, v.state.menuTime); keyID != ID::Invalid())
                             v.state.selectedKeys = { keyID };
                     });
-                    if (locked) EndDisabled();
+                    if (locked) app.EndDisabled();
                 }
-                MenuItem("Move playhead here", [v, playbackChanged] {
+                app.MenuItem("Move playhead here", [v, playbackChanged] {
                     v.data.playback.time = std::clamp(SnappedTime(v, v.state.menuTime), 0.0f, LengthOf(v));
                     v.data.playback.playing = false;
                     playbackChanged();
                 });
-                MenuSeparator();
-                MenuItem("Select all", CommandManager::FormatShortcut(KeyCode::KeyA, KeyModifier::Control), [v] {
+                app.MenuSeparator();
+                app.MenuItem("Select all", CommandManager::FormatShortcut(KeyCode::KeyA, KeyModifier::Control), [v] {
                     for (const TimelineTrack& tr : v.data.tracks)
                     {
                         for (const TimelineKey& key : tr.keys) v.state.selectedKeys.insert(key.stableID);
@@ -1236,7 +1236,7 @@ namespace tachyon
             }
         }
         if (!disabled)
-            EndContextMenu();
+            app.EndContextMenu();
         {
             // What the draw needs, by row: the track, whether it's selected, its keys.
             struct RowDraw
@@ -1252,7 +1252,7 @@ namespace tachyon
             };
             std::vector<RowDraw> drawn;
             drawn.reserve(rows.size());
-            const bool lanesHovered = (guiStateManager.GetCurrentState(lanesID) & ElementState::Hover) != ElementState::None;
+            const bool lanesHovered = (app.guiStateManager.GetCurrentState(lanesID) & ElementState::Hover) != ElementState::None;
             const TimelineViewState::LaneHover laneHover = view.state.hover.Shown(lanesHovered);
             for (const int t : rows)
             {
@@ -1273,7 +1273,7 @@ namespace tachyon
             const int boxR0 = std::min(view.state.boxFromRow, view.state.boxToRow), boxR1 = std::max(view.state.boxFromRow, view.state.boxToRow);
             const TimelineRange loop = view.data.loopRange;
             const float time = view.data.playback.time;
-            const GUITheme& th = theme;
+            const Styles& th = GetStyles(app, context);
             const VisualBoxStyleIndex laneSelected = th.timelineLaneSelectedStyleRef.visualBoxStyleIndex, rowLine = th.timelineRowLineStyleRef.visualBoxStyleIndex;
             const VisualBoxStyleIndex outside = th.timelineOutsideStyleRef.visualBoxStyleIndex, clipBox = th.timelineClipStyleRef.visualBoxStyleIndex;
             const VisualBoxStyleIndex clipEdge = th.timelineLoopEdgeStyleRef.visualBoxStyleIndex;
@@ -1281,12 +1281,12 @@ namespace tachyon
             const VisualBoxStyleIndex selectedLine = th.timelinePlayheadStyleRef.visualBoxStyleIndex, boxStyle = th.timelineBoxSelectStyleRef.visualBoxStyleIndex;
             const VisualColorStyleIndex keyFill = th.timelineKeyColor, keyEdge = th.timelineKeyEdgeColor, keySelected = th.timelineKeySelectedColor,
                                         keySelectedEdge = th.timelineKeySelectedEdgeColor, summary = th.timelineSummaryKeyColor, wave = th.timelineWaveColor;
-            const float keyHalf = float(styleManager.Px(10)) * 0.7071f, selectedHalf = float(styleManager.Px(11)) * 0.7071f;
-            const float summaryHalf = float(styleManager.Px(8)) * 0.7071f, edgeWidth = float(std::max(1, styleManager.Px(1))) * 1.4142f;
-            const float hoverGrow = float(std::max(1, styleManager.Px(2))) * 0.7071f;   // a hovered diamond, 2px larger across
-            const int32_t px1 = std::max(1, styleManager.Px(1)), px2 = std::max(1, styleManager.Px(2)), px3 = styleManager.Px(3), px4 = styleManager.Px(4);
-            const int32_t px5 = styleManager.Px(5), barGap = std::max(1, styleManager.Px(1)), barWidth = std::max(1, styleManager.Px(2));
-            VERIFY(elementStorage.AddCustomDraw(lanesRef, [=](CustomDrawContext& ctx)
+            const float keyHalf = float(app.styleManager.Px(10)) * 0.7071f, selectedHalf = float(app.styleManager.Px(11)) * 0.7071f;
+            const float summaryHalf = float(app.styleManager.Px(8)) * 0.7071f, edgeWidth = float(std::max(1, app.styleManager.Px(1))) * 1.4142f;
+            const float hoverGrow = float(std::max(1, app.styleManager.Px(2))) * 0.7071f;   // a hovered diamond, 2px larger across
+            const int32_t px1 = std::max(1, app.styleManager.Px(1)), px2 = std::max(1, app.styleManager.Px(2)), px3 = app.styleManager.Px(3), px4 = app.styleManager.Px(4);
+            const int32_t px5 = app.styleManager.Px(5), barGap = std::max(1, app.styleManager.Px(1)), barWidth = std::max(1, app.styleManager.Px(2));
+            VERIFY(app.elementStorage.AddCustomDraw(lanesRef, [=](CustomDrawContext& ctx)
             {
                 const IntRect outer = ctx.ElementRect(), inner = ctx.ElementInnerRect();
                 const Geometry g{ range, float(inner.x), float(inner.w) };
@@ -1381,15 +1381,15 @@ namespace tachyon
                     ctx.RenderBox(IntRect{ int32_t(g.XAt(time)), outer.y, px1, outer.h }, outer, selectedLine);
             }));
         }
-        EndArea();
+        app.EndArea();
 
         // ---- The scroll bar: the part in view, along the whole ----------------------
-        const ID scrollID = idManager.AllocateDynamicID("scroll");
+        const ID scrollID = app.idManager.AllocateDynamicID("scroll");
         EventHandler scrollHandler;
         if (!disabled)
         {
-            const ElementStorage& es = elementStorage;
-            GUIStateManager& gsm = guiStateManager;
+            const ElementStorage& es = app.elementStorage;
+            GUIStateManager& gsm = app.guiStateManager;
             scrollHandler = [&gsm, &es, v](ElementEvent&& event) -> bool
             {
                 if (event.rect == nullptr)
@@ -1429,16 +1429,16 @@ namespace tachyon
                 }
             };
         }
-        const ElementRef scrollRef = RegisterElement(
-            Element{ .id = scrollID, .eventHandler = std::move(scrollHandler), .styleRef = theme.timelineScrollStyleRef },
+        const ElementRef scrollRef = app.RegisterElement(
+            Element{ .id = scrollID, .eventHandler = std::move(scrollHandler), .styleRef = GetStyles(app, context).timelineScrollStyleRef },
             LayoutOverride{});
         {
-            const VisualBoxStyleIndex thumb = theme.timelineScrollThumbStyleRef.visualBoxStyleIndex;
-            const int32_t thick = styleManager.Px(6);
+            const VisualBoxStyleIndex thumb = GetStyles(app, context).timelineScrollThumbStyleRef.visualBoxStyleIndex;
+            const int32_t thick = app.styleManager.Px(6);
             // A press anywhere on the bar takes the thumb, so it lights up while the bar is hovered.
-            const ElementState thumbState = view.state.pan.IsHeld() || (guiStateManager.GetCurrentState(scrollID) & ElementState::Hover) != ElementState::None
+            const ElementState thumbState = view.state.pan.IsHeld() || (app.guiStateManager.GetCurrentState(scrollID) & ElementState::Hover) != ElementState::None
                                           ? ElementState::Hover : ElementState::None;
-            VERIFY(elementStorage.AddCustomDraw(scrollRef, [=](CustomDrawContext& ctx)
+            VERIFY(app.elementStorage.AddCustomDraw(scrollRef, [=](CustomDrawContext& ctx)
             {
                 const IntRect inner = ctx.ElementInnerRect();
                 if (length <= 0.0f || inner.w <= 0)
@@ -1450,7 +1450,7 @@ namespace tachyon
         }
 
         if (pushed)
-            (void)idManager.PopParent();
-        EndVertical();
+            (void)app.idManager.PopParent();
+        app.EndVertical();
     }
 }

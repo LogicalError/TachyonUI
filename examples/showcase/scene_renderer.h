@@ -40,24 +40,24 @@ namespace tachyon
         /// Draws the grid and `objects` into the viewport's image; `selected` lighter. Makes
         /// its pipelines and meshes the first time, on `vk`'s device; they go when it's cleaned up.
         void Render(vulkan::VulkanGraphicsContext& vk, const vulkan::VulkanSceneRender& target,
-                    const ViewportRenderContext& ctx, std::span<const SceneObject> objects, int selected);
+                    const app_controls::ViewportRenderContext& ctx, std::span<const SceneObject> objects, int selected);
 #endif
 #if TACHYON_D3D12
         /// As above on Direct3D 12, on the device of the scene's command list. Its objects
         /// stay until ReleaseD3D12.
-        void Render(const d3d12::D3D12SceneRender& target, const ViewportRenderContext& ctx,
+        void Render(const d3d12::D3D12SceneRender& target, const app_controls::ViewportRenderContext& ctx,
                     std::span<const SceneObject> objects, int selected);
 #endif
 #if TACHYON_SDLGPU
         /// As above on SDL GPU, on the scene's device: its upload in a copy pass of the scene's
         /// command buffer the first time, then a render pass. Its objects stay until ReleaseSDLGPU.
-        void Render(const sdlgpu::SDLGPUSceneRender& target, const ViewportRenderContext& ctx,
+        void Render(const sdlgpu::SDLGPUSceneRender& target, const app_controls::ViewportRenderContext& ctx,
                     std::span<const SceneObject> objects, int selected);
 #endif
 #if TACHYON_METAL
         /// As above on Metal, with the scene's encoder, on its command buffer's device. Its
         /// objects stay until ReleaseMetal.
-        void Render(const metal::MetalSceneRender& target, const ViewportRenderContext& ctx,
+        void Render(const metal::MetalSceneRender& target, const app_controls::ViewportRenderContext& ctx,
                     std::span<const SceneObject> objects, int selected);
 #endif
         /// Lets go of the Direct3D 12 objects. Call once the GPU is done with them, before the
@@ -84,7 +84,7 @@ namespace tachyon
         /// The scene's draws in order, for either API: `use(lines)` picks the lines' pipeline or
         /// the shapes', `draw(range, mvp, color, light)` draws a range of vertices.
         template <class Use, class Draw>
-        void Walk(const ViewportRenderContext& ctx, std::span<const SceneObject> objects, int selected, Use&& use, Draw&& draw) const;
+        void Walk(const app_controls::ViewportRenderContext& ctx, std::span<const SceneObject> objects, int selected, Use&& use, Draw&& draw) const;
 
         bool m_created = false;
         bool m_failed  = false;

@@ -2,6 +2,7 @@
 
 #include <gui_controls/gui_application.h>
 #include <gui_dialogs/gui_dialogs.h>
+#include <app_controls/gui_app_controls.h>
 #include <gui_controls/controls_toolbar_dock.h>
 #include <gui_core/input/gui_pointer_drag.h>
 
@@ -20,8 +21,7 @@
 namespace tachyon
 {
     enum class CommandMode : uint32_t;
-    struct FileEntry;
-    class  MemoryFileSystem;
+    namespace app_controls { struct FileEntry; class MemoryFileSystem; }
     // Each panel's own view (panel_*.cpp): two panels of a kind don't share it.
     struct FilesPanel;
     struct HierarchyPanel;
@@ -326,7 +326,7 @@ namespace tachyon
         uint64_t         ProgressLook();
         // The timeline editor demo: its tracks, set up the first time it's drawn. Each Timeline
         // panel shows them with a view of its own.
-        TimelineData     animation;
+        app_controls::TimelineData     animation;
         bool             animationSeeded = false;
         /// The Curves panels' curves: the animated sphere's, their playhead the timeline's.
         CurveData        animationCurves;
@@ -747,6 +747,8 @@ namespace tachyon
         void OnGUI() override;
         /// The dialogs' state: toasts, message dialogs, progress.
         dialogs::Context dialogContext;
+        /// The app-level controls' state: the timeline and the viewport.
+        app_controls::Context controlsContext;
 
     private:
         // Settings pages (panel_settings.cpp). InitSettingsPages() runs once after
@@ -777,7 +779,7 @@ namespace tachyon
         // Dock-panel body renderers (one per panel_*.cpp), called each frame
         // while the panel is the active tab.
         void RenderReorderablePanel(ReorderablePanel& panel);
-        void RenderTimelinePanel(TimelineViewState& view);
+        void RenderTimelinePanel(app_controls::TimelineViewState& view);
         void RenderCurvesPanel(CurveViewState& view);
         void RenderSketchPanel(SketchPanel& panel);
         void EraseSketchAt(float2 at, float radius);
@@ -792,7 +794,7 @@ namespace tachyon
         /// history.
         void SeedAnimation();
         /// A Timeline panel's view of the tracks: its first selection, "+" and the rows' menu.
-        void SetUpTimelineView(TimelineViewState& view);
+        void SetUpTimelineView(app_controls::TimelineViewState& view);
         /// The Curves panel's channels: the sphere's position, rotation and scale.
         void SeedAnimationCurves();
         /// The Inspector's curves: a falloff, and a color's channels; their edits on the undo history.
@@ -978,7 +980,7 @@ namespace tachyon
         IconID FileIcon(const FilesPanel& panel, std::string_view name, bool isFolder, bool open = false);
         /// The folder tree's folder icon, open or closed.
         IconID TreeFolderIcon(bool open) const;
-        IconID FileIcon(const FilesPanel& panel, const FileEntry& file, bool open = false);
+        IconID FileIcon(const FilesPanel& panel, const app_controls::FileEntry& file, bool open = false);
 
         // Build/tear down panel data; wired into CreatePanel's onEnable/onDisable.
         void EnableHierarchyPanel(HierarchyPanel& panel);
@@ -991,7 +993,7 @@ namespace tachyon
         std::vector<std::weak_ptr<FilesPanel>> m_filesPanels;
         // What every Files panel shows, and what every Hierarchy panel shows: made by the first
         // one to show, kept while any of them is open.
-        std::weak_ptr<MemoryFileSystem> m_files;
+        std::weak_ptr<app_controls::MemoryFileSystem> m_files;
         std::weak_ptr<HierarchyScene>   m_hierarchyScene;
         // The Viewport panels made, whose torn-off toolbars are emitted each frame.
         std::vector<std::weak_ptr<ViewportPanel>> m_viewportPanels;

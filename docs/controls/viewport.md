@@ -1,5 +1,21 @@
 # Viewport
 
+> **Example code, not the library.** `Viewport` is in `examples/app_controls`, a small library
+> the showcase links (`tachyon_app_controls`), in namespace `tachyon::app_controls`. It shows
+> how an app writes controls of its own on the library's public API. Copy it into your app, or
+> use it as a model.
+>
+> - Include `<app_controls/gui_app_controls.h>`, and add `themes/app_controls.css` to your
+>   style files, after `styles.css`, for its styles.
+> - Keep an `app_controls::Context` in your app class and pass it after the app:
+>
+>   ```cpp
+>   app_controls::Context controlsContext;   // a member
+>
+>   const std::string_view styleFiles[] = { "styles.css", "app_controls.css" };
+>   SetStyleFiles(styleFiles);   // before Initialize
+>   ```
+
 A 3D view of your scene, as an editor has one: a camera to move round it, and gizmos to move,
 rotate and scale the selected object.
 
@@ -13,7 +29,7 @@ rotate and scale the selected object.
 ## Viewport
 
 ```cpp
-bool Viewport(ID id, ViewportView& view, LayoutOverride&& constraints = {});
+bool Viewport(GUIApplication& app, Context& context, ID id, ViewportView& view, LayoutOverride&& constraints = {});
 ```
 
 - Give it room: it fills what it's given, at least 120 pixels each way.
@@ -26,7 +42,7 @@ ViewportView scene;   // a member
 scene.onRender = [this](const ViewportRenderContext& ctx) { DrawScene(ctx); };
 scene.onClick  = [this](const Ray& ray, KeyModifier) { SelectObjectUnder(ray); };
 
-Viewport(idManager.AllocateDynamicID("scene"), scene, LayoutOverride{}.FlexGrow(1));
+app_controls::Viewport(*this, controlsContext, idManager.AllocateDynamicID("scene"), scene, LayoutOverride{}.FlexGrow(1));
 ```
 
 ## Drawing your scene

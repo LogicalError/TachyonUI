@@ -32,8 +32,8 @@ namespace tachyon
     struct ViewportPanel
     {
         Application* app = nullptr;   // its IDs come from it, and go back to it
-        ViewportView view;
-        ViewportTransform shownSelection;   // the picked shape's transform as this view last had it
+        app_controls::ViewportView view;
+        app_controls::ViewportTransform shownSelection;   // the picked shape's transform as this view last had it
 
         ViewMode viewMode    = ViewMode::Default;
         bool     showGrid    = true;
@@ -76,7 +76,7 @@ namespace tachyon
         if (!sceneObjects.empty())
             return;
         auto place = [](float3 at, float scale = 1.0f) {
-            return ViewportTransform{ .position = at, .scale = { scale, scale, scale } };
+            return app_controls::ViewportTransform{ .position = at, .scale = { scale, scale, scale } };
         };
         sceneObjects = {
             { "Cube",   SceneMesh::Cube,   place({ -1.8f, 0.5f, 0.0f }),        { 0.42f, 0.61f, 1.00f, 1 } },
@@ -98,7 +98,7 @@ namespace tachyon
         // another view, by undo, or another shape picked).
         void SyncSelection(ViewportPanel& panel, std::vector<SceneObject>& objects, int selected)
         {
-            ViewportView& view = panel.view;
+            app_controls::ViewportView& view = panel.view;
             view.hasSelection = selected >= 0 && selected < int(objects.size());
             if (!view.hasSelection)
                 return;
@@ -117,14 +117,14 @@ namespace tachyon
         SeedScene();
         auto panel = std::make_shared<ViewportPanel>();
         panel->app = this;
-        ViewportView& view = panel->view;
+        app_controls::ViewportView& view = panel->view;
         view.camera.target   = { 0.0f, 0.6f, 0.0f };
         view.camera.distance = 7.0f;
         view.showTools = false;   // the toolbar dock's Tools set view.tool
         ViewportPanel* const self = panel.get();
 
         // The app draws its scene: the viewport hands it a command buffer, ready to draw into.
-        view.onRender = [this, self](const ViewportRenderContext& ctx) {
+        view.onRender = [this, self](const app_controls::ViewportRenderContext& ctx) {
             // The picked shape where this view's gizmo has it now, this frame's drag included.
             SyncSelection(*self, sceneObjects, sceneSelected);
 #if TACHYON_VULKAN
@@ -149,10 +149,10 @@ namespace tachyon
         // A click picks the shape under it; on nothing it lets go of the selection.
         view.onClick = [this](const Ray& ray, KeyModifier) { SelectSceneObject(PickSceneObject(sceneObjects, ray)); };
         // A gizmo's drag moves the shape, on the undo history.
-        view.onEdit = [this, self](const ViewportEdit& edit) {
+        view.onEdit = [this, self](const app_controls::ViewportEdit& edit) {
             SyncSelection(*self, sceneObjects, sceneSelected);
             const int index = sceneSelected;
-            auto apply = [this, index](const ViewportTransform& t) {
+            auto apply = [this, index](const app_controls::ViewportTransform& t) {
                 if (index >= 0 && index < (int)sceneObjects.size())
                     sceneObjects[size_t(index)].transform = t;
             };
@@ -172,7 +172,7 @@ namespace tachyon
             uint64_t signature = uint64_t(int64_t(sceneSelected));
             for (const SceneObject& object : sceneObjects)
             {
-                const ViewportTransform& t = object.transform;
+                const app_controls::ViewportTransform& t = object.transform;
                 for (const float f : { t.position.x, t.position.y, t.position.z, t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w,
                                        t.scale.x, t.scale.y, t.scale.z })
                     signature = Hash::Combine(signature, uint64_t(std::bit_cast<uint32_t>(f)));
@@ -291,14 +291,14 @@ namespace tachyon
                 .renderBody = [this, self]()
                 {
                     // The view's tool; Q, W, E and R over the view set it too.
-                    ViewportTool& tool = self->view.tool;
-                    Toggle(tool == ViewportTool::Select, showcase.toolSelectIcon, [&tool](bool value) { if (value) tool = ViewportTool::Select; });
+                    app_controls::ViewportTool& tool = self->view.tool;
+                    Toggle(tool == app_controls::ViewportTool::Select, showcase.toolSelectIcon, [&tool](bool value) { if (value) tool = app_controls::ViewportTool::Select; });
                     SetTooltip("Select mode (Q)");
-                    Toggle(tool == ViewportTool::Move,   showcase.toolMoveIcon,   [&tool](bool value) { if (value) tool = ViewportTool::Move;   });
+                    Toggle(tool == app_controls::ViewportTool::Move,   showcase.toolMoveIcon,   [&tool](bool value) { if (value) tool = app_controls::ViewportTool::Move;   });
                     SetTooltip("Move mode (W)");
-                    Toggle(tool == ViewportTool::Rotate, showcase.toolRotateIcon, [&tool](bool value) { if (value) tool = ViewportTool::Rotate; });
+                    Toggle(tool == app_controls::ViewportTool::Rotate, showcase.toolRotateIcon, [&tool](bool value) { if (value) tool = app_controls::ViewportTool::Rotate; });
                     SetTooltip("Rotate mode (E)");
-                    Toggle(tool == ViewportTool::Scale,  showcase.toolScaleIcon,  [&tool](bool value) { if (value) tool = ViewportTool::Scale;  });
+                    Toggle(tool == app_controls::ViewportTool::Scale,  showcase.toolScaleIcon,  [&tool](bool value) { if (value) tool = app_controls::ViewportTool::Scale;  });
                     SetTooltip("Scale mode (R)");
                 }
             });
@@ -368,7 +368,7 @@ namespace tachyon
             {
                 SyncSelection(panel, sceneObjects, sceneSelected);
                 const ID viewportID = idManager.AllocateDynamicID("scene");
-                Viewport(viewportID, panel.view, LayoutOverride{}.FlexGrow(1));
+                app_controls::Viewport(*this, controlsContext, viewportID, panel.view, LayoutOverride{}.FlexGrow(1));
                 // Its width, for the busy bar along its top next frame.
                 if (const ElementRef ref = elementStorage.FindElementRefByID(viewportID); ref.IsValid())
                     VERIFY(elementStorage.AddPostLayout(ref, [&panel](PostLayoutContext& ctx) { panel.width = ctx.ElementRect().w; }));

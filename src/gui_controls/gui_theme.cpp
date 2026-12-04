@@ -163,39 +163,16 @@ namespace tachyon
             windowRestoreIcon  = registerIcon("window-restore",
                 R"(<rect x="4" y="8" width="12" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2"/>)");
             // Playback, as the Graphite timeline draws it; play and pause are filled.
-            timelineStartIcon    = registerIcon("timeline-start", R"(<path d="M19 20 9 12l10-8ZM5 19V5"/>)");
-            timelineStepBackIcon = registerIcon("timeline-step-back", R"(<path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>)");
             timelinePlayIcon     = registerIcon("timeline-play", R"(<path fill="#909090" d="M7 4v16l13-8Z"/>)");
             timelinePauseIcon    = registerIcon("timeline-pause",
                 R"(<rect fill="#909090" x="6" y="4" width="4" height="16" rx="1"/><rect fill="#909090" x="14" y="4" width="4" height="16" rx="1"/>)");
-            timelineStepIcon     = registerIcon("timeline-step", R"(<path d="m13 17 5-5-5-5M6 17l5-5-5-5"/>)");
-            timelineEndIcon      = registerIcon("timeline-end", R"(<path d="M5 4l10 8-10 8ZM19 5v14"/>)");
-            timelineLoopIcon     = registerIcon("timeline-loop",
-                R"(<path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>)");
-            timelinePrevKeyIcon  = registerIcon("timeline-prev-key", R"(<path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>)");
-            timelineNextKeyIcon  = registerIcon("timeline-next-key", R"(<path d="m13 17 5-5-5-5M6 17l5-5-5-5"/>)");
-            timelineSnapIcon     = registerIcon("timeline-snap",
-                R"(<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15M5 8l4 4M12 15l4 4"/>)");
-            timelineZoomOutIcon  = registerIcon("timeline-zoom-out", R"(<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-3.5-3.5M8 11h6"/>)");
-            timelineZoomInIcon   = registerIcon("timeline-zoom-in", R"(<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-3.5-3.5M8 11h6M11 8v6"/>)");
             timelineEyeIcon      = registerIcon("timeline-eye", R"(<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/>)");
             timelineEyeOffIcon   = registerIcon("timeline-eye-off",
                 R"(<path d="M10.7 5.1A10 10 0 0 1 22 12a17 17 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/>)");
-            timelineLockIcon     = registerIcon("timeline-lock", R"(<path d="M5 11h14v10H5ZM7 11V7a5 5 0 0 1 10 0v4"/>)");
-            timelineUnlockIcon   = registerIcon("timeline-unlock", R"(<path d="M5 11h14v10H5ZM7 11V7a5 5 0 0 1 9.9-1"/>)");
-            timelineKeyIcon      = registerIcon("timeline-key", R"(<path d="m12 4 8 8-8 8-8-8Z"/>)");
-            timelineAudioIcon    = registerIcon("timeline-audio", R"(<path d="M11 5 6 9H2v6h4l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>)");
-            timelineEventsIcon   = registerIcon("timeline-events", R"(<path d="M4 22V4M4 4h12l-2 4 2 4H4"/>)");
             curveConstantIcon = registerIcon("curve-constant", R"(<path d="M3 18h6V6h6v12h6"/>)");
             curveLinearIcon   = registerIcon("curve-linear", R"(<path d="M3 18 9 6l6 12 6-12"/>)");
             curveBezierIcon   = registerIcon("curve-bezier", R"(<path d="M3 18c3 0 3-12 6-12s3 12 6 12 3-12 6-12"/>)");
             curveFrameAllIcon = registerIcon("curve-frame-all", R"(<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>)");
-            viewportSelectIcon = registerIcon("viewport-select",
-                R"(<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06Z"/>)");
-            viewportMoveIcon   = registerIcon("viewport-move", R"(<path d="M12 2v20M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M5 9l-3 3 3 3M9 5l3-3 3 3"/>)");
-            viewportRotateIcon = registerIcon("viewport-rotate", R"(<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"/>)");
-            viewportScaleIcon  = registerIcon("viewport-scale",
-                R"(<path d="M5 7v11a1 1 0 0 0 1 1h11M5.3 18.7 11 13"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="5" r="2"/>)");
             linkIcon   = registerIcon("link",
                 R"(<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>)");
             unlinkIcon = registerIcon("unlink",
@@ -284,6 +261,12 @@ namespace tachyon
     {
         const auto it = m_variableValues.find(std::string(name));
         return it != m_variableValues.end() ? &it->second : nullptr;
+    }
+
+    void GUITheme::RegisterDropdownParts(StyleRef trigger, std::string_view cssClass)
+    {
+        const std::string name(cssClass);
+        m_dropdownParts.push_back({ trigger, DropdownParts{ GetStyle(name + "-text"), GetStyle(name + "-arrow") } });
     }
 
     GUITheme::DropdownParts GUITheme::DropdownPartsFor(StyleRef button) const
@@ -468,12 +451,6 @@ namespace tachyon
         if (textSystem)
             textSystem->SetCaretColor(lineColorFromCSS("--caret", color4f{ 0.42f, 0.61f, 1.0f, 1.0f }));
         nanTextColor          = lineColorFromCSS("--warn-text", color4f{ 0.9f, 0.7f, 0.33f, 1.0f });
-        timelineKeyColor             = lineColorFromCSS("--timeline-key", color4f{ 0.79f, 0.81f, 0.85f, 1.0f });
-        timelineKeyEdgeColor         = lineColorFromCSS("--bg-panel", color4f{ 0.07f, 0.08f, 0.09f, 1.0f });
-        timelineKeySelectedColor     = lineColorFromCSS("--accent", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
-        timelineKeySelectedEdgeColor = lineColorFromCSS("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
-        timelineSummaryKeyColor      = lineColorFromCSS("--timeline-summary", color4f{ 0.42f, 0.45f, 0.5f, 1.0f });
-        timelineWaveColor            = lineColorFromCSS("--timeline-wave", color4f{ 0.2f, 0.82f, 0.75f, 0.65f });
         curveGridColor               = lineColorFromCSS("--curve-grid", color4f{ 0.08f, 0.09f, 0.11f, 1.0f });
         curveGridMajorColor          = lineColorFromCSS("--curve-grid-major", color4f{ 0.12f, 0.14f, 0.16f, 1.0f });
         curveZeroColor               = lineColorFromCSS("--curve-zero", color4f{ 0.2f, 0.23f, 0.27f, 1.0f });
@@ -899,26 +876,7 @@ namespace tachyon
         tabCloseStyleRef                  = registerCSS("tab-close");
 
         statusTextMonoStyleRef            = registerCSS("status-text-mono");
-        timelineStyleRef                  = registerCSS("timeline");
-        timelineTransportStyleRef         = registerCSS("timeline-transport");
-        timelineButtonStyleRef            = registerCSS("timeline-button");
-        timelinePlayStyleRef              = registerCSS("timeline-play");
-        timelineLoopStyleRef              = registerCSS("timeline-loop");
-        timelineTimeStyleRef              = registerCSS("timeline-time");
-        timelineTimeCurrentStyleRef       = registerCSS("timeline-time-current");
-        timelineTimeTotalStyleRef         = registerCSS("timeline-time-total");
-        timelineFrameStyleRef             = registerCSS("timeline-frame");
-        timelineScrubberStyleRef          = registerCSS("timeline-scrubber");
-        timelineReadyStyleRef             = registerCSS("timeline-ready");
-        timelineTickStyleRef              = registerCSS("timeline-tick");
-        timelineTickMajorStyleRef         = registerCSS("timeline-tick-major");
-        timelineMarkerStyleRef            = registerCSS("timeline-marker");
-        timelinePlayheadStyleRef          = registerCSS("timeline-playhead");
-        timelineEditorStyleRef            = registerCSS("timeline-editor");
-        timelineToolbarStyleRef           = registerCSS("timeline-toolbar");
-        timelineDividerStyleRef           = registerCSS("timeline-divider");
-        curveFrameAllStyleRef             = registerCSS("curve-frame-all");        timelineFpsStyleRef               = registerCSS("timeline-fps");
-        timelineSnapStyleRef              = registerCSS("timeline-snap");
+        curveFrameAllStyleRef             = registerCSS("curve-frame-all");
         boxSidesLinkStyleRef              = registerCSS("box-sides-link");
         curveFieldStyleRef                = registerCSS("curve-field");
         curveWindowStyleRef               = registerCSS("curve-window");
@@ -946,43 +904,7 @@ namespace tachyon
         plotStyleRef                      = registerCSS("plot");
         plotLabelStyleRef                 = registerCSS("plot-label");
         plotReadoutStyleRef               = registerCSS("plot-readout");
-        viewportStyleRef                  = registerCSS("viewport");
-        viewportToolsStyleRef             = registerCSS("viewport-tools");
-        viewportToolStyleRef              = registerCSS("viewport-tool");
-        viewportAxisLabelStyleRef         = registerCSS("viewport-axis-label");
-        timelineZoomStyleRef              = registerCSS("timeline-zoom");
-        timelineZoomIconStyleRef          = registerCSS("timeline-zoom-icon");
-        timelineHeaderStyleRef            = registerCSS("timeline-header");
-        timelineListHeaderStyleRef        = registerCSS("timeline-list-header");
-        timelineListTitleStyleRef         = registerCSS("timeline-list-title");
-        timelineFilterStyleRef            = registerCSS("timeline-filter");
-        timelineAddTrackStyleRef          = registerCSS("timeline-add-track");
-        timelineBodyStyleRef              = registerCSS("timeline-body");
-        timelineListStyleRef              = registerCSS("timeline-list");
-        timelineRowStyleRef               = registerCSS("timeline-row");
-        timelineChevronStyleRef           = registerCSS("timeline-chevron");
-        timelineChipStyleRef              = registerCSS("timeline-chip");
-        timelineGroupNameStyleRef         = registerCSS("timeline-group-name");
-        timelineTrackNameStyleRef         = registerCSS("timeline-track-name");
         timelineRowButtonStyleRef         = registerCSS("timeline-row-button");
-        timelineMuteStyleRef              = registerCSS("timeline-mute");
-        timelineSoloStyleRef              = registerCSS("timeline-solo");
-        timelineRulerStyleRef             = registerCSS("timeline-ruler");
-        timelineRulerLabelStyleRef        = registerCSS("timeline-ruler-label");
-        timelinePlayheadLabelStyleRef     = registerCSS("timeline-playhead-label");
-        timelineLanesStyleRef             = registerCSS("timeline-lanes");
-        timelineLaneSelectedStyleRef      = registerCSS("timeline-lane-selected");
-        timelineRowLineStyleRef           = registerCSS("timeline-row-line");
-        timelineOutsideStyleRef           = registerCSS("timeline-outside");
-        timelineLoopRangeStyleRef         = registerCSS("timeline-loop-range");
-        timelineLoopEdgeStyleRef          = registerCSS("timeline-loop-edge");
-        timelineClipStyleRef              = registerCSS("timeline-clip");
-        timelineEventStyleRef             = registerCSS("timeline-event");
-        timelineEventChipStyleRef         = registerCSS("timeline-event-chip");
-        timelineEventLabelStyleRef        = registerCSS("timeline-event-label");
-        timelineBoxSelectStyleRef         = registerCSS("timeline-box-select");
-        timelineScrollStyleRef            = registerCSS("timeline-scroll");
-        timelineScrollThumbStyleRef       = registerCSS("timeline-scroll-thumb");
 
 
         documentsStyleRef                 = registerCSS("documents");
@@ -1083,7 +1005,6 @@ namespace tachyon
                 { menuBarDropdownStyleRef,     partsOf("menu-bar-dropdown") },
                 { documentListStyleRef,        partsOf("document-list") },
                 { tabOverflowStyleRef,         partsOf("tab-overflow") },
-                { timelineFpsStyleRef,         partsOf("timeline-fps") },
                 { iconMenuButtonStyleRef,      DropdownParts{ registerCSS("icon-menu-button-text"), StyleRef::Invalid() } },
             };
         }

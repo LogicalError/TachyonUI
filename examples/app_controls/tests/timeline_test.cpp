@@ -3,7 +3,7 @@
 
 #include <gtest/gtest.h>
 
-#include "headless_gui_app.h"
+#include "app_controls_test.h"
 #include "skribidi_test_fixture.h"
 
 #include <gui_core/graphics/gui_custom_draw_context.h>
@@ -13,7 +13,7 @@
 #include <limits>
 #include <vector>
 
-namespace tachyon
+namespace tachyon::app_controls
 {
     using GUITest::HeadlessGUIApp;
     using GUITest::StubGUIRenderer;
@@ -26,6 +26,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp     app;
+            mutable Context controlsContext;
             TimelineState      state;
             std::vector<float> markers{ 1.5f, 5.2f };
             TimelineOptions    options{ .duration = 8.0f, .fps = 30.0f };
@@ -35,6 +36,7 @@ namespace tachyon
 
             void SetUp() override
             {
+                app.SetStyleFiles(kStyleFiles);
                 ASSERT_TRUE(app.Initialize());
                 timelineID = app.idManager.CreateStaticID();
                 options.markers = markers;
@@ -46,7 +48,7 @@ namespace tachyon
                 app.Frame([&] {
                     app.BeginRootWindow({ 1920, 1080 }, ElementFlags::None, app.theme.mainWindowStyleRef);
                     if (disabled) app.BeginDisabled();
-                    changed = app.Timeline(timelineID, state, options);
+                    changed = Timeline(app, controlsContext, timelineID, state, options);
                     if (disabled) app.EndDisabled();
                     app.EndRootWindow();
                 });
@@ -74,10 +76,10 @@ namespace tachyon
             // The transport buttons without a style of their own: start, back, step, end.
             ID Button(int i) const
             {
-                const std::vector<ID> ids = WithStyle(app.theme.timelineButtonStyleRef);
+                const std::vector<ID> ids = WithStyle(ControlStyles(app, controlsContext).timelineButtonStyleRef);
                 return i < (int)ids.size() ? ids[size_t(i)] : ID::Invalid();
             }
-            ID Scrubber() const { return One(app.theme.timelineScrubberStyleRef); }
+            ID Scrubber() const { return One(ControlStyles(app, controlsContext).timelineScrubberStyleRef); }
             IntRect ScrubberRange() const
             {
                 const ElementRect* rects = app.elementStorage.GetElementRectPtr(app.elementStorage.FindElementRefByID(Scrubber()));
@@ -137,9 +139,9 @@ namespace tachyon
             state.time = 0.2f;
             Settle();
             EXPECT_NE(app.FindByText("f   6"), ID::Invalid()) << "as wide as the last frame's, 240";
-            EXPECT_EQ(WithStyle(app.theme.timelineButtonStyleRef).size(), 4u);
-            EXPECT_NE(One(app.theme.timelinePlayStyleRef), ID::Invalid());
-            EXPECT_NE(One(app.theme.timelineLoopStyleRef), ID::Invalid());
+            EXPECT_EQ(WithStyle(ControlStyles(app, controlsContext).timelineButtonStyleRef).size(), 4u);
+            EXPECT_NE(One(ControlStyles(app, controlsContext).timelinePlayStyleRef), ID::Invalid());
+            EXPECT_NE(One(ControlStyles(app, controlsContext).timelineLoopStyleRef), ID::Invalid());
             EXPECT_NE(Scrubber(), ID::Invalid());
 
             // Over a minute; without frames, no frame chip.
@@ -149,10 +151,10 @@ namespace tachyon
             Settle();
             EXPECT_NE(app.FindByText("01:01.01"), ID::Invalid());
             EXPECT_NE(app.FindByText("/ 02:05.00"), ID::Invalid());
-            EXPECT_EQ(WithStyle(app.theme.timelineFrameStyleRef).size(), 0u);
+            EXPECT_EQ(WithStyle(ControlStyles(app, controlsContext).timelineFrameStyleRef).size(), 0u);
             options.fps = -30.0f;
             Settle();
-            EXPECT_EQ(WithStyle(app.theme.timelineFrameStyleRef).size(), 0u) << "nor with a negative rate";
+            EXPECT_EQ(WithStyle(ControlStyles(app, controlsContext).timelineFrameStyleRef).size(), 0u) << "nor with a negative rate";
         }
 
         // A time outside the length, or not a number, is put inside it; so is any time when
@@ -181,7 +183,7 @@ namespace tachyon
             state.time = 2.0f;
             Settle();
             EXPECT_FALSE(changed);
-            Click(One(app.theme.timelinePlayStyleRef));
+            Click(One(ControlStyles(app, controlsContext).timelinePlayStyleRef));
             EXPECT_TRUE(state.playing);
             EXPECT_EQ(state.time, 2.0f);
             Frame();
@@ -190,12 +192,12 @@ namespace tachyon
             Frame();
             EXPECT_FALSE(changed) << "only on the frame it changed";
 
-            Click(One(app.theme.timelinePlayStyleRef));
+            Click(One(ControlStyles(app, controlsContext).timelinePlayStyleRef));
             EXPECT_FALSE(state.playing);
 
             state.time = 8.0f;
             Settle();
-            Click(One(app.theme.timelinePlayStyleRef));
+            Click(One(ControlStyles(app, controlsContext).timelinePlayStyleRef));
             EXPECT_TRUE(state.playing);
             EXPECT_EQ(state.time, 0.0f) << "from the start again";
         }
@@ -244,11 +246,11 @@ namespace tachyon
         TEST_F(TimelineTest, TheLoopToggleSetsLooping)
         {
             Settle();
-            Click(One(app.theme.timelineLoopStyleRef));
+            Click(One(ControlStyles(app, controlsContext).timelineLoopStyleRef));
             EXPECT_TRUE(state.loop);
             Frame();
             EXPECT_TRUE(changed);
-            Click(One(app.theme.timelineLoopStyleRef));
+            Click(One(ControlStyles(app, controlsContext).timelineLoopStyleRef));
             EXPECT_FALSE(state.loop);
         }
 
@@ -377,7 +379,7 @@ namespace tachyon
             Settle();
             app.ClickAt(OnScrubber(0.75f));
             Frame();
-            Click(One(app.theme.timelinePlayStyleRef));
+            Click(One(ControlStyles(app, controlsContext).timelinePlayStyleRef));
             Click(Button(3));
             Frame();
             EXPECT_EQ(state.time, 2.0f);
@@ -418,17 +420,17 @@ namespace tachyon
             const float perSecond = float(range.w) / 8.0f;
             const StubGUIRenderer drawn = Draw();
 
-            const std::vector<IntRect> ready = BoxesIn(drawn, app.theme.timelineReadyStyleRef);
+            const std::vector<IntRect> ready = BoxesIn(drawn, ControlStyles(app, controlsContext).timelineReadyStyleRef);
             ASSERT_EQ(ready.size(), 1u);
             EXPECT_LT(ready[0].x, 0) << "from the scrubber's own start, before the padding";
             EXPECT_NEAR(float(ready[0].x + ready[0].w), 6.0f * perSecond, 1.0f);
 
-            const std::vector<IntRect> lines = BoxesIn(drawn, app.theme.timelineMarkerStyleRef);
+            const std::vector<IntRect> lines = BoxesIn(drawn, ControlStyles(app, controlsContext).timelineMarkerStyleRef);
             ASSERT_EQ(lines.size(), 2u) << "only the two inside the length";
             EXPECT_NEAR(float(lines[0].x) + float(lines[0].w) / 2.0f, 1.5f * perSecond, 1.0f) << "in order";
             EXPECT_NEAR(float(lines[1].x) + float(lines[1].w) / 2.0f, 5.2f * perSecond, 1.0f);
 
-            const std::vector<IntRect> head = BoxesIn(drawn, app.theme.timelinePlayheadStyleRef);
+            const std::vector<IntRect> head = BoxesIn(drawn, ControlStyles(app, controlsContext).timelinePlayheadStyleRef);
             ASSERT_EQ(head.size(), 2u) << "the line and its head";
             EXPECT_NEAR(float(head[0].x) + float(head[0].w) / 2.0f, 2.0f * perSecond, 1.0f);
             EXPECT_EQ(head[0].h, range.h);
@@ -436,7 +438,7 @@ namespace tachyon
 
             // Major ticks one of the usual steps apart, at least 48px, from the start to the
             // end; three minor ones between.
-            const std::vector<IntRect> major = BoxesIn(drawn, app.theme.timelineTickMajorStyleRef);
+            const std::vector<IntRect> major = BoxesIn(drawn, ControlStyles(app, controlsContext).timelineTickMajorStyleRef);
             ASSERT_GE(major.size(), 2u);
             const float step = float(major[1].x - major[0].x) / perSecond;
             EXPECT_GE(major[1].x - major[0].x, app.styleManager.Px(48));
@@ -444,12 +446,12 @@ namespace tachyon
             EXPECT_EQ(major.size(), size_t(std::lround(8.0f / step)) + 1);
             EXPECT_EQ(major.front().x, 0);
             EXPECT_NEAR(float(major.back().x), float(range.w), 1.0f);
-            EXPECT_EQ(BoxesIn(drawn, app.theme.timelineTickStyleRef).size(), (major.size() - 1) * 3);
+            EXPECT_EQ(BoxesIn(drawn, ControlStyles(app, controlsContext).timelineTickStyleRef).size(), (major.size() - 1) * 3);
 
             // Without progress, no fill.
             options.progress = -1.0f;
             Settle();
-            EXPECT_TRUE(BoxesIn(Draw(), app.theme.timelineReadyStyleRef).empty());
+            EXPECT_TRUE(BoxesIn(Draw(), ControlStyles(app, controlsContext).timelineReadyStyleRef).empty());
         }
 
         // Fewer, farther apart ticks where a second is too short to tick.
@@ -457,7 +459,7 @@ namespace tachyon
         {
             options.duration = 3600.0f;
             Settle();
-            const std::vector<IntRect> major = BoxesIn(Draw(), app.theme.timelineTickMajorStyleRef);
+            const std::vector<IntRect> major = BoxesIn(Draw(), ControlStyles(app, controlsContext).timelineTickMajorStyleRef);
             ASSERT_GE(major.size(), 2u);
             EXPECT_LE(major.size(), 61u);
             EXPECT_GE(major[1].x - major[0].x, app.styleManager.Px(48));

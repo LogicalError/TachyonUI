@@ -28,7 +28,7 @@
 #include <thread>
 #include <vector>
 
-namespace tachyon
+namespace tachyon::app_controls
 {
     namespace
     {

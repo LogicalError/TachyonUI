@@ -67,8 +67,6 @@
 #include <gui_controls/gui_content.h>
 #include <gui_controls/gui_curve_types.h>
 #include <gui_controls/gui_plot_types.h>
-#include <gui_controls/gui_viewport_types.h>
-#include <gui_controls/gui_timeline_types.h>
 #include <gui_controls/controls_toolbar_dock.h>
 #include <gui_core/gui_result.h>
 
@@ -703,50 +701,6 @@ namespace tachyon
 
         ///@}
 
-        /// @name Timeline
-        ///@{
-
-        /// Playback on one row: go to the start, step back a frame, play or pause, step on a
-        /// frame, go to the end and loop; the time and frame; and a scrubber with ticks (every
-        /// second when there's room), the `progress` fill, a line per marker and the playhead.
-        /// A press or drag on the scrubber moves the playhead there, onto a frame. Keys on the
-        /// focused scrubber: Space plays or pauses, Left / Right step a frame, Page Down /
-        /// Page Up go to the previous / next marker, Home / End to the ends; Escape during a
-        /// drag puts the playhead back. A step is a frame, or a hundredth of the length
-        /// without frames; stepping pauses.
-        /// Edits `state`; the app moves it on while it plays (AdvanceTimeline). Returns true
-        /// on the frame the user changed it.
-        bool        Timeline(ID id, TimelineState& state, const TimelineOptions& options, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline bool Timeline(       TimelineState& state, const TimelineOptions& options, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Timeline(idManager.AllocateDynamicID(site), state, options, std::move(constraints)); }
-
-        /// A timeline editor over `view`: a toolbar (the transport, with the previous and next
-        /// key in place of the frame steps; the time; the frame rate; Snap; zoom), the track
-        /// list beside the ruler and the lanes, and a scroll bar under them.
-        /// - The track list: groups (a chevron, a color chip, eye and lock), properties (a
-        ///   button to key them at the playhead), audio (mute, solo) and events; a filter and
-        ///   an add button (`onAddTrack`) over it; a right click opens `onTrackContextMenu`.
-        /// - The ruler: a press or drag moves the playhead; Shift + drag sets the loop range,
-        ///   its ends drag, Ctrl + click clears it.
-        /// - The lanes: keys (a group's summed up), audio clips with their waveform, events.
-        ///   A click selects a key (Shift adds, Ctrl toggles), a drag on the empty lanes
-        ///   selects those in a box, and a drag on a selected key moves them all, onto frames
-        ///   while Snap is on; Escape puts them back.
-        /// - Over the ruler and the lanes, the wheel zooms round the pointer and Shift + the
-        ///   wheel pans; a drag with the right button pans along the time and scrolls the
-        ///   rows.
-        /// - Keys on the focused lanes: Delete removes the selected keys, Left / Right move
-        ///   them a frame, Ctrl+A selects them all, K keys the selected track at the playhead,
-        ///   Space plays or pauses, Home / End go to the ends, Escape clears the selection.
-        /// Every change to the tracks or the loop range is a TimelineEdit, handed to the data's
-        /// `onEdit` for undo; the playhead and selection change directly. `view` is a
-        /// TimelineView, or `{ data, state }` for one of several editors of the same tracks.
-        void        TimelineEditor(ID id, TimelineViewRef view, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline void TimelineEditor(       TimelineViewRef view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { TimelineEditor(idManager.AllocateDynamicID(site), view, std::move(constraints)); }
-
-        ///@}
-
         /// @name Curves
         ///@{
 
@@ -782,19 +736,6 @@ namespace tachyon
         /// As above, with the call site as the ID.
         inline bool Plot(       PlotViewRef view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Plot(idManager.AllocateDynamicID(site), view, std::move(constraints)); }
 
-        /// A 3D view: the app's scene, drawn by `view.onRender` into an image the library keeps
-        /// at the view's size, a camera the mouse moves round it, the move, rotate and scale
-        /// gizmos over the selection, the tools down the left and the axes at the top right.
-        /// True on the frame after a gizmo's drag changed the selection.
-        ///
-        ///     ViewportView scene;   // a member
-        ///     scene.onRender = [this](const ViewportRenderContext& ctx) { DrawScene(ctx); };
-        ///     scene.onClick  = [this](const Ray& ray, KeyModifier) { Pick(ray); };
-        ///     if (Viewport(idManager.AllocateDynamicID("scene"), scene, LayoutOverride{}.FlexGrow(1)))
-        ///         MoveSelected(scene.selection);
-        bool        Viewport(ID id, ViewportView& view, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline bool Viewport(       ViewportView& view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Viewport(idManager.AllocateDynamicID(site), view, std::move(constraints)); }
 
         ///@}
 
@@ -2867,6 +2808,9 @@ namespace tachyon
         StyleRef ButtonGroupItemStyle(StyleRef style);
         /// The element of the button styled with ButtonGroupItemStyle: the group keeps its first.
         void NoteButtonGroupItem(ElementRef ref);
+        /// Rebuilds the cached scopes (BeginCached) around `id` next frame: for a control whose
+        /// look changes outside its build, such as a scene drawn into an image.
+        void RebuildCachedScopesAbove(ID id) { m_cacheRebuildRequests.push_back(id); }
         /// Closes a popup window whose state went, and gives its static ID back a few frames
         /// later, once the window is gone (an ID handed out again meanwhile would find it).
         void RetireWindow(ID windowID);
@@ -3264,7 +3208,6 @@ namespace tachyon
         void        InvalidateCachedScopesAbove(ID id);
         /// As InvalidateCachedScopesAbove, from layout: this frame's capture would clear it, so
         /// it applies after the frame is drawn.
-        void        RebuildCachedScopesAbove(ID id) { m_cacheRebuildRequests.push_back(id); }
         std::vector<ID> m_cacheRebuildRequests;
 
         /// Internal: called by the docking each frame.

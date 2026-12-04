@@ -3,7 +3,7 @@
 // The showcase's 3D scene: a few shapes on a ground grid, in the Viewport panel. What they are
 // and which one a click picks; scene_renderer.h draws them.
 
-#include <gui_controls/gui_viewport_types.h>
+#include <app_controls/gui_viewport_types.h>
 #include <gui_core/gui_math3d.h>
 
 #include <span>
@@ -18,7 +18,7 @@ namespace tachyon
     {
         std::string       name;
         SceneMesh         mesh = SceneMesh::Cube;
-        ViewportTransform transform;
+        app_controls::ViewportTransform transform;
         color4f           color { 0.8f, 0.8f, 0.8f, 1.0f };
     };
 

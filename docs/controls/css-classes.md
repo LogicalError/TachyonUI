@@ -44,7 +44,7 @@ Button("Delete", onDelete, theme.GetStyle("my-danger-button"));  // your own cla
 | `GradientField` | `gradient-swatch` (editor: `gradient-editor`) |
 | `CurveField` | `curve-field` (editor: `curve-window`); see [Curves](curves.md) |
 | `Plot` | `plot` (chips: `plot-toolbar`, `plot-channel`); see [Plots](plots.md) |
-| `Viewport` | `viewport` (tools: `viewport-tools`, `viewport-tool`); see [Viewport](viewport.md) |
+| `Viewport` | `viewport` (tools: `viewport-tools`, `viewport-tool`), in `themes/app_controls.css`; see [Viewport](viewport.md) |
 | `BeginMenu` | `menu-trigger`, popup `menu` |
 | `MenuItem` | `menu-item-row` |
 | `MenuSeparator`, `MenuHeader` | `menu-separator`, `menu-header` |
@@ -78,8 +78,8 @@ Button("Delete", onDelete, theme.GetStyle("my-danger-button"));  // your own cla
 | `CommandSearch` | `command-search` |
 | `RenderSettingsPanel` | `settings-page` |
 | `RenderNodeView` | `node-view`; frames `node-frame`, `node-frame-title` |
-| `Timeline` | `timeline`; see [Timeline](timeline.md) |
-| `TimelineEditor` | `timeline-editor`; see [Timeline](timeline.md) |
+| `Timeline` | `timeline`, in `themes/app_controls.css`; see [Timeline](timeline.md) |
+| `TimelineEditor` | `timeline-editor`, in `themes/app_controls.css`; see [Timeline](timeline.md) |
 | Links in rich text (`theme.linkStyle`) | `link` (`color`, `:hover` `color`, `cursor`) |
 
 ## Tooltip classes

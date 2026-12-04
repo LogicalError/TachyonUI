@@ -161,7 +161,7 @@ namespace tachyon
     }
 
     template <class Use, class Draw>
-    void SceneRenderer::Walk(const ViewportRenderContext& ctx, std::span<const SceneObject> objects, int selected,
+    void SceneRenderer::Walk(const app_controls::ViewportRenderContext& ctx, std::span<const SceneObject> objects, int selected,
                              Use&& use, Draw&& draw) const
     {
         const float4x4 viewProjection = ctx.projection * ctx.view;
@@ -252,7 +252,7 @@ namespace tachyon
     }
 
     void SceneRenderer::Render(vulkan::VulkanGraphicsContext& vk, const vulkan::VulkanSceneRender& target,
-                               const ViewportRenderContext& ctx, std::span<const SceneObject> objects, int selected)
+                               const app_controls::ViewportRenderContext& ctx, std::span<const SceneObject> objects, int selected)
     {
         if (m_failed)
             return;
@@ -379,7 +379,7 @@ namespace tachyon
         return SUCCEEDED(device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&m_d3dLines)));
     }
 
-    void SceneRenderer::Render(const d3d12::D3D12SceneRender& target, const ViewportRenderContext& ctx,
+    void SceneRenderer::Render(const d3d12::D3D12SceneRender& target, const app_controls::ViewportRenderContext& ctx,
                                std::span<const SceneObject> objects, int selected)
     {
         if (m_failed)
@@ -521,7 +521,7 @@ namespace tachyon
         return m_sdlShapes != nullptr && m_sdlLines != nullptr;
     }
 
-    void SceneRenderer::Render(const sdlgpu::SDLGPUSceneRender& target, const ViewportRenderContext& ctx,
+    void SceneRenderer::Render(const sdlgpu::SDLGPUSceneRender& target, const app_controls::ViewportRenderContext& ctx,
                                std::span<const SceneObject> objects, int selected)
     {
         if (m_failed)
@@ -649,7 +649,7 @@ namespace tachyon
         return true;
     }
 
-    void SceneRenderer::Render(const metal::MetalSceneRender& target, const ViewportRenderContext& ctx,
+    void SceneRenderer::Render(const metal::MetalSceneRender& target, const app_controls::ViewportRenderContext& ctx,
                                std::span<const SceneObject> objects, int selected)
     {
         if (m_failed)

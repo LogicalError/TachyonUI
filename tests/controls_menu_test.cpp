@@ -1163,7 +1163,7 @@ namespace tachyon
         // Rows show they're hovered: the timeline's and the curve tree's.
         TEST_F(ControlsMenuTest, TheThemesRowsShowHover)
         {
-            for (const char* name : { "timeline-row", "curve-tree-row" })
+            for (const char* name : { "curve-tree-row" })
             {
                 const StyleRef style = app.theme.GetStyle(name);
                 auto background = [&](ElementState s) {

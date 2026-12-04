@@ -397,6 +397,10 @@ namespace tachyon
         /// The parts of the trigger in `button`'s style; the plain `dropdown-text` and
         /// `dropdown-arrow` for a style without parts of its own.
         DropdownParts DropdownPartsFor(StyleRef button) const;
+        /// Makes `trigger`, a dropdown style of a control outside the library, draw its parts
+        /// as the CSS classes `cssClass`-text and `cssClass`-arrow. Call it after each theme
+        /// load, which forgets it.
+        void RegisterDropdownParts(StyleRef trigger, std::string_view cssClass);
         StyleRef titleBarStyleRef {};            ///< a window's own title bar (BeginTitleBar)
         StyleRef titleBarButtonStyleRef {};      ///< its minimize and maximize buttons
         StyleRef titleBarCloseButtonStyleRef {}; ///< its close button
@@ -494,27 +498,7 @@ namespace tachyon
         /// @name Progress and loading
         ///@{
         StyleRef statusTextMonoStyleRef {};      ///< a status bar's count, monospace
-        StyleRef timelineStyleRef {};            ///< Timeline: the row
-        StyleRef timelineTransportStyleRef {};   ///< its buttons
-        StyleRef timelineButtonStyleRef {};      ///< a transport button: start, step, end
-        StyleRef timelinePlayStyleRef {};        ///< play / pause, in the accent
-        StyleRef timelineLoopStyleRef {};        ///< the loop toggle; selected while looping
-        StyleRef timelineTimeStyleRef {};        ///< the time's well
-        StyleRef timelineTimeCurrentStyleRef {}; ///< the time now, monospace
-        StyleRef timelineTimeTotalStyleRef {};   ///< "/ " and the length
-        StyleRef timelineFrameStyleRef {};       ///< the frame chip
-        StyleRef timelineScrubberStyleRef {};    ///< the scrubber
-        StyleRef timelineReadyStyleRef {};       ///< drawn: the progress fill
-        StyleRef timelineTickStyleRef {};        ///< drawn: a tick every quarter second (or the like)
-        StyleRef timelineTickMajorStyleRef {};   ///< drawn: a tick every second (or the like)
-        StyleRef timelineMarkerStyleRef {};      ///< drawn: a marker's line
-        StyleRef timelinePlayheadStyleRef {};    ///< drawn: the playhead's line and its head
-        StyleRef timelineEditorStyleRef {};         ///< TimelineEditor: the whole
-        StyleRef timelineToolbarStyleRef {};        ///< its toolbar: transport, time, fps, snap, zoom
-        StyleRef timelineDividerStyleRef {};        ///< a line between the toolbar's groups
         StyleRef curveFrameAllStyleRef {};          ///< CurveEditor: Frame all, a flat button
-        StyleRef timelineFpsStyleRef {};            ///< the fps dropdown
-        StyleRef timelineSnapStyleRef {};           ///< the Snap toggle; selected while snapping
         StyleRef boxSidesLinkStyleRef {};           ///< EdgesField / CornersField: the link toggle; selected while linked
         StyleRef curveFieldStyleRef {};             ///< CurveField: the box the curve is drawn in
         StyleRef curveWindowStyleRef {};            ///< its editor's window
@@ -542,43 +526,7 @@ namespace tachyon
         StyleRef plotStyleRef {};                   ///< the plot; its padding holds the labels and the handles
         StyleRef plotLabelStyleRef {};              ///< drawn: a grid line's number
         StyleRef plotReadoutStyleRef {};            ///< drawn: the values under the pointer
-        StyleRef viewportStyleRef {};               ///< Viewport: the view
-        StyleRef viewportToolsStyleRef {};          ///< the tools' strip down its left
-        StyleRef viewportToolStyleRef {};           ///< a tool's button; selected for the one in use
-        StyleRef viewportAxisLabelStyleRef {};      ///< drawn: an axis's letter at the top right
-        StyleRef timelineZoomStyleRef {};           ///< the zoom slider and its icons
-        StyleRef timelineZoomIconStyleRef {};       ///< a magnifier beside the zoom slider
-        StyleRef timelineHeaderStyleRef {};         ///< the row over the track list and the ruler
-        StyleRef timelineListHeaderStyleRef {};     ///< "Tracks", the filter and the add button
-        StyleRef timelineListTitleStyleRef {};      ///< "Tracks"
-        StyleRef timelineFilterStyleRef {};         ///< the filter field
-        StyleRef timelineAddTrackStyleRef {};       ///< the add-track button
-        StyleRef timelineBodyStyleRef {};           ///< the track list and lanes, scrolled together
-        StyleRef timelineListStyleRef {};           ///< the track list
-        StyleRef timelineRowStyleRef {};            ///< a track's row; selected while it's the selected track
-        StyleRef timelineChevronStyleRef {};        ///< a group's expand / collapse
-        StyleRef timelineChipStyleRef {};           ///< a group's color chip
-        StyleRef timelineGroupNameStyleRef {};      ///< a group's name
-        StyleRef timelineTrackNameStyleRef {};      ///< another track's name, with its icon
         StyleRef timelineRowButtonStyleRef {};      ///< eye, lock and add-key buttons
-        StyleRef timelineMuteStyleRef {};           ///< an audio track's M; selected while muted
-        StyleRef timelineSoloStyleRef {};           ///< an audio track's S; selected while solo
-        StyleRef timelineRulerStyleRef {};          ///< the ruler over the lanes
-        StyleRef timelineRulerLabelStyleRef {};     ///< drawn: a second's label on the ruler
-        StyleRef timelinePlayheadLabelStyleRef {};  ///< drawn: the playhead's time on the ruler
-        StyleRef timelineLanesStyleRef {};          ///< the lanes
-        StyleRef timelineLaneSelectedStyleRef {};   ///< drawn: the selected track's lane
-        StyleRef timelineRowLineStyleRef {};        ///< drawn: the line under a row
-        StyleRef timelineOutsideStyleRef {};        ///< drawn: the lanes outside the loop range
-        StyleRef timelineLoopRangeStyleRef {};      ///< drawn: the loop range on the ruler
-        StyleRef timelineLoopEdgeStyleRef {};       ///< drawn: its ends
-        StyleRef timelineClipStyleRef {};           ///< drawn: an audio clip
-        StyleRef timelineEventStyleRef {};          ///< drawn: an event's line
-        StyleRef timelineEventChipStyleRef {};      ///< drawn: the chip under an event's name
-        StyleRef timelineEventLabelStyleRef {};     ///< drawn: an event's name
-        StyleRef timelineBoxSelectStyleRef {};      ///< drawn: the box being dragged to select keys
-        StyleRef timelineScrollStyleRef {};         ///< the scroll bar under the lanes
-        StyleRef timelineScrollThumbStyleRef {};    ///< drawn: its thumb
         static constexpr int kSpinnerFrames = 24;
         /// A 90-degree arc, one frame per 15 degrees round: a spinner that goes where an icon
         /// goes, in the color of the icon it stands in for (BusyButton).
@@ -664,34 +612,15 @@ namespace tachyon
         IconID windowMinimizeIcon = IconID::Invalid; ///< title bar: minimize
         IconID windowMaximizeIcon = IconID::Invalid; ///< title bar: maximize
         IconID windowRestoreIcon  = IconID::Invalid; ///< title bar: restore
-        IconID timelineStartIcon    = IconID::Invalid; ///< Timeline: go to the start
-        IconID timelineStepBackIcon = IconID::Invalid; ///< Timeline: a frame back
         IconID timelinePlayIcon     = IconID::Invalid; ///< Timeline: play (filled)
         IconID timelinePauseIcon    = IconID::Invalid; ///< Timeline: pause (filled)
-        IconID timelineStepIcon     = IconID::Invalid; ///< Timeline: a frame on
-        IconID timelineEndIcon      = IconID::Invalid; ///< Timeline: go to the end
-        IconID timelineLoopIcon     = IconID::Invalid; ///< Timeline: loop
-        IconID timelinePrevKeyIcon  = IconID::Invalid; ///< TimelineEditor: the previous key
-        IconID timelineNextKeyIcon  = IconID::Invalid; ///< TimelineEditor: the next key
-        IconID timelineSnapIcon     = IconID::Invalid; ///< TimelineEditor: snap (a magnet)
-        IconID timelineZoomInIcon   = IconID::Invalid; ///< TimelineEditor: zoom in
-        IconID timelineZoomOutIcon  = IconID::Invalid; ///< TimelineEditor: zoom out
         IconID timelineEyeIcon      = IconID::Invalid; ///< TimelineEditor: a group shown
         IconID timelineEyeOffIcon   = IconID::Invalid; ///< TimelineEditor: a group hidden
-        IconID timelineLockIcon     = IconID::Invalid; ///< TimelineEditor: a group locked
-        IconID timelineUnlockIcon   = IconID::Invalid; ///< TimelineEditor: a group unlocked
-        IconID timelineKeyIcon      = IconID::Invalid; ///< TimelineEditor: add a key (a diamond)
-        IconID timelineAudioIcon    = IconID::Invalid; ///< TimelineEditor: an audio track
-        IconID timelineEventsIcon   = IconID::Invalid; ///< TimelineEditor: an events track (a flag)
         IconID linkIcon             = IconID::Invalid; ///< EdgesField / CornersField: the sides are linked (a chain)
         IconID curveFrameAllIcon    = IconID::Invalid; ///< CurveField's editor: show all the keys (four corners)
         IconID curveConstantIcon    = IconID::Invalid; ///< its interpolations: a step
         IconID curveLinearIcon      = IconID::Invalid; ///< straight lines
         IconID curveBezierIcon      = IconID::Invalid; ///< a smooth curve
-        IconID viewportSelectIcon   = IconID::Invalid; ///< Viewport's tools: select (a pointer)
-        IconID viewportMoveIcon     = IconID::Invalid; ///< move (four arrows)
-        IconID viewportRotateIcon   = IconID::Invalid; ///< rotate (a turning arrow)
-        IconID viewportScaleIcon    = IconID::Invalid; ///< scale (a corner pulled out)
         IconID unlinkIcon           = IconID::Invalid; ///< and each is its own (a broken chain)
         ///@}
 
@@ -703,10 +632,6 @@ namespace tachyon
         tachyon::VisualColorStyleIndex treeGuideLineStyle;     ///< --tree-guide: tree guide lines (transparent: none)
         tachyon::VisualColorStyleIndex dividerHoverLineStyle; ///< a hovered divider drawn as a line (label sizer)
         tachyon::VisualColorStyleIndex nanTextColor;          ///< a number field's NaN
-        /// TimelineEditor's keys: a key, its edge, a selected key and its edge, a group's
-        /// summary key, and an audio clip's waveform.
-        tachyon::VisualColorStyleIndex timelineKeyColor, timelineKeyEdgeColor, timelineKeySelectedColor,
-                                       timelineKeySelectedEdgeColor, timelineSummaryKeyColor, timelineWaveColor;
         /// A curve editor's: the plot's grid, its major lines and its lines at zero; a key's edge
         /// (the plot's color); a selected key and its tangent handles.
         tachyon::VisualColorStyleIndex curveGridColor, curveGridMajorColor, curveZeroColor, curveKeyEdgeColor,

@@ -3,7 +3,7 @@
 
 #include <gtest/gtest.h>
 
-#include "headless_gui_app.h"
+#include "app_controls_test.h"
 #include "skribidi_test_fixture.h"
 
 #include <gui_core/graphics/gui_custom_draw_context.h>
@@ -13,7 +13,7 @@
 #include <cmath>
 #include <vector>
 
-namespace tachyon
+namespace tachyon::app_controls
 {
     using GUITest::HeadlessGUIApp;
     using GUITest::StubGUIRenderer;
@@ -24,6 +24,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp            app;
+            mutable Context controlsContext;
             TimelineView              view;
             ID                        editorID{};
             std::vector<TimelineEdit> edits;
@@ -35,6 +36,7 @@ namespace tachyon
 
             void SetUp() override
             {
+                app.SetStyleFiles(kStyleFiles);
                 ASSERT_TRUE(app.Initialize());
                 editorID = app.idManager.CreateStaticID();
                 auto make = [&] { return app.idManager.CreateStaticID(); };
@@ -68,7 +70,7 @@ namespace tachyon
                 app.Frame([&] {
                     app.BeginRootWindow({ 1600, 900 }, ElementFlags::None, app.theme.mainWindowStyleRef);
                     if (disabled) app.BeginDisabled();
-                    app.TimelineEditor(editorID, view);
+                    TimelineEditor(app, controlsContext, editorID, view);
                     if (disabled) app.EndDisabled();
                     app.EndRootWindow();
                 });
@@ -126,7 +128,7 @@ namespace tachyon
             int2 RulerPoint(float time) const
             {
                 const ElementRect* r = app.elementStorage.GetElementRectPtr(
-                    app.elementStorage.FindElementRefByID(WithStyle(app.theme.timelineRulerStyleRef)));
+                    app.elementStorage.FindElementRefByID(WithStyle(ControlStyles(app, controlsContext).timelineRulerStyleRef)));
                 const TimelineRange shown = InView();
                 const float x = float(r->innerRect.x) + (time - shown.start) / (shown.end - shown.start) * float(r->innerRect.w);
                 return { int32_t(std::lround(x)), r->innerRect.y + r->innerRect.h / 2 };
@@ -162,7 +164,7 @@ namespace tachyon
             IntRect LanesRange() const
             {
                 const ElementRect* r = app.elementStorage.GetElementRectPtr(
-                    app.elementStorage.FindElementRefByID(WithStyle(app.theme.timelineLanesStyleRef)));
+                    app.elementStorage.FindElementRefByID(WithStyle(ControlStyles(app, controlsContext).timelineLanesStyleRef)));
                 return r ? r->innerRect : IntRect{};
             }
             TimelineRange InView() const
@@ -208,7 +210,7 @@ namespace tachyon
                 app.Frame([&] {
                     app.BeginRootWindow({ 1600, 900 }, ElementFlags::None, app.theme.mainWindowStyleRef);
                     app.BeginArea(panel, app.theme.dockContentStyleRef);
-                    app.TimelineEditor(editorID, view, LayoutOverride{}.FlexGrow(1));
+                    TimelineEditor(app, controlsContext, editorID, view, LayoutOverride{}.FlexGrow(1));
                     app.EndArea();
                     app.EndRootWindow();
                 });
@@ -216,11 +218,11 @@ namespace tachyon
             EXPECT_GT(inner.h, 800) << "test setup: the panel fills the window";
             EXPECT_EQ(app.GetElementRect(editorID).h, inner.h);
             // The scroll bar at its bottom: the body between grows.
-            const IntRect e = app.GetElementRect(editorID), s = app.GetElementRect(WithStyle(app.theme.timelineScrollStyleRef));
+            const IntRect e = app.GetElementRect(editorID), s = app.GetElementRect(WithStyle(ControlStyles(app, controlsContext).timelineScrollStyleRef));
             EXPECT_NEAR(s.y + s.h, e.y + e.h, 2);
             // The lanes and the list run down to it, however few the rows.
-            const IntRect lanes = app.GetElementRect(WithStyle(app.theme.timelineLanesStyleRef));
-            const IntRect list  = app.GetElementRect(WithStyle(app.theme.timelineListStyleRef));
+            const IntRect lanes = app.GetElementRect(WithStyle(ControlStyles(app, controlsContext).timelineLanesStyleRef));
+            const IntRect list  = app.GetElementRect(WithStyle(ControlStyles(app, controlsContext).timelineListStyleRef));
             EXPECT_NEAR(lanes.y + lanes.h, s.y, 2);
             EXPECT_NEAR(list.y + list.h, s.y, 2);
         }
@@ -230,7 +232,7 @@ namespace tachyon
         TEST_F(TimelineEditorTest, TheZoomMagnifiersAreSmall)
         {
             Settle();
-            const std::vector<ID> icons = AllWithStyle(app.theme.timelineZoomIconStyleRef);
+            const std::vector<ID> icons = AllWithStyle(ControlStyles(app, controlsContext).timelineZoomIconStyleRef);
             ASSERT_EQ(icons.size(), 2u) << "zoom out and zoom in";
             for (const ID id : icons)
             {
@@ -272,7 +274,7 @@ namespace tachyon
             EXPECT_EQ(view.viewStart, 0.0f);
 
             // Over the ruler, the same.
-            const IntRect ruler = Rect(app.theme.timelineRulerStyleRef);
+            const IntRect ruler = Rect(ControlStyles(app, controlsContext).timelineRulerStyleRef);
             app.InjectMouseScroll({ ruler.x + ruler.w / 2, ruler.y + ruler.h / 2 }, { 0, 1 });
             Frame();
             EXPECT_GT(view.viewLength, 0.0f);
@@ -289,7 +291,7 @@ namespace tachyon
             view.viewLength = 2.0f;
             Settle();
             auto& scrolling = app.guiStateManager.GetScrollManagement();
-            const ScrollOffsetHandle body = scrolling.GetOrCreateScrollOffsetHandle(WithStyle(app.theme.timelineBodyStyleRef));
+            const ScrollOffsetHandle body = scrolling.GetOrCreateScrollOffsetHandle(WithStyle(ControlStyles(app, controlsContext).timelineBodyStyleRef));
             const int2 from = LanesPoint(3.0f, 3);
 
             app.InjectMouseMove(from);
@@ -382,7 +384,7 @@ namespace tachyon
             view.viewLength = 2.0f;
             Settle();
             auto& scrolling = app.guiStateManager.GetScrollManagement();
-            const ScrollOffsetHandle body = scrolling.GetOrCreateScrollOffsetHandle(WithStyle(app.theme.timelineBodyStyleRef));
+            const ScrollOffsetHandle body = scrolling.GetOrCreateScrollOffsetHandle(WithStyle(ControlStyles(app, controlsContext).timelineBodyStyleRef));
             const int2 at = LanesPoint(3.0f, 2);
             app.InjectMouseMove(at);
             app.InjectMouseScroll(at, { 0, -1 });
@@ -528,14 +530,14 @@ namespace tachyon
             EXPECT_TRUE(app.HasElement(Row(music)));
             EXPECT_TRUE(app.HasElement(Row(events)));
 
-            Click(InRow(light, app.theme.timelineChevronStyleRef));
+            Click(InRow(light, ControlStyles(app, controlsContext).timelineChevronStyleRef));
             Settle();
             EXPECT_TRUE(view.tracks[3].expanded);
             EXPECT_TRUE(app.HasElement(Row(intensity)));
             EXPECT_TRUE(edits.empty()) << "how it's shown, not a change to undo";
 
             // A collapsed group hides only its own tracks: the next group's show.
-            Click(InRow(sphere, app.theme.timelineChevronStyleRef));
+            Click(InRow(sphere, ControlStyles(app, controlsContext).timelineChevronStyleRef));
             Settle();
             EXPECT_FALSE(view.tracks[0].expanded);
             EXPECT_FALSE(app.HasElement(Row(position)));
@@ -561,9 +563,9 @@ namespace tachyon
             EXPECT_FALSE(view.tracks[0].visible);
             Click(InRow(sphere, app.theme.timelineRowButtonStyleRef, 1));
             EXPECT_TRUE(view.tracks[0].locked);
-            Click(InRow(music, app.theme.timelineMuteStyleRef));
+            Click(InRow(music, ControlStyles(app, controlsContext).timelineMuteStyleRef));
             EXPECT_TRUE(view.tracks[5].muted);
-            Click(InRow(music, app.theme.timelineSoloStyleRef));
+            Click(InRow(music, ControlStyles(app, controlsContext).timelineSoloStyleRef));
             EXPECT_TRUE(view.tracks[5].solo);
             ASSERT_EQ(edits.size(), 4u);
             for (auto it = edits.rbegin(); it != edits.rend(); ++it)
@@ -594,7 +596,7 @@ namespace tachyon
             Settle();
             Click(app.CenterOf(Row(music)));
             EXPECT_EQ(view.selectedTrack, music);
-            Click(Rect(app.theme.timelineAddTrackStyleRef));
+            Click(Rect(ControlStyles(app, controlsContext).timelineAddTrackStyleRef));
             EXPECT_EQ(added, 1);
             app.InjectMouseMove(app.CenterOf(Row(scale)));
             Frame();
@@ -960,7 +962,7 @@ namespace tachyon
         {
             Settle();
             Click(LanesPoint(2.0f, 1));
-            ASSERT_EQ(Focused(), WithStyle(app.theme.timelineLanesStyleRef));
+            ASSERT_EQ(Focused(), WithStyle(ControlStyles(app, controlsContext).timelineLanesStyleRef));
 
             // Right / Left move the selected keys a frame, as edits.
             Key(KeyCode::Right);
@@ -1039,7 +1041,7 @@ namespace tachyon
             {
                 view.playback.time = atEnd ? InView().end : InView().start;
                 Settle();
-                const ElementRef ruler = app.elementStorage.FindElementRefByID(WithStyle(app.theme.timelineRulerStyleRef));
+                const ElementRef ruler = app.elementStorage.FindElementRefByID(WithStyle(ControlStyles(app, controlsContext).timelineRulerStyleRef));
                 const ElementCustomDraw* draw = app.elementStorage.GetCustomDraw(ruler);
                 ASSERT_TRUE(draw != nullptr && draw->callback);
                 const ElementRect* rects = app.elementStorage.GetElementRectPtr(ruler);
@@ -1110,7 +1112,7 @@ namespace tachyon
             view.viewStart = 0.0f;
             view.viewLength = 2.0f;
             Settle();
-            const ElementRect* bar = app.elementStorage.GetElementRectPtr(app.elementStorage.FindElementRefByID(WithStyle(app.theme.timelineScrollStyleRef)));
+            const ElementRect* bar = app.elementStorage.GetElementRectPtr(app.elementStorage.FindElementRefByID(WithStyle(ControlStyles(app, controlsContext).timelineScrollStyleRef)));
             ASSERT_NE(bar, nullptr);
             const IntRect track = bar->innerRect;
             const int y = track.y + track.h / 2;
@@ -1128,7 +1130,7 @@ namespace tachyon
         {
             view.playback.time = 2.0f;
             Settle();
-            const std::vector<ID> buttons = AllWithStyle(app.theme.timelineButtonStyleRef);
+            const std::vector<ID> buttons = AllWithStyle(ControlStyles(app, controlsContext).timelineButtonStyleRef);
             ASSERT_EQ(buttons.size(), 4u) << "start, previous, next, end";
             Click(app.CenterOf(buttons[2]));
             EXPECT_FLOAT_EQ(view.playback.time, 3.0f) << "Intensity's, in the collapsed Light";
@@ -1144,9 +1146,9 @@ namespace tachyon
             EXPECT_FLOAT_EQ(view.playback.time, 8.0f) << "none after";
             Click(app.CenterOf(buttons[0]));
             EXPECT_FLOAT_EQ(view.playback.time, 0.0f);
-            Click(app.CenterOf(One(app.theme.timelinePlayStyleRef)));
+            Click(app.CenterOf(One(ControlStyles(app, controlsContext).timelinePlayStyleRef)));
             EXPECT_TRUE(view.playback.playing);
-            Click(app.CenterOf(One(app.theme.timelineSnapStyleRef)));
+            Click(app.CenterOf(One(ControlStyles(app, controlsContext).timelineSnapStyleRef)));
             EXPECT_FALSE(view.snap);
         }
 
@@ -1157,7 +1159,7 @@ namespace tachyon
             Settle();
             Click(LanesPoint(2.0f, 1));
             Click(RulerPoint(3.0f));
-            app.guiStateManager.Interaction().SetFocusID(WithStyle(app.theme.timelineLanesStyleRef));
+            app.guiStateManager.Interaction().SetFocusID(WithStyle(ControlStyles(app, controlsContext).timelineLanesStyleRef));
             Frame();
             Key(KeyCode::KeyA, KeyModifier::Control);
             Key(KeyCode::Delete);
@@ -1173,7 +1175,7 @@ namespace tachyon
             view.selectedKeys = { positionKeys[0] };
             Settle();
             GUITest::StubGUIRenderer drawn;
-            const ElementRef ref = app.elementStorage.FindElementRefByID(WithStyle(app.theme.timelineLanesStyleRef));
+            const ElementRef ref = app.elementStorage.FindElementRefByID(WithStyle(ControlStyles(app, controlsContext).timelineLanesStyleRef));
             const ElementCustomDraw* draw = app.elementStorage.GetCustomDraw(ref);
             ASSERT_NE(draw, nullptr);
             const ElementRect* rects = app.elementStorage.GetElementRectPtr(ref);
@@ -1185,14 +1187,30 @@ namespace tachyon
             };
             // A diamond is two triangles; Position 3 keys + Scale 2; the summaries of Sphere (0, 1,
             // 2, 4 s) and of the collapsed Light (3 s).
-            EXPECT_EQ(trianglesIn(app.theme.timelineKeySelectedColor), 2);
-            EXPECT_EQ(trianglesIn(app.theme.timelineKeyColor), 2 * 4);
-            EXPECT_EQ(trianglesIn(app.theme.timelineSummaryKeyColor), 2 * 5);
+            EXPECT_EQ(trianglesIn(ControlStyles(app, controlsContext).timelineKeySelectedColor), 2);
+            EXPECT_EQ(trianglesIn(ControlStyles(app, controlsContext).timelineKeyColor), 2 * 4);
+            EXPECT_EQ(trianglesIn(ControlStyles(app, controlsContext).timelineSummaryKeyColor), 2 * 5);
             EXPECT_EQ(std::count(drawn.boxStyles.begin(), drawn.boxStyles.end(),
-                                 GUIRenderer::StyleIndex(app.theme.timelineClipStyleRef.visualBoxStyleIndex, ElementState::None)), 1);
+                                 GUIRenderer::StyleIndex(ControlStyles(app, controlsContext).timelineClipStyleRef.visualBoxStyleIndex, ElementState::None)), 1);
             EXPECT_EQ(std::count(drawn.boxStyles.begin(), drawn.boxStyles.end(),
-                                 GUIRenderer::StyleIndex(app.theme.timelineEventStyleRef.visualBoxStyleIndex, ElementState::None)), 2);
+                                 GUIRenderer::StyleIndex(ControlStyles(app, controlsContext).timelineEventStyleRef.visualBoxStyleIndex, ElementState::None)), 2);
             EXPECT_GE(drawn.quads.size(), 4u) << "the waveform's bars";
         }
+
+        // A track row's background changes under the pointer.
+        TEST(TimelineEditorStyle, ARowShowsHover)
+        {
+            HeadlessGUIApp app;
+            app.SetStyleFiles(kStyleFiles);
+            ASSERT_TRUE(app.Initialize());
+            const StyleRef style = app.theme.GetStyle("timeline-row");
+            auto background = [&](ElementState s) {
+                const VisualBoxStyle* box = app.styleManager.GetVisualBoxStyle(style.visualBoxStyleIndex, s);
+                return box ? box->backgroundColorIndex : VisualColorStyleIndex::Invalid;
+            };
+            EXPECT_NE(background(ElementState::Hover), background(ElementState::None));
+            app.Cleanup();
+        }
+
     }
 }

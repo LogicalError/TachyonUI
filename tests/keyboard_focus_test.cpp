@@ -31,7 +31,7 @@ namespace tachyon
                 for (ID* id : { &buttonID, &toggleID, &checkboxID, &switchID, &textID, &numberID,
                                 &sliderFieldID, &intSliderFieldID, &sliderID, &colorID, &gradientID, &listID, &disabledID,
                                 &toolbarButtonID, &toolbarToggleID, &toolbarMenuID, &breadcrumbID, &typedID,
-                                &listViewID, &tableID, &dropdownID, &timelineID, &editorID, &edgesID, &cornersID, &shadowID, &curveID, &plotID })
+                                &listViewID, &tableID, &dropdownID, &edgesID, &cornersID, &shadowID, &curveID, &plotID })
                     *id = app.idManager.CreateStaticID();
                 tableColumns.push_back({
                     .column = { .header = "Name", .initialWidth = 120, .minWidth = 60, .maxWidth = 300 },
@@ -72,8 +72,6 @@ namespace tachyon
                     app.VirtualTable(tableID, tableState, std::span<VirtualTableColumn>(tableColumns), 2, 0,
                                      app.theme.tableStyleRef, LayoutOverride{}.Size(200, 80));
                     app.Dropdown(dropdownID, quality, { "Low", "High" });
-                    app.Timeline(timelineID, playback, TimelineOptions{ .duration = 4.0f });
-                    app.TimelineEditor(editorID, animation, LayoutOverride{}.Height(240));
                     app.EdgesField(edgesID, edges);
                     app.CornersField(cornersID, corners);
                     app.ShadowField(shadowID, shadow);
@@ -123,7 +121,7 @@ namespace tachyon
                     { gradientID, "GradientField" }, { listID, "Field(list)" }, { toolbarButtonID, "toolbar Button" },
                     { toolbarToggleID, "toolbar Toggle" }, { toolbarMenuID, "toolbar BeginMenu" }, { breadcrumbID, "Breadcrumb" },
                     { typedID, "TypedField" }, { listViewID, "ListView" }, { tableID, "VirtualTable" }, { dropdownID, "Dropdown" },
-                    { timelineID, "Timeline" }, { editorID, "TimelineEditor" }, { edgesID, "EdgesField" },
+                    { edgesID, "EdgesField" },
                     { cornersID, "CornersField" }, { shadowID, "ShadowField" }, { curveID, "CurveField" },
                     { plotID, "Plot" } };
                 const auto& storage = app.elementStorage;
@@ -143,9 +141,7 @@ namespace tachyon
             HeadlessGUIApp app;
             ID buttonID, toggleID, checkboxID, switchID, textID, numberID, sliderFieldID, intSliderFieldID,
                sliderID, colorID, gradientID, listID, disabledID, toolbarButtonID, toolbarToggleID, toolbarMenuID,
-               breadcrumbID, typedID, listViewID, tableID, dropdownID, timelineID, editorID, edgesID, cornersID, shadowID, curveID, plotID;
-            TimelineState playback;
-            TimelineView animation;
+               breadcrumbID, typedID, listViewID, tableID, dropdownID, edgesID, cornersID, shadowID, curveID, plotID;
             bool toolbarToggle = false;
             std::vector<std::string> crumbs { "Graphs", "Terrain" };
             int typed = 7, listSelection = 0, quality = 0;
@@ -189,12 +185,6 @@ namespace tachyon
                                  sliderFieldID, intSliderFieldID, sliderID, toolbarButtonID, toolbarToggleID,
                                  toolbarMenuID, typedID, listViewID, tableID, dropdownID, curveID })
                 EXPECT_TRUE(reached.contains(id)) << "Tab skips a control: " << Describe(id);
-            // The Timeline's buttons and scrubber: its six buttons and the scrubber.
-            EXPECT_EQ(std::count_if(visited.begin(), visited.end(),
-                                    [this](ID id) { return Describe(id).starts_with("a part of Timeline ") || Describe(id) == "a part of Timeline"; }), 7);
-            // The editor's: its toolbar, its filter and its lanes at least.
-            EXPECT_GE(std::count_if(visited.begin(), visited.end(),
-                                    [this](ID id) { return Describe(id).starts_with("a part of TimelineEditor"); }), 10);
             // The link toggle and a number a side; linked, the toggle and the one number.
             auto partsOf = [&](const char* control) {
                 return std::count_if(visited.begin(), visited.end(),

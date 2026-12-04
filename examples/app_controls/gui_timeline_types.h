@@ -14,7 +14,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace tachyon
+namespace tachyon::app_controls
 {
     /// @addtogroup app
     /// @{

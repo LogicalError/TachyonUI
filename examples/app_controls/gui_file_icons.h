@@ -10,9 +10,10 @@
 #include <unordered_map>
 #include <vector>
 
-namespace tachyon
+namespace tachyon { class ITextSystem; }
+
+namespace tachyon::app_controls
 {
-    class ITextSystem;
 
     /// @addtogroup controls_data
     /// @{

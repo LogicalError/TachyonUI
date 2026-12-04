@@ -3,9 +3,9 @@
 
 #include <gtest/gtest.h>
 
-#include <gui_controls/gui_timeline_internal.h>
+#include <app_controls/gui_timeline_internal.h>
 
-namespace tachyon
+namespace tachyon::app_controls
 {
     namespace
     {

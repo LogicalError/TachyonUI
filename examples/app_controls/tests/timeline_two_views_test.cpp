@@ -4,12 +4,12 @@
 
 #include <gtest/gtest.h>
 
-#include "headless_gui_app.h"
+#include "app_controls_test.h"
 #include "misuse_reports.h"
 
-#include <gui_controls/gui_timeline_types.h>
+#include <app_controls/gui_timeline_types.h>
 
-namespace tachyon
+namespace tachyon::app_controls
 {
     using GUITest::HeadlessGUIApp;
 
@@ -19,6 +19,7 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp    app;
+            mutable Context controlsContext;
             TimelineData      data;
             TimelineViewState top, bottom;
             ID                topID{}, bottomID{};
@@ -27,6 +28,7 @@ namespace tachyon
 
             void SetUp() override
             {
+                app.SetStyleFiles(kStyleFiles);
                 ASSERT_TRUE(app.Initialize());
                 auto make = [&] { return app.idManager.CreateStaticID(); };
                 topID = make(); bottomID = make();
@@ -47,8 +49,8 @@ namespace tachyon
             {
                 app.Frame([&] {
                     app.BeginRootWindow({ 1600, 1000 }, ElementFlags::None, app.theme.mainWindowStyleRef);
-                    app.TimelineEditor(topID, { data, top }, LayoutOverride{}.FlexGrow(1));
-                    app.TimelineEditor(bottomID, { data, bottom }, LayoutOverride{}.FlexGrow(1));
+                    TimelineEditor(app, controlsContext, topID, { data, top }, LayoutOverride{}.FlexGrow(1));
+                    TimelineEditor(app, controlsContext, bottomID, { data, bottom }, LayoutOverride{}.FlexGrow(1));
                     app.EndRootWindow();
                 });
             }

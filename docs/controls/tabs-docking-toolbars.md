@@ -652,7 +652,7 @@ RenderToolbarDock(*this, dockState, sides, callbacks, [this] { ViewportPanel(); 
 
   ```cpp
   dockState.overlay = true;
-  RenderToolbarDock(*this, dockState, sides, callbacks, [this] { Viewport(scene); });
+  RenderToolbarDock(*this, dockState, sides, callbacks, [this] { app_controls::Viewport(*this, controlsContext, scene); });
   ```
 - The CSS classes:
   - `toolbar-side-horz` and `toolbar-side-vert`

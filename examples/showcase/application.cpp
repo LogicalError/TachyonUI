@@ -34,7 +34,7 @@ namespace tachyon
 
     Result<void> Application::Initialize(const InitializeOptions& options)
     {
-        const std::string_view styleFiles[] = { "styles.css", "showcase.css" };
+        const std::string_view styleFiles[] = { "styles.css", "app_controls.css", "showcase.css" };
         SetStyleFiles(styleFiles);
         // The showcase shows text in many scripts, so it loads the optional Noto fallbacks.
         InitializeOptions withFallbacks = options;
@@ -206,11 +206,11 @@ namespace tachyon
             for (const NodeFrame& frame : view->frames)                release(frame.stableID);
             for (const StateTransition& transition : view->transitions) release(transition.stableID);
         }
-        for (const TimelineTrack& track : animation.tracks)
+        for (const app_controls::TimelineTrack& track : animation.tracks)
         {
             release(track.stableID);
-            for (const TimelineKey& key : track.keys)       release(key.stableID);
-            for (const TimelineEvent& event : track.events) release(event.stableID);
+            for (const app_controls::TimelineKey& key : track.keys)       release(key.stableID);
+            for (const app_controls::TimelineEvent& event : track.events) release(event.stableID);
         }
         for (const CurveData* view : { &animationCurves, &showcase.demoCurve, &showcase.demoColorCurves })
             for (const CurveChannel& channel : view->channels)
@@ -1665,7 +1665,7 @@ namespace tachyon
         {
             // The simulation's fill grows every frame, playing or not: never cached. Its zoom
             // goes with the layout.
-            auto view = std::make_shared<TimelineViewState>();
+            auto view = std::make_shared<app_controls::TimelineViewState>();
             SetUpTimelineView(*view);
             const ID id = CreatePanel(panels, name, theme.timelinePlayIcon, [this, view] { RenderTimelinePanel(*view); });
             panels[id].cacheSignature = []() -> std::optional<uint64_t> { return std::nullopt; };
@@ -2345,8 +2345,8 @@ namespace tachyon
         // The animation plays whichever of its panels shows, Timeline or Curves.
         if (!animationSeeded)
             SeedAnimation();
-        AdvanceTimeline(animation.playback,
-                        TimelineOptions{ .duration = animation.duration, .fps = animation.fps, .loopRange = animation.loopRange },
+        app_controls::AdvanceTimeline(animation.playback,
+                        app_controls::TimelineOptions{ .duration = animation.duration, .fps = animation.fps, .loopRange = animation.loopRange },
                         frameTime);
         // What runs at startup runs from the first frame; captures hold each at one moment.
         if (progress.startedAt < 0.0f)

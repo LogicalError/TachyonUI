@@ -52,8 +52,8 @@ namespace tachyon
     void Application::PasteImageFile(const std::string& path)
     {
         // The shell's picture of the file, as large as the well can use.
-        static const FileThumbnails::Reader reader = FileThumbnails::ShellReader();
-        FileThumbnails::Picture picture;
+        static const app_controls::FileThumbnails::Reader reader = app_controls::FileThumbnails::ShellReader();
+        app_controls::FileThumbnails::Picture picture;
         if (!reader || !reader(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())), 512, picture) || picture.rgba.empty())
         {
             dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Info, .title = "No image to paste",

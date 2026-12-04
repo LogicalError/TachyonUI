@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace tachyon
+namespace tachyon::app_controls
 {
     /// @addtogroup controls_data
     /// @{
