@@ -385,6 +385,7 @@ namespace tachyon::app_controls
 
     void TimelineEditor(GUIApplication& app, Context& context, ID id, TimelineViewRef view, LayoutOverride&& constraints)
     {
+        const Styles& styles = GetStyles(app, context);
         // The tracks changed since this view last built (an edit here, or in another view of
         // them): let go of what's gone.
         PruneTimelineSelection(view);
@@ -414,83 +415,83 @@ namespace tachyon::app_controls
         const std::vector<int> rows = ShownRows(view);
         const int32_t rowHeight = app.styleManager.Px(28);
 
-        app.BeginVertical(id, GetStyles(app, context).timelineEditorStyleRef, std::move(constraints));
+        app.BeginVertical(id, styles.timelineEditorStyleRef, std::move(constraints));
         [[maybe_unused]] const bool pushed = app.idManager.PushParent(id);
         auto playbackChanged = [v] { if (v.data.onPlaybackChanged) v.data.onPlaybackChanged(); };
 
         // ---- The toolbar ----------------------------------------------------------
-        app.BeginHorizontal(app.idManager.AllocateDynamicID("toolbar"), GetStyles(app, context).timelineToolbarStyleRef);
-        app.BeginHorizontal(app.idManager.AllocateDynamicID("transport"), GetStyles(app, context).timelineTransportStyleRef);
-        app.Button(app.idManager.AllocateDynamicID("start"), GUIContent(GetStyles(app, context).timelineStartIcon, {}, "Go to the start"),
-               [v, playbackChanged] { v.data.playback.time = 0.0f; playbackChanged(); }, GetStyles(app, context).timelineButtonStyleRef);
-        app.Button(app.idManager.AllocateDynamicID("prev"), GUIContent(GetStyles(app, context).timelinePrevKeyIcon, {}, "The previous key"),
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("toolbar"), styles.timelineToolbarStyleRef);
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("transport"), styles.timelineTransportStyleRef);
+        app.Button(app.idManager.AllocateDynamicID("start"), GUIContent(styles.timelineStartIcon, {}, "Go to the start"),
+               [v, playbackChanged] { v.data.playback.time = 0.0f; playbackChanged(); }, styles.timelineButtonStyleRef);
+        app.Button(app.idManager.AllocateDynamicID("prev"), GUIContent(styles.timelinePrevKeyIcon, {}, "The previous key"),
                [v, playbackChanged] {
                    const std::vector<float> times = AllKeyTimes(v);
                    const auto it = std::lower_bound(times.begin(), times.end(), v.data.playback.time - 1e-4f);
                    v.data.playback.time = it == times.begin() ? 0.0f : *std::prev(it);
                    v.data.playback.playing = false;
                    playbackChanged();
-               }, GetStyles(app, context).timelineButtonStyleRef);
+               }, styles.timelineButtonStyleRef);
         app.Button(app.idManager.AllocateDynamicID("play"),
                view.data.playback.playing ? GUIContent(app.theme.timelinePauseIcon, {}, "Pause") : GUIContent(app.theme.timelinePlayIcon, {}, "Play"),
-               [v, length, playbackChanged] { TogglePlay(v.data.playback, length); playbackChanged(); }, GetStyles(app, context).timelinePlayStyleRef);
-        app.Button(app.idManager.AllocateDynamicID("next"), GUIContent(GetStyles(app, context).timelineNextKeyIcon, {}, "The next key"),
+               [v, length, playbackChanged] { TogglePlay(v.data.playback, length); playbackChanged(); }, styles.timelinePlayStyleRef);
+        app.Button(app.idManager.AllocateDynamicID("next"), GUIContent(styles.timelineNextKeyIcon, {}, "The next key"),
                [v, length, playbackChanged] {
                    const std::vector<float> times = AllKeyTimes(v);
                    const auto it = std::upper_bound(times.begin(), times.end(), v.data.playback.time + 1e-4f);
                    v.data.playback.time = it == times.end() ? length : *it;
                    v.data.playback.playing = false;
                    playbackChanged();
-               }, GetStyles(app, context).timelineButtonStyleRef);
-        app.Button(app.idManager.AllocateDynamicID("end"), GUIContent(GetStyles(app, context).timelineEndIcon, {}, "Go to the end"),
+               }, styles.timelineButtonStyleRef);
+        app.Button(app.idManager.AllocateDynamicID("end"), GUIContent(styles.timelineEndIcon, {}, "Go to the end"),
                [v, length, playbackChanged] { v.data.playback.time = length; v.data.playback.playing = false; playbackChanged(); },
-               GetStyles(app, context).timelineButtonStyleRef);
-        app.Toggle(app.idManager.AllocateDynamicID("loop"), view.data.playback.loop, GUIContent(GetStyles(app, context).timelineLoopIcon, {}, "Loop"),
-               [v](bool loop) { v.data.playback.loop = loop; }, GetStyles(app, context).timelineLoopStyleRef);
+               styles.timelineButtonStyleRef);
+        app.Toggle(app.idManager.AllocateDynamicID("loop"), view.data.playback.loop, GUIContent(styles.timelineLoopIcon, {}, "Loop"),
+               [v](bool loop) { v.data.playback.loop = loop; }, styles.timelineLoopStyleRef);
         app.EndHorizontal();
-        app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("divider"), .styleRef = GetStyles(app, context).timelineDividerStyleRef,
+        app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("divider"), .styleRef = styles.timelineDividerStyleRef,
                                  .flags = ElementFlags::NoInput }, LayoutOverride{});
 
-        app.BeginHorizontal(app.idManager.AllocateDynamicID("time"), GetStyles(app, context).timelineTimeStyleRef);
-        app.Text(app.idManager.AllocateDynamicID("now"), ClockText(view.data.playback.time), GetStyles(app, context).timelineTimeCurrentStyleRef);
-        app.Text(app.idManager.AllocateDynamicID("length"), "/ " + ClockText(length), GetStyles(app, context).timelineTimeTotalStyleRef);
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("time"), styles.timelineTimeStyleRef);
+        app.Text(app.idManager.AllocateDynamicID("now"), ClockText(view.data.playback.time), styles.timelineTimeCurrentStyleRef);
+        app.Text(app.idManager.AllocateDynamicID("length"), "/ " + ClockText(length), styles.timelineTimeTotalStyleRef);
         if (frame > 0.0f)
-            app.Text(app.idManager.AllocateDynamicID("frame"), FrameText(view.data.playback.time, frame, length), GetStyles(app, context).timelineFrameStyleRef);
+            app.Text(app.idManager.AllocateDynamicID("frame"), FrameText(view.data.playback.time, frame, length), styles.timelineFrameStyleRef);
         app.EndHorizontal();
 
         // The frame rate: the usual ones, and the view's own if it's another.
         {
             const std::string shown = std::format("{:g} fps", Finite(view.data.fps, 0.0f));
-            if (app.BeginMenu(app.idManager.AllocateDynamicID("fps"), shown, GetStyles(app, context).timelineFpsStyleRef, app.theme.menuStyleRef, app.theme.menuItemRowStyleRef))
+            if (app.BeginMenu(app.idManager.AllocateDynamicID("fps"), shown, styles.timelineFpsStyleRef, app.theme.menuStyleRef, app.theme.menuItemRowStyleRef))
             {
                 for (const float fps : { 12.0f, 24.0f, 25.0f, 30.0f, 48.0f, 50.0f, 60.0f })
                     app.MenuItem(std::format("{:g} fps", fps), [v, fps] { v.data.fps = fps; });
             }
             app.EndMenu();
         }
-        app.Toggle(app.idManager.AllocateDynamicID("snap"), view.data.snap, GUIContent(GetStyles(app, context).timelineSnapIcon, "Snap", "Keys and the loop range land on frames"),
-               [v](bool snap) { v.data.snap = snap; }, GetStyles(app, context).timelineSnapStyleRef);
+        app.Toggle(app.idManager.AllocateDynamicID("snap"), view.data.snap, GUIContent(styles.timelineSnapIcon, "Snap", "Keys and the loop range land on frames"),
+               [v](bool snap) { v.data.snap = snap; }, styles.timelineSnapStyleRef);
 
-        app.BeginHorizontal(app.idManager.AllocateDynamicID("zoom"), GetStyles(app, context).timelineZoomStyleRef);
-        app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("zoomOut"), .iconID = GetStyles(app, context).timelineZoomOutIcon,
-                                 .styleRef = GetStyles(app, context).timelineZoomIconStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("zoom"), styles.timelineZoomStyleRef);
+        app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("zoomOut"), .iconID = styles.timelineZoomOutIcon,
+                                 .styleRef = styles.timelineZoomIconStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
         app.Slider(app.idManager.AllocateDynamicID("zoomSlider"), view.state.zoom, 0, 100, LayoutOverride{}.Width(110));
         app.SetTooltip("Zoom (the wheel over the lanes)");
-        app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("zoomIn"), .iconID = GetStyles(app, context).timelineZoomInIcon,
-                                 .styleRef = GetStyles(app, context).timelineZoomIconStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
+        app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("zoomIn"), .iconID = styles.timelineZoomInIcon,
+                                 .styleRef = styles.timelineZoomIconStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
         app.EndHorizontal();
         app.EndHorizontal();
 
         // ---- The header: the list's, and the ruler ---------------------------------
         const ID lanesID = app.idManager.AllocateDynamicID("lanes");
-        app.BeginHorizontal(app.idManager.AllocateDynamicID("header"), GetStyles(app, context).timelineHeaderStyleRef);
-        app.BeginHorizontal(app.idManager.AllocateDynamicID("listHeader"), GetStyles(app, context).timelineListHeaderStyleRef);
-        app.Text(app.idManager.AllocateDynamicID("tracks"), "Tracks", GetStyles(app, context).timelineListTitleStyleRef);
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("header"), styles.timelineHeaderStyleRef);
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("listHeader"), styles.timelineListHeaderStyleRef);
+        app.Text(app.idManager.AllocateDynamicID("tracks"), "Tracks", styles.timelineListTitleStyleRef);
         app.SearchField(app.idManager.AllocateDynamicID("filter"), view.state.filter, app.theme.searchIcon, TextEditBehavior::ContinuousUpdate,
-                    GetStyles(app, context).timelineFilterStyleRef);
+                    styles.timelineFilterStyleRef);
         if (view.state.onAddTrack)
             app.Button(app.idManager.AllocateDynamicID("addTrack"), GUIContent(app.theme.addIcon, {}, "Add a track"),
-                   [v] { if (v.state.onAddTrack) v.state.onAddTrack(); }, GetStyles(app, context).timelineAddTrackStyleRef);
+                   [v] { if (v.state.onAddTrack) v.state.onAddTrack(); }, styles.timelineAddTrackStyleRef);
         app.EndHorizontal();
 
         // The labels of the ruler's major ticks, for the width it had last frame.
@@ -506,14 +507,14 @@ namespace tachyon::app_controls
             {
                 const float t = float(i) * labelStep;
                 const ID labelID = app.idManager.GetSubID(labelsID, uint32_t(i - first));
-                const TextID text = app.textSystem->RegisterText(labelID, std::format("{:g}s", t), GetStyles(app, context).timelineRulerLabelStyleRef, ElementState::None);
+                const TextID text = app.textSystem->RegisterText(labelID, std::format("{:g}s", t), styles.timelineRulerLabelStyleRef, ElementState::None);
                 const TextMeasurement m = app.textSystem->MeasureText(text, TextWrapContext{});
                 rulerLabels.push_back({ text, t, { m.maxWidth, m.maxHeight } });
             }
         }
         const ID pillID = app.idManager.AllocateDynamicID("playheadLabel");
         const TextID pillText = app.textSystem->RegisterText(pillID, std::format("{:.2f}", view.data.playback.time),
-                                                         GetStyles(app, context).timelinePlayheadLabelStyleRef, ElementState::None);
+                                                         styles.timelinePlayheadLabelStyleRef, ElementState::None);
         const TextMeasurement pillSize = app.textSystem->MeasureText(pillText, TextWrapContext{});
 
         // The ruler: a press moves the playhead, Shift + a drag sets the loop range, its ends
@@ -631,7 +632,7 @@ namespace tachyon::app_controls
             };
         }
         const ElementRef rulerRef = app.RegisterElement(
-            Element{ .id = rulerID, .eventHandler = std::move(rulerHandler), .styleRef = GetStyles(app, context).timelineRulerStyleRef,
+            Element{ .id = rulerID, .eventHandler = std::move(rulerHandler), .styleRef = styles.timelineRulerStyleRef,
                      .flags = view.data.playback.playing ? ElementFlags::Animated : ElementFlags::None },
             LayoutOverride{});
         {
@@ -643,9 +644,9 @@ namespace tachyon::app_controls
             const bool scrubbing    = view.state.scrub.IsHeld();
             const int  litEdge      = view.state.loopDrag.IsHeld() ? view.state.loopEdge : view.state.loopEdgeHover.Shown(rulerHovered);
             const ElementState pillState = (rulerHovered && litEdge == 0) || scrubbing ? ElementState::Hover : ElementState::None;
-            const VisualBoxStyleIndex tick = GetStyles(app, context).timelineTickStyleRef.visualBoxStyleIndex, major = GetStyles(app, context).timelineTickMajorStyleRef.visualBoxStyleIndex;
-            const VisualBoxStyleIndex band = GetStyles(app, context).timelineLoopRangeStyleRef.visualBoxStyleIndex, edge = GetStyles(app, context).timelineLoopEdgeStyleRef.visualBoxStyleIndex;
-            const VisualBoxStyleIndex line = GetStyles(app, context).timelinePlayheadStyleRef.visualBoxStyleIndex, pill = GetStyles(app, context).timelinePlayheadLabelStyleRef.visualBoxStyleIndex;
+            const VisualBoxStyleIndex tick = styles.timelineTickStyleRef.visualBoxStyleIndex, major = styles.timelineTickMajorStyleRef.visualBoxStyleIndex;
+            const VisualBoxStyleIndex band = styles.timelineLoopRangeStyleRef.visualBoxStyleIndex, edge = styles.timelineLoopEdgeStyleRef.visualBoxStyleIndex;
+            const VisualBoxStyleIndex line = styles.timelinePlayheadStyleRef.visualBoxStyleIndex, pill = styles.timelinePlayheadLabelStyleRef.visualBoxStyleIndex;
             const int32_t px1 = std::max(1, app.styleManager.Px(1)), px2 = std::max(1, app.styleManager.Px(2)), px4 = app.styleManager.Px(4);
             const int32_t minorHeight = app.styleManager.Px(5), majorHeight = app.styleManager.Px(10);
             const int32_t pillHeight = app.styleManager.Px(18), pillMin = app.styleManager.Px(40), pillPad = app.styleManager.Px(12);
@@ -696,8 +697,8 @@ namespace tachyon::app_controls
 
         // ---- The body: the track list and the lanes, scrolled together ------------
         const ID bodyID = app.idManager.AllocateDynamicID("body");
-        app.BeginArea(bodyID, GetStyles(app, context).timelineBodyStyleRef, LayoutOverride{}.FlexGrow(1));
-        app.BeginVertical(app.idManager.AllocateDynamicID("list"), GetStyles(app, context).timelineListStyleRef);
+        app.BeginArea(bodyID, styles.timelineBodyStyleRef, LayoutOverride{}.FlexGrow(1));
+        app.BeginVertical(app.idManager.AllocateDynamicID("list"), styles.timelineListStyleRef);
         const int32_t indent = app.styleManager.Px(24);
         for (const int t : rows)
         {
@@ -717,7 +718,7 @@ namespace tachyon::app_controls
                     TakeFocus(app.guiStateManager, lanesID);
                     return true;
                 };
-            app.RegisterElement(Element{ .id = rowID, .eventHandler = std::move(rowHandler), .styleRef = GetStyles(app, context).timelineRowStyleRef,
+            app.RegisterElement(Element{ .id = rowID, .eventHandler = std::move(rowHandler), .styleRef = styles.timelineRowStyleRef,
                                      .flags = ElementFlags::PropagatesDescendantState, .state = rowState },
                             LayoutOverride{}.Height(Pixels{ rowHeight }));
             VERIFY(app.elementStorage.BeginChildren());
@@ -742,25 +743,25 @@ namespace tachyon::app_controls
                     app.Button(app.idManager.AllocateDynamicID("chevron"),
                            GUIContent(track.expanded ? app.theme.treeArrowDown : app.theme.treeArrowRight, {}, track.expanded ? "Collapse" : "Expand"),
                            [v, t] { if (t < (int)v.data.tracks.size()) v.data.tracks[size_t(t)].expanded = !v.data.tracks[size_t(t)].expanded; },
-                           GetStyles(app, context).timelineChevronStyleRef);
+                           styles.timelineChevronStyleRef);
                     const VisualColorStyleIndex chip = track.color.a > 0.0f
                         ? app.AppColorStyle(app.idManager.AllocateDynamicID("chip-color"), track.color) : VisualColorStyleIndex{};
-                    app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("chip"), .styleRef = GetStyles(app, context).timelineChipStyleRef,
+                    app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID("chip"), .styleRef = styles.timelineChipStyleRef,
                                              .flags = ElementFlags::NoInput, .colorStyleIndex = chip }, LayoutOverride{});
-                    app.Text(app.idManager.AllocateDynamicID("name"), track.name, GetStyles(app, context).timelineGroupNameStyleRef);
+                    app.Text(app.idManager.AllocateDynamicID("name"), track.name, styles.timelineGroupNameStyleRef);
                     app.Button(app.idManager.AllocateDynamicID("eye"),
                            GUIContent(track.visible ? app.theme.timelineEyeIcon : app.theme.timelineEyeOffIcon, {}, track.visible ? "Hide" : "Show"),
                            changeTrack([](TimelineTrack& to) { to.visible = !to.visible; }), app.theme.timelineRowButtonStyleRef);
                     app.Button(app.idManager.AllocateDynamicID("lock"),
-                           GUIContent(track.locked ? GetStyles(app, context).timelineLockIcon : GetStyles(app, context).timelineUnlockIcon, {}, track.locked ? "Unlock" : "Lock"),
+                           GUIContent(track.locked ? styles.timelineLockIcon : styles.timelineUnlockIcon, {}, track.locked ? "Unlock" : "Lock"),
                            changeTrack([](TimelineTrack& to) { to.locked = !to.locked; }), app.theme.timelineRowButtonStyleRef);
                     break;
                 }
                 case TimelineTrackKind::Property:
                 {
-                    app.Text(app.idManager.AllocateDynamicID("name"), track.name, GetStyles(app, context).timelineTrackNameStyleRef);
+                    app.Text(app.idManager.AllocateDynamicID("name"), track.name, styles.timelineTrackNameStyleRef);
                     if (locked) app.BeginDisabled();
-                    app.Button(app.idManager.AllocateDynamicID("key"), GUIContent(GetStyles(app, context).timelineKeyIcon, {}, "Key at the playhead"),
+                    app.Button(app.idManager.AllocateDynamicID("key"), GUIContent(styles.timelineKeyIcon, {}, "Key at the playhead"),
                            [&app, v, t] { (void)CommitNewKey(app.idManager, v, t, v.data.playback.time); },
                            app.theme.timelineRowButtonStyleRef);
                     if (locked) app.EndDisabled();
@@ -770,20 +771,20 @@ namespace tachyon::app_controls
                 {
                     const ID nameID = app.idManager.AllocateDynamicID("name");
                     app.RegisterElement(Element{ .id = nameID,
-                                             .textID = app.textSystem->RegisterText(nameID, GetStyles(app, context).timelineAudioIcon, track.name, GetStyles(app, context).timelineTrackNameStyleRef, ElementState::None),
-                                             .styleRef = GetStyles(app, context).timelineTrackNameStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
+                                             .textID = app.textSystem->RegisterText(nameID, styles.timelineAudioIcon, track.name, styles.timelineTrackNameStyleRef, ElementState::None),
+                                             .styleRef = styles.timelineTrackNameStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
                     app.Toggle(app.idManager.AllocateDynamicID("mute"), track.muted, GUIContent("M", "Mute"),
-                           [changeTrack](bool) { changeTrack([](TimelineTrack& to) { to.muted = !to.muted; })(); }, GetStyles(app, context).timelineMuteStyleRef);
+                           [changeTrack](bool) { changeTrack([](TimelineTrack& to) { to.muted = !to.muted; })(); }, styles.timelineMuteStyleRef);
                     app.Toggle(app.idManager.AllocateDynamicID("solo"), track.solo, GUIContent("S", "Solo"),
-                           [changeTrack](bool) { changeTrack([](TimelineTrack& to) { to.solo = !to.solo; })(); }, GetStyles(app, context).timelineSoloStyleRef);
+                           [changeTrack](bool) { changeTrack([](TimelineTrack& to) { to.solo = !to.solo; })(); }, styles.timelineSoloStyleRef);
                     break;
                 }
                 case TimelineTrackKind::Events:
                 {
                     const ID nameID = app.idManager.AllocateDynamicID("name");
                     app.RegisterElement(Element{ .id = nameID,
-                                             .textID = app.textSystem->RegisterText(nameID, GetStyles(app, context).timelineEventsIcon, track.name, GetStyles(app, context).timelineTrackNameStyleRef, ElementState::None),
-                                             .styleRef = GetStyles(app, context).timelineTrackNameStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
+                                             .textID = app.textSystem->RegisterText(nameID, styles.timelineEventsIcon, track.name, styles.timelineTrackNameStyleRef, ElementState::None),
+                                             .styleRef = styles.timelineTrackNameStyleRef, .flags = ElementFlags::NoInput }, LayoutOverride{});
                     break;
                 }
             }
@@ -818,7 +819,7 @@ namespace tachyon::app_controls
             {
                 const TimelineEvent& event = track.events[e];
                 const TextID text = app.textSystem->RegisterText(app.idManager.GetSubID(labelsID, uint32_t(e)), event.name,
-                                                             GetStyles(app, context).timelineEventLabelStyleRef, ElementState::None);
+                                                             styles.timelineEventLabelStyleRef, ElementState::None);
                 const TextMeasurement m = app.textSystem->MeasureText(text, TextWrapContext{});
                 eventLabels.push_back({ r, event.time, text, { m.maxWidth, m.maxHeight }, view.state.selectedKeys.contains(event.stableID) });
                 labelSpans.push_back({ rows[size_t(r)], event.stableID, event.time, labelFrom, labelFrom + m.maxWidth + labelPad });
@@ -1172,7 +1173,7 @@ namespace tachyon::app_controls
         }
         const int lanesHeight = rowHeight * std::max(1, (int)rows.size());
         const ElementRef lanesRef = app.RegisterControl(
-            Element{ .id = lanesID, .eventHandler = std::move(lanesHandler), .styleRef = GetStyles(app, context).timelineLanesStyleRef,
+            Element{ .id = lanesID, .eventHandler = std::move(lanesHandler), .styleRef = styles.timelineLanesStyleRef,
                      .flags = view.data.playback.playing ? ElementFlags::Animated : ElementFlags::None,
                      .state = app.guiStateManager.GetCurrentState(lanesID) },
             LayoutOverride{}.MinHeight(Pixels{ lanesHeight }).FlexGrow(1));
@@ -1430,10 +1431,10 @@ namespace tachyon::app_controls
             };
         }
         const ElementRef scrollRef = app.RegisterElement(
-            Element{ .id = scrollID, .eventHandler = std::move(scrollHandler), .styleRef = GetStyles(app, context).timelineScrollStyleRef },
+            Element{ .id = scrollID, .eventHandler = std::move(scrollHandler), .styleRef = styles.timelineScrollStyleRef },
             LayoutOverride{});
         {
-            const VisualBoxStyleIndex thumb = GetStyles(app, context).timelineScrollThumbStyleRef.visualBoxStyleIndex;
+            const VisualBoxStyleIndex thumb = styles.timelineScrollThumbStyleRef.visualBoxStyleIndex;
             const int32_t thick = app.styleManager.Px(6);
             // A press anywhere on the bar takes the thumb, so it lights up while the bar is hovered.
             const ElementState thumbState = view.state.pan.IsHeld() || (app.guiStateManager.GetCurrentState(scrollID) & ElementState::Hover) != ElementState::None

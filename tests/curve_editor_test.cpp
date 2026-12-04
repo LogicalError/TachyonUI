@@ -2,6 +2,7 @@
 // its playhead, the interpolation and tangent toggles, keys on frames, and no presets.
 
 #include <gtest/gtest.h>
+#include <gui_curves/gui_curves.h>
 
 #include "headless_gui_app.h"
 
@@ -17,8 +18,9 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            CurveView view;
-            std::vector<CurveEdit> edits;
+            curves::Context curvesContext;
+            curves::CurveView view;
+            std::vector<curves::CurveEdit> edits;
             std::vector<float> playheads;
             int32_t width = 1000;   // the editor's, as a panel sizes it
 
@@ -29,15 +31,15 @@ namespace tachyon
                 const float2 rise[] = { { 0.0f, 0.0f }, { 1.0f, 2.0f }, { 2.0f, 1.0f } };
                 const float2 flat[] = { { 0.0f, 0.5f }, { 2.0f, 0.5f } };
                 view.channels = {
-                    CurveChannel{ .name = "X", .path = "Sphere/Position", .color = CurveChannelColor::Red, .curve = MakeCurve(rise) },
-                    CurveChannel{ .name = "Y", .path = "Sphere/Position", .color = CurveChannelColor::Green, .curve = MakeCurve(flat) },
-                    CurveChannel{ .name = "Y", .path = "Sphere/Rotation", .color = CurveChannelColor::Blue, .curve = MakeCurve(flat) } };
-                for (CurveChannel& channel : view.channels)
-                    for (CurveKey& k : channel.curve.keys)
+                    curves::CurveChannel{ .name = "X", .path = "Sphere/Position", .color = curves::CurveChannelColor::Red, .curve = curves::MakeCurve(rise) },
+                    curves::CurveChannel{ .name = "Y", .path = "Sphere/Position", .color = curves::CurveChannelColor::Green, .curve = curves::MakeCurve(flat) },
+                    curves::CurveChannel{ .name = "Y", .path = "Sphere/Rotation", .color = curves::CurveChannelColor::Blue, .curve = curves::MakeCurve(flat) } };
+                for (curves::CurveChannel& channel : view.channels)
+                    for (curves::CurveKey& k : channel.curve.keys)
                         k.stableID = app.idManager.CreateStaticID();
-                view.range = CurveRange{ 0.0f, 2.0f, 0.0f, 2.0f };
+                view.range = curves::CurveRange{ 0.0f, 2.0f, 0.0f, 2.0f };
                 view.fps = 24.0f;
-                view.onEdit = [this](const CurveEdit& edit) { edits.push_back(edit); };
+                view.onEdit = [this](const curves::CurveEdit& edit) { edits.push_back(edit); };
                 view.onPlayheadChanged = [this](float time) { playheads.push_back(time); };
             }
             void TearDown() override { app.Cleanup(); }
@@ -46,7 +48,7 @@ namespace tachyon
             {
                 app.Frame([&] {
                     app.BeginRootWindow({ 2000, 600 });
-                    app.CurveEditor(view, LayoutOverride::FixedSize(Pixels{ width }, Pixels{ 600 }));   // as a panel sizes it
+                    curves::CurveEditor(app, curvesContext, view, LayoutOverride::FixedSize(Pixels{ width }, Pixels{ 600 }));   // as a panel sizes it
                     app.EndRootWindow();
                 });
             }
@@ -68,18 +70,18 @@ namespace tachyon
                             ids.push_back(e.id);
                 return ids;
             }
-            size_t Rows() { return AllWithStyle(app.theme.curveTreeRowStyleRef).size() + AllWithStyle(app.theme.curveTreeRowHiddenStyleRef).size(); }
+            size_t Rows() { return AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeRowStyleRef).size() + AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeRowHiddenStyleRef).size(); }
 
-            CurveRange Shown() const { return view.shownSet ? view.shown : view.range; }
+            curves::CurveRange Shown() const { return view.shownSet ? view.shown : view.range; }
             int XAt(float time) const
             {
-                const CurveRange s = Shown();
+                const curves::CurveRange s = Shown();
                 return int(std::lround(float(view.plotRect.x) + (time - s.timeMin) / (s.timeMax - s.timeMin) * float(view.plotRect.w)));
             }
             int2 KeyAt(int k, int channel = 0) const
             {
-                const CurveRange s = Shown();
-                const CurveKey& key = view.channels[size_t(channel)].curve.keys[size_t(k)];
+                const curves::CurveRange s = Shown();
+                const curves::CurveKey& key = view.channels[size_t(channel)].curve.keys[size_t(k)];
                 return { XAt(key.time),
                          int(std::lround(float(view.plotRect.y + view.plotRect.h) - (key.value - s.valueMin) / (s.valueMax - s.valueMin) * float(view.plotRect.h))) };
             }
@@ -93,22 +95,22 @@ namespace tachyon
         TEST_F(CurveEditorTest, TheTreeGroupsTheChannelsByPath)
         {
             Frames();
-            EXPECT_EQ(AllWithStyle(app.theme.curveTreeGroupStyleRef).size(), 3u) << "Sphere, Position, Rotation";
+            EXPECT_EQ(AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeGroupStyleRef).size(), 3u) << "Sphere, Position, Rotation";
             EXPECT_EQ(app.CountByText("Sphere"), 1);
             EXPECT_EQ(Rows(), 3u);
-            EXPECT_TRUE(AllWithStyle(app.theme.curveChannelStyleRef).empty()) << "the tree in place of the chips";
+            EXPECT_TRUE(AllWithStyle(curves::GetStyles(app, curvesContext).curveChannelStyleRef).empty()) << "the tree in place of the chips";
 
             // A group's row closes it, and the channels in it go; again opens it.
-            const ID position = AllWithStyle(app.theme.curveTreeGroupStyleRef)[1];
+            const ID position = AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeGroupStyleRef)[1];
             app.ClickAt(app.CenterOf(position));
             Frames();
             EXPECT_TRUE(view.collapsedGroups.contains("Sphere/Position"));
             EXPECT_EQ(Rows(), 1u);
-            app.ClickAt(app.CenterOf(AllWithStyle(app.theme.curveTreeGroupStyleRef)[0]));
+            app.ClickAt(app.CenterOf(AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeGroupStyleRef)[0]));
             Frames();
             EXPECT_EQ(Rows(), 0u) << "all under Sphere";
-            EXPECT_EQ(AllWithStyle(app.theme.curveTreeGroupStyleRef).size(), 1u);
-            app.ClickAt(app.CenterOf(AllWithStyle(app.theme.curveTreeGroupStyleRef)[0]));
+            EXPECT_EQ(AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeGroupStyleRef).size(), 1u);
+            app.ClickAt(app.CenterOf(AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeGroupStyleRef)[0]));
             Frames();
             EXPECT_EQ(Rows(), 1u) << "Position stays closed";
         }
@@ -116,7 +118,7 @@ namespace tachyon
         TEST_F(CurveEditorTest, ARowPicksItsChannelAndItsEyeHidesIt)
         {
             Frames();
-            app.ClickAt(app.CenterOf(AllWithStyle(app.theme.curveTreeRowStyleRef)[2]));
+            app.ClickAt(app.CenterOf(AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeRowStyleRef)[2]));
             Frames();
             EXPECT_EQ(view.activeChannel, 2);
 
@@ -130,7 +132,7 @@ namespace tachyon
             EXPECT_FALSE(view.channels[1].visible);
             EXPECT_EQ(view.activeChannel, 2) << "the eye, not its row";
             EXPECT_TRUE(view.selectedKeys.empty());
-            EXPECT_EQ(AllWithStyle(app.theme.curveTreeRowHiddenStyleRef).size(), 1u);
+            EXPECT_EQ(AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeRowHiddenStyleRef).size(), 1u);
         }
 
         TEST_F(CurveEditorTest, TheTreeShowsTheValuesAtThePlayhead)
@@ -149,7 +151,7 @@ namespace tachyon
         TEST_F(CurveEditorTest, TheRulerMovesThePlayheadOntoFrames)
         {
             Frames();
-            const std::vector<ID> rulers = AllWithStyle(app.theme.curveRulerStyleRef);
+            const std::vector<ID> rulers = AllWithStyle(curves::GetStyles(app, curvesContext).curveRulerStyleRef);
             ASSERT_EQ(rulers.size(), 1u);
             const IntRect ruler = app.GetElementRect(rulers[0]);
             const int y = ruler.y + ruler.h / 2;
@@ -215,16 +217,16 @@ namespace tachyon
             std::vector<IconID> icons;
             for (const ID id : AllWithStyle(app.theme.menuItemIconStyleRef))
                 icons.push_back(app.ownedTextSystem.IconOf(app.elementStorage.GetElementUnsafe(app.elementStorage.FindElementRefByID(id)).textID));
-            EXPECT_NE(std::find(icons.begin(), icons.end(), app.theme.curveConstantIcon), icons.end());
-            EXPECT_NE(std::find(icons.begin(), icons.end(), app.theme.curveLinearIcon), icons.end());
+            EXPECT_NE(std::find(icons.begin(), icons.end(), curves::GetStyles(app, curvesContext).curveConstantIcon), icons.end());
+            EXPECT_NE(std::find(icons.begin(), icons.end(), curves::GetStyles(app, curvesContext).curveLinearIcon), icons.end());
 
             clickItem("Constant");
-            EXPECT_EQ(view.channels[0].curve.keys[1].interpolation, CurveInterpolation::Constant);
-            EXPECT_EQ(EvaluateCurve(view.channels[0].curve, 1.5f), 2.0f) << "held";
+            EXPECT_EQ(view.channels[0].curve.keys[1].interpolation, curves::CurveInterpolation::Constant);
+            EXPECT_EQ(curves::EvaluateCurve(view.channels[0].curve, 1.5f), 2.0f) << "held";
             rightClick(KeyAt(1));
             clickItem("Flat");
-            EXPECT_EQ(view.channels[0].curve.keys[1].tangents, CurveTangentMode::Flat);
-            EXPECT_EQ(view.channels[0].curve.keys[0].tangents, CurveTangentMode::Auto) << "only the selected";
+            EXPECT_EQ(view.channels[0].curve.keys[1].tangents, curves::CurveTangentMode::Flat);
+            EXPECT_EQ(view.channels[0].curve.keys[0].tangents, curves::CurveTangentMode::Auto) << "only the selected";
             EXPECT_EQ(edits.size(), 2u);
         }
 
@@ -268,9 +270,9 @@ namespace tachyon
         TEST_F(CurveEditorTest, NoPresetsAndNoTimesUnderThePlot)
         {
             Frames();
-            EXPECT_TRUE(AllWithStyle(app.theme.curvePresetStyleRef).empty());
-            EXPECT_EQ(AllWithStyle(app.theme.curvePlotFramesStyleRef).size(), 1u);
-            EXPECT_TRUE(AllWithStyle(app.theme.curvePlotStyleRef).empty());
+            EXPECT_TRUE(AllWithStyle(curves::GetStyles(app, curvesContext).curvePresetStyleRef).empty());
+            EXPECT_EQ(AllWithStyle(curves::GetStyles(app, curvesContext).curvePlotFramesStyleRef).size(), 1u);
+            EXPECT_TRUE(AllWithStyle(curves::GetStyles(app, curvesContext).curvePlotStyleRef).empty());
         }
 
         // Frame all sizes to its icon and text, whatever room the toolbar has.
@@ -290,7 +292,7 @@ namespace tachyon
         TEST_F(CurveEditorTest, FrameAllIsAFlatButton)
         {
             Frames();
-            const std::vector<ID> buttons = AllWithStyle(app.theme.curveFrameAllStyleRef);
+            const std::vector<ID> buttons = AllWithStyle(curves::GetStyles(app, curvesContext).curveFrameAllStyleRef);
             ASSERT_EQ(buttons.size(), 1u);
             EXPECT_EQ(buttons[0], app.FindByText("Frame all"));
             EXPECT_EQ(app.FindByText("A"), ID::Invalid()) << "no shortcut on the toolbar";
@@ -299,7 +301,7 @@ namespace tachyon
             ASSERT_NE(visual, nullptr);
             EXPECT_EQ(visual->iconTextGap, app.styleManager.Px(6));
 
-            view.shown = CurveRange{ 0.5f, 1.0f, 0.5f, 1.0f };
+            view.shown = curves::CurveRange{ 0.5f, 1.0f, 0.5f, 1.0f };
             view.shownSet = true;
             app.ClickAt(app.CenterOf(buttons[0]));
             Frames();
@@ -311,7 +313,7 @@ namespace tachyon
         TEST_F(CurveEditorTest, TheBarKeepsItsHeightWithAKeySelected)
         {
             Frames();
-            const std::vector<ID> bars = AllWithStyle(app.theme.curveToolbarStyleRef);
+            const std::vector<ID> bars = AllWithStyle(curves::GetStyles(app, curvesContext).curveToolbarStyleRef);
             ASSERT_FALSE(bars.empty());
             const int32_t empty = app.GetElementRect(bars[0]).h;
             view.selectedKeys = { KeyID(1) };
@@ -328,16 +330,16 @@ namespace tachyon
         {
             view.fps = 0.0f;
             Frames();
-            EXPECT_FALSE(AllWithStyle(app.theme.curveTreeStyleRef).empty());
-            EXPECT_TRUE(AllWithStyle(app.theme.curveChannelStyleRef).empty());
-            EXPECT_TRUE(AllWithStyle(app.theme.curveRulerStyleRef).empty());
+            EXPECT_FALSE(AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeStyleRef).empty());
+            EXPECT_TRUE(AllWithStyle(curves::GetStyles(app, curvesContext).curveChannelStyleRef).empty());
+            EXPECT_TRUE(AllWithStyle(curves::GetStyles(app, curvesContext).curveRulerStyleRef).empty());
         }
 
         // A row stays hovered over all of it: its name, value and eye too, not only between them.
         TEST_F(CurveEditorTest, ARowIsHoveredOverItsLabels)
         {
             Frames();
-            const ID row = AllWithStyle(app.theme.curveTreeRowStyleRef)[0];
+            const ID row = AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeRowStyleRef)[0];
             const IntRect r = app.GetElementRect(row);
             for (int x = r.x + 4; x < r.x + r.w; x += 16)
             {
@@ -352,13 +354,13 @@ namespace tachyon
         TEST_F(CurveEditorTest, WithoutFpsOrPathsItsTheFieldsEditor)
         {
             view.fps = 0.0f;
-            for (CurveChannel& channel : view.channels)
+            for (curves::CurveChannel& channel : view.channels)
                 channel.path.clear();
             Frames();
-            EXPECT_TRUE(AllWithStyle(app.theme.curveTreeStyleRef).empty());
-            EXPECT_TRUE(AllWithStyle(app.theme.curveRulerStyleRef).empty());
-            EXPECT_EQ(AllWithStyle(app.theme.curveChannelStyleRef).size(), 3u);
-            EXPECT_FALSE(AllWithStyle(app.theme.curvePresetStyleRef).empty());
+            EXPECT_TRUE(AllWithStyle(curves::GetStyles(app, curvesContext).curveTreeStyleRef).empty());
+            EXPECT_TRUE(AllWithStyle(curves::GetStyles(app, curvesContext).curveRulerStyleRef).empty());
+            EXPECT_EQ(AllWithStyle(curves::GetStyles(app, curvesContext).curveChannelStyleRef).size(), 3u);
+            EXPECT_FALSE(AllWithStyle(curves::GetStyles(app, curvesContext).curvePresetStyleRef).empty());
         }
     }
 }

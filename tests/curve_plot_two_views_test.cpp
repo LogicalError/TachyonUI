@@ -1,5 +1,5 @@
-// Curves and a plot, each shown in two places: a CurveData (PlotData) and a CurveViewState
-// (PlotViewState) for each view of it. Each view zooms, selects and opens its editor on its
+// Curves and a plot, each shown in two places: a curves::CurveData (curves::PlotData) and a curves::CurveViewState
+// (curves::PlotViewState) for each view of it. Each view zooms, selects and opens its editor on its
 // own; an edit made in one shows in both.
 
 #include <gtest/gtest.h>
@@ -7,7 +7,8 @@
 #include "headless_gui_app.h"
 #include "misuse_reports.h"
 
-#include <gui_controls/gui_plot_types.h>
+#include <gui_curves/gui_plot_types.h>
+#include <gui_curves/gui_curves.h>
 
 namespace tachyon
 {
@@ -19,8 +20,9 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            CurveData      data;
-            CurveViewState left, right;
+            curves::Context curvesContext;
+            curves::CurveData      data;
+            curves::CurveViewState left, right;
             ID             middleKey{}, leftField{}, rightField{};
 
             void SetUp() override
@@ -28,8 +30,8 @@ namespace tachyon
                 ASSERT_TRUE(app.Initialize());
                 app.runPostLayoutCallbacks = true;   // the editors keep where their plots are
                 const float2 rise[] = { { 0.0f, 0.0f }, { 0.5f, 1.0f }, { 1.0f, 0.5f } };
-                data.channels = { CurveChannel{ .name = "X", .curve = MakeCurve(rise) } };
-                for (CurveKey& k : data.channels[0].curve.keys)
+                data.channels = { curves::CurveChannel{ .name = "X", .curve = curves::MakeCurve(rise) } };
+                for (curves::CurveKey& k : data.channels[0].curve.keys)
                     k.stableID = app.idManager.CreateStaticID();
                 middleKey = data.channels[0].curve.keys[1].stableID;
                 leftField = app.idManager.CreateStaticID();
@@ -46,13 +48,13 @@ namespace tachyon
                                         LayoutOverride::Auto().FlexGrow(1));
                     if (fields)
                     {
-                        app.CurveField(leftField, { data, left }, LayoutOverride::FixedSize(Pixels{ 200 }, Pixels{ 40 }));
-                        app.CurveField(rightField, { data, right }, LayoutOverride::FixedSize(Pixels{ 200 }, Pixels{ 40 }));
+                        curves::CurveField(app, curvesContext, leftField, { data, left }, LayoutOverride::FixedSize(Pixels{ 200 }, Pixels{ 40 }));
+                        curves::CurveField(app, curvesContext, rightField, { data, right }, LayoutOverride::FixedSize(Pixels{ 200 }, Pixels{ 40 }));
                     }
                     else
                     {
-                        app.CurveEditor({ data, left }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 600 }));
-                        app.CurveEditor({ data, right }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 600 }));
+                        curves::CurveEditor(app, curvesContext, { data, left }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 600 }));
+                        curves::CurveEditor(app, curvesContext, { data, right }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 600 }));
                     }
                     app.EndHorizontal();
                     app.EndRootWindow();
@@ -78,7 +80,7 @@ namespace tachyon
         TEST_F(CurveTwoViewsTest, EachEditorZoomsOnItsOwn)
         {
             Frames();
-            const CurveRange leftBefore = left.shown, rightBefore = right.shown;
+            const curves::CurveRange leftBefore = left.shown, rightBefore = right.shown;
             app.InjectMouseScroll(Middle(left.plotRect), { 0, 2 });
             Frames();
             EXPECT_NE(left.shown, leftBefore) << "zoomed";
@@ -90,7 +92,7 @@ namespace tachyon
         {
             left.selectedKeys = right.selectedKeys = { middleKey };
             Frames();
-            CommitCurveEdit({ data, left }, DeleteSelectedCurveKeysEdit({ data, left }));
+            curves::CommitCurveEdit({ data, left }, curves::DeleteSelectedCurveKeysEdit({ data, left }));
             EXPECT_TRUE(left.selectedKeys.empty()) << "the view it was made through, at once";
             EXPECT_EQ(right.selectedKeys.size(), 1u) << "the other, not before it builds";
             Frames();
@@ -114,15 +116,16 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            PlotData       data;
-            PlotViewState  left, right;
+            curves::Context curvesContext;
+            curves::PlotData       data;
+            curves::PlotViewState  left, right;
 
             void SetUp() override
             {
                 ASSERT_TRUE(app.Initialize());
                 app.runPostLayoutCallbacks = true;   // the plots keep where they are
-                data.series  = { PlotSeries{ .name = "R", .values = { 1, 4, 2, 8, 5, 7, 3, 6 } },
-                                 PlotSeries{ .name = "G", .values = { 2, 1, 6, 3, 7, 2, 5, 4 } } };
+                data.series  = { curves::PlotSeries{ .name = "R", .values = { 1, 4, 2, 8, 5, 7, 3, 6 } },
+                                 curves::PlotSeries{ .name = "G", .values = { 2, 1, 6, 3, 7, 2, 5, 4 } } };
                 data.handles = { { "Black", 0.0f }, { "White", 1.0f } };
             }
             void TearDown() override { app.Cleanup(); }
@@ -133,8 +136,8 @@ namespace tachyon
                     app.BeginRootWindow({ 2000, 700 });
                     app.BeginHorizontal(app.idManager.AllocateDynamicID("views"), app.theme.flexFillRowStyleRef,
                                         LayoutOverride::Auto().FlexGrow(1));
-                    app.Plot({ data, left }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 400 }));
-                    app.Plot({ data, right }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 400 }));
+                    curves::Plot(app, curvesContext, { data, left }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 400 }));
+                    curves::Plot(app, curvesContext, { data, right }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 400 }));
                     app.EndHorizontal();
                     app.EndRootWindow();
                 });
@@ -161,15 +164,15 @@ namespace tachyon
         TEST_F(PlotTwoViewsTest, AHandleMovedInOneIsMovedInBoth)
         {
             Frames();
-            CommitPlotEdit({ data, left }, MovePlotHandleEdit(data, 0, 0.25f));
+            curves::CommitPlotEdit({ data, left }, curves::MovePlotHandleEdit(data, 0, 0.25f));
             EXPECT_FLOAT_EQ(data.handles[0].x, 0.25f);
             bool leftReports = false, rightReports = false;
             app.Frame([&] {
                 app.BeginRootWindow({ 2000, 700 });
                 app.BeginHorizontal(app.idManager.AllocateDynamicID("views"), app.theme.flexFillRowStyleRef,
                                     LayoutOverride::Auto().FlexGrow(1));
-                leftReports  = app.Plot({ data, left }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 400 }));
-                rightReports = app.Plot({ data, right }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 400 }));
+                leftReports  = curves::Plot(app, curvesContext, { data, left }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 400 }));
+                rightReports = curves::Plot(app, curvesContext, { data, right }, LayoutOverride::FixedSize(Pixels{ 900 }, Pixels{ 400 }));
                 app.EndHorizontal();
                 app.EndRootWindow();
             });

@@ -65,8 +65,6 @@
 #include <gui_controls/gui_dock_node.h>
 #include <gui_controls/gui_theme.h>
 #include <gui_controls/gui_content.h>
-#include <gui_controls/gui_curve_types.h>
-#include <gui_controls/gui_plot_types.h>
 #include <gui_controls/controls_toolbar_dock.h>
 #include <gui_core/gui_result.h>
 
@@ -697,44 +695,6 @@ namespace tachyon
         inline bool Toggle(       bool& value, const GUIContent& content, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Toggle(idManager.AllocateDynamicID(site), value, content, [&value](bool newValue){ value = newValue; }, style, std::move(constraints)); }
         /// As above, with the call site as the ID, in the theme's toggle style.
         inline bool Toggle(       bool& value, const GUIContent& content,                 LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Toggle(idManager.AllocateDynamicID(site), value, content, [&value](bool newValue){ value = newValue; }, theme.controls->toggle, std::move(constraints)); }
-
-
-        ///@}
-
-        /// @name Curves
-        ///@{
-
-        /// A curve in a box, over the curves' range: a click opens the curve editor (CurveEditor)
-        /// in a window under it. Every change comes to the curves' `onEdit`, already applied.
-        /// True on the frame after a change made in it, as a field's is. `view` is a CurveView,
-        /// or `{ data, state }` for one of several views of the same curves.
-        ///     CurveView falloff;   // a member: one channel, keys over 0 to 1
-        ///     Label("Falloff");
-        ///     CurveField(idManager.AllocateDynamicID("falloff"), falloff);
-        bool        CurveField(ID id, CurveViewRef view, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline bool CurveField(       CurveViewRef view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return CurveField(idManager.AllocateDynamicID(site), view, std::move(constraints)); }
-
-        /// The curve editor a CurveField opens, as a control of its own: the channels and the
-        /// selected key's time and value over the plot; the keys, their tangent handles and the
-        /// grid on it; the presets and the wrap modes under it.
-        void        CurveEditor(ID id, CurveViewRef view, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline void CurveEditor(       CurveViewRef view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { CurveEditor(idManager.AllocateDynamicID(site), view, std::move(constraints)); }
-
-        /// Series of values as lines, bars or areas over the x range (a histogram's channels),
-        /// with a chip per series to show one on its own, the values under the pointer, and
-        /// handles dragged along x under the plot. True on the frame after a handle moved in
-        /// it. `view` is a PlotView, or `{ data, state }` for one of several views of a plot.
-        ///
-        ///     PlotView levels;   // a member
-        ///     levels.series  = { PlotSeries{ .name = "Luma", .values = HistogramBins(lumas, 256) } };
-        ///     levels.handles = { { "Black", 0.0f }, { "White", 1.0f } };
-        ///     if (Plot(idManager.AllocateDynamicID("levels"), levels))
-        ///         ApplyLevels(levels.handles[0].x, levels.handles[1].x);
-        bool        Plot(ID id, PlotViewRef view, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline bool Plot(       PlotViewRef view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Plot(idManager.AllocateDynamicID(site), view, std::move(constraints)); }
 
 
         ///@}
@@ -2811,6 +2771,9 @@ namespace tachyon
         /// Rebuilds the cached scopes (BeginCached) around `id` next frame: for a control whose
         /// look changes outside its build, such as a scene drawn into an image.
         void RebuildCachedScopesAbove(ID id) { m_cacheRebuildRequests.push_back(id); }
+        /// Where the context menu opening now was asked for: the right click, or the point
+        /// OpenContextMenu was given; empty when it opens below its target.
+        std::optional<int2> ContextMenuScreenPos() const { return contextMenuScreenPos; }
         /// Closes a popup window whose state went, and gives its static ID back a few frames
         /// later, once the window is gone (an ID handed out again meanwhile would find it).
         void RetireWindow(ID windowID);
@@ -3127,8 +3090,6 @@ namespace tachyon
         /// The theme loaded's, made when there are none.
         ThemeVariableOverrides& ThemeVariables();
         /// CurveEditor's channel tree and frame ruler, for views with paths and fps.
-        void CurveTree(CurveViewRef view);
-        void CurveRuler(CurveViewRef view);
         /// A theme's path as m_themeVariables keys it: backslashes as forward slashes, then
         /// lexically normal, so one theme written two ways is one key on every platform.
         static std::string ThemePathKey(std::string_view themePath);

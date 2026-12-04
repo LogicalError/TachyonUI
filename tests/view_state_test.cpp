@@ -5,6 +5,7 @@
 
 #include <gui_controls/gui_application.h>
 #include <gui_controls/gui_view_state.h>
+#include <gui_curves/gui_curves.h>
 
 namespace tachyon
 {
@@ -34,15 +35,15 @@ namespace tachyon
 
         TEST(ViewState, ACurvePlotsShownPartComesBack)
         {
-            CurveView view;
-            view.shown    = CurveRange{ 0.25f, 0.75f, -1.0f, 2.0f };
+            curves::CurveView view;
+            view.shown    = curves::CurveRange{ 0.25f, 0.75f, -1.0f, 2.0f };
             view.shownSet = true;
-            CurveView again;
+            curves::CurveView again;
             ASSERT_TRUE(RestoreViewState(again, SaveViewState(view)));
             EXPECT_TRUE(again.shownSet);
             EXPECT_EQ(again.shown, view.shown);
 
-            CurveView never;   // never opened: nothing in view yet, and nothing to keep
+            curves::CurveView never;   // never opened: nothing in view yet, and nothing to keep
             EXPECT_EQ(SaveViewState(never), "");
         }
 

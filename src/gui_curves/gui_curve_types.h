@@ -13,9 +13,10 @@
 #include <unordered_set>
 #include <vector>
 
-namespace tachyon
+namespace tachyon { class IDManager; }
+
+namespace tachyon::curves
 {
-    class IDManager;
 
     /// @addtogroup app
     /// @{

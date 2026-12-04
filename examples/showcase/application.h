@@ -5,6 +5,7 @@
 #include <app_controls/gui_app_controls.h>
 #include <gui_controls/controls_toolbar_dock.h>
 #include <gui_core/input/gui_pointer_drag.h>
+#include <gui_curves/gui_curves.h>
 
 #include "scene.h"
 #if TACHYON_VULKAN || TACHYON_D3D12 || TACHYON_SDLGPU || TACHYON_METAL
@@ -329,7 +330,7 @@ namespace tachyon
         app_controls::TimelineData     animation;
         bool             animationSeeded = false;
         /// The Curves panels' curves: the animated sphere's, their playhead the timeline's.
-        CurveData        animationCurves;
+        curves::CurveData        animationCurves;
         // The scene the Viewport panels show (each from its own camera): its shapes, the one
         // picked, and what draws them.
         std::vector<SceneObject> sceneObjects;
@@ -380,12 +381,12 @@ namespace tachyon
             }();
             // CurveField demos: a falloff, and a color's red, green and blue curves.
             // Each Inspector shows them with views of its own.
-            tachyon::CurveData demoCurve;
-            tachyon::CurveData demoColorCurves;
+            tachyon::curves::CurveData demoCurve;
+            tachyon::curves::CurveData demoColorCurves;
             bool               curvesSeeded = false;
             // Plot demo: the demo image's levels, its R, G and B counted into 64 bins.
-            tachyon::PlotData  demoLevels;
-            int                demoLevelsKind = 1;      // a PlotSeriesKind: bars, area or line
+            tachyon::curves::PlotData  demoLevels;
+            int                demoLevelsKind = 1;      // a curves::PlotSeriesKind: bars, area or line
             bool               demoLevelsLog = false;
             int listSelected = 0;
 
@@ -747,6 +748,8 @@ namespace tachyon
         void OnGUI() override;
         /// The dialogs' state: toasts, message dialogs, progress.
         dialogs::Context dialogContext;
+        /// The curves' state: curve fields, the curve editor, plots.
+        curves::Context curvesContext;
         /// The app-level controls' state: the timeline and the viewport.
         app_controls::Context controlsContext;
 
@@ -780,7 +783,7 @@ namespace tachyon
         // while the panel is the active tab.
         void RenderReorderablePanel(ReorderablePanel& panel);
         void RenderTimelinePanel(app_controls::TimelineViewState& view);
-        void RenderCurvesPanel(CurveViewState& view);
+        void RenderCurvesPanel(curves::CurveViewState& view);
         void RenderSketchPanel(SketchPanel& panel);
         void EraseSketchAt(float2 at, float radius);
         /// The Appearance page's theme editor: the theme's colors and sizes by category, each

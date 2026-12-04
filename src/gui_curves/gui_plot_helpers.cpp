@@ -1,9 +1,10 @@
-#include <gui_controls/gui_plot_types.h>
+#include <gui_curves/gui_curves.h>
+#include <gui_curves/gui_plot_types.h>
 
 #include <algorithm>
 #include <cmath>
 
-namespace tachyon
+namespace tachyon::curves
 {
     std::vector<float> HistogramBins(std::span<const float> samples, int bins, float min, float max)
     {

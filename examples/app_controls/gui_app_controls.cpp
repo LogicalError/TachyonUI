@@ -110,6 +110,20 @@ namespace tachyon::app_controls
         timelineKeySelectedEdgeColor = theme.VariableColor(styleManager, "--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
         timelineSummaryKeyColor = theme.VariableColor(styleManager, "--timeline-summary", color4f{ 0.42f, 0.45f, 0.5f, 1.0f });
         timelineWaveColor = theme.VariableColor(styleManager, "--timeline-wave", color4f{ 0.2f, 0.82f, 0.75f, 0.65f });
+        {
+            static constexpr const char* kAxisVars[5] = { "--warn", "--axis-x", "--axis-y", "--axis-z", "--text-1" };
+            static constexpr color4f kFallbacks[5] = { { 0.9f, 0.7f, 0.33f, 1.0f }, { 0.94f, 0.42f, 0.42f, 1.0f },
+                                                       { 0.31f, 0.77f, 0.54f, 1.0f }, { 0.42f, 0.61f, 1.0f, 1.0f },
+                                                       { 0.91f, 0.92f, 0.94f, 1.0f } };
+            for (int c = 0; c < 5; ++c)
+            {
+                axisColors[c] = theme.VariableColor(styleManager, kAxisVars[c], kFallbacks[c]);
+                color4f faded = theme.GetColor(kAxisVars[c], kFallbacks[c]);
+                faded.a *= 0.55f;
+                axisFadedColors[c] = styleManager.RegisterColorStyle(ColorStyle::Create(faded));
+            }
+        }
+        selectionColor = theme.VariableColor(styleManager, "--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
         timelineFpsStyleRef = theme.GetStyle("timeline-fps");
         theme.RegisterDropdownParts(timelineFpsStyleRef, "timeline-fps");
     }

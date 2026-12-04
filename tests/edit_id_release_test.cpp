@@ -4,9 +4,10 @@
 
 #include <gtest/gtest.h>
 
-#include <gui_controls/gui_curve_types.h>
+#include <gui_curves/gui_curve_types.h>
 #include <gui_controls/gui_node_view_helpers.h>
 #include <gui_core/gui_id_manager.h>
+#include <gui_curves/gui_curves.h>
 
 #include <vector>
 
@@ -14,9 +15,9 @@ namespace tachyon
 {
     namespace
     {
-        Curve KeysCurve(std::vector<ID> keys)
+        curves::Curve KeysCurve(std::vector<ID> keys)
         {
-            Curve curve;
+            curves::Curve curve;
             for (ID key : keys) curve.keys.push_back({ .stableID = key });
             return curve;
         }
@@ -26,16 +27,16 @@ namespace tachyon
         {
             IDManager ids;
             const ID before = ids.CreateStaticID(), after = ids.CreateStaticID(), both = ids.CreateStaticID();
-            CurveEdit edit;
+            curves::CurveEdit edit;
             edit.changes.push_back({ .channel = 0, .from = KeysCurve({ before, both }), .to = KeysCurve({ after, both }) });
 
             IDManager undoneIDs = ids;
-            ReleaseCurveEditIDs(ids, edit, /*undone*/ false);
+            curves::ReleaseCurveEditIDs(ids, edit, /*undone*/ false);
             EXPECT_FALSE(ids.IsStaticIDValid(before));
             EXPECT_TRUE(ids.IsStaticIDValid(after));
             EXPECT_TRUE(ids.IsStaticIDValid(both));
 
-            ReleaseCurveEditIDs(undoneIDs, edit, /*undone*/ true);
+            curves::ReleaseCurveEditIDs(undoneIDs, edit, /*undone*/ true);
             EXPECT_TRUE(undoneIDs.IsStaticIDValid(before));
             EXPECT_FALSE(undoneIDs.IsStaticIDValid(after));
             EXPECT_TRUE(undoneIDs.IsStaticIDValid(both));

@@ -3,7 +3,7 @@
 // Plot: series of values drawn as lines, bars or a filled area over a range, with handles
 // dragged along it (a Levels control's black, gray and white points).
 
-#include <gui_controls/gui_curve_types.h>
+#include <gui_curves/gui_curve_types.h>
 #include <gui_core/input/gui_gesture.h>
 #include <gui_core/gui_base_types.h>
 #include <gui_controls/gui_view_ref.h>
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace tachyon
+namespace tachyon::curves
 {
     /// @addtogroup controls
     /// @{

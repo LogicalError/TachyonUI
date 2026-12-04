@@ -1,4 +1,5 @@
-#include <gui_controls/gui_curve_types.h>
+#include <gui_curves/gui_curves.h>
+#include <gui_curves/gui_curve_types.h>
 
 #include <gui_core/gui_id_manager.h>
 
@@ -9,7 +10,7 @@
 // Curves: evaluating them, the slopes the key modes work out, the presets, and the edits a
 // CurveField makes, each as the curves before and after so undo puts the old ones back.
 
-namespace tachyon
+namespace tachyon::curves
 {
     namespace
     {

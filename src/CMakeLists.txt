@@ -536,13 +536,6 @@ list(APPEND GUI_CONTROLS_FILES
 
   gui_controls/controls.cpp
   gui_controls/controls_box_fields.cpp
-  gui_controls/controls_curve.cpp
-  gui_controls/gui_curve_helpers.cpp
-  gui_controls/gui_curve_types.h
-  gui_controls/controls_plot.cpp
-  gui_controls/gui_plot_helpers.cpp
-  gui_controls/gui_plot_types.h
-  gui_controls/gui_plot_grid_internal.h
   gui_controls/controls_color_internal.h
   gui_controls/controls_color.cpp
   gui_controls/controls_gradient.cpp
@@ -594,6 +587,22 @@ add_library(TachyonUI::gui_dialogs ALIAS gui_dialogs)
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_DIALOGS_FILES})
 target_link_libraries(gui_dialogs PUBLIC gui_controls)
 
+# Curves: the curve field and its editor, and plots. An extension on gui_controls.
+set(GUI_CURVES_FILES
+  gui_curves/gui_curves.h
+  gui_curves/gui_curves.cpp
+  gui_curves/gui_curve_types.h
+  gui_curves/gui_curve_helpers.cpp
+  gui_curves/controls_curve.cpp
+  gui_curves/gui_plot_types.h
+  gui_curves/gui_plot_grid_internal.h
+  gui_curves/gui_plot_helpers.cpp
+  gui_curves/controls_plot.cpp)
+add_library(gui_curves STATIC ${GUI_CURVES_FILES})
+add_library(TachyonUI::gui_curves ALIAS gui_curves)
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/.. FILES ${GUI_CURVES_FILES})
+target_link_libraries(gui_curves PUBLIC gui_controls)
+
 # Where GUIApplication::SetResourceRoot finds the resources in this build; the
 # installed package defines it for its own folder.
 target_compile_definitions(gui_controls INTERFACE
@@ -610,9 +619,10 @@ target_link_libraries(gui_controls PUBLIC gui_core)
 tachyon_apply_compile_options(gui_core)
 tachyon_apply_compile_options(gui_controls)
 tachyon_apply_compile_options(gui_dialogs)
+tachyon_apply_compile_options(gui_curves)
 tachyon_precompile_headers(gui_core <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector>)
 tachyon_precompile_headers(gui_controls <algorithm> <array> <cmath> <functional> <memory> <span> <string> <string_view> <unordered_map> <unordered_set> <vector> <gui_controls/gui_application.h>)
-set_target_properties(gui_core gui_controls gui_dialogs PROPERTIES FOLDER "Core")
+set_target_properties(gui_core gui_controls gui_dialogs gui_curves PROPERTIES FOLDER "Core")
 
 # For the install rules and the package.
 set(TACHYON_BACKEND_TARGETS ${TACHYON_BACKEND_TARGETS} PARENT_SCOPE)

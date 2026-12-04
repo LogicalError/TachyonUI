@@ -83,6 +83,7 @@ namespace tachyon::app_controls
 
     bool Timeline(GUIApplication& app, Context& context, ID id, TimelineState& state, const TimelineOptions& options, LayoutOverride&& constraints)
     {
+        const Styles& styles = GetStyles(app, context);
         const float length = LengthOf(options);
         const float frame  = FrameOf(options);
         const float step   = StepOf(options);
@@ -92,31 +93,31 @@ namespace tachyon::app_controls
         TimelineState* s = &state;
         bool changed = false;
 
-        app.BeginHorizontal(id, GetStyles(app, context).timelineStyleRef, std::move(constraints));
+        app.BeginHorizontal(id, styles.timelineStyleRef, std::move(constraints));
         [[maybe_unused]] const bool pushed = app.idManager.PushParent(id);
 
-        app.BeginHorizontal(app.idManager.AllocateDynamicID("transport"), GetStyles(app, context).timelineTransportStyleRef);
-        changed |= app.Button(app.idManager.AllocateDynamicID("start"), GUIContent(GetStyles(app, context).timelineStartIcon, {}, "Go to the start"),
-                          [s] { s->time = 0.0f; }, GetStyles(app, context).timelineButtonStyleRef);
-        changed |= app.Button(app.idManager.AllocateDynamicID("back"), GUIContent(GetStyles(app, context).timelineStepBackIcon, {}, "A frame back"),
-                          [s, step] { s->time = std::max(0.0f, s->time - step); s->playing = false; }, GetStyles(app, context).timelineButtonStyleRef);
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("transport"), styles.timelineTransportStyleRef);
+        changed |= app.Button(app.idManager.AllocateDynamicID("start"), GUIContent(styles.timelineStartIcon, {}, "Go to the start"),
+                          [s] { s->time = 0.0f; }, styles.timelineButtonStyleRef);
+        changed |= app.Button(app.idManager.AllocateDynamicID("back"), GUIContent(styles.timelineStepBackIcon, {}, "A frame back"),
+                          [s, step] { s->time = std::max(0.0f, s->time - step); s->playing = false; }, styles.timelineButtonStyleRef);
         changed |= app.Button(app.idManager.AllocateDynamicID("play"),
                           state.playing ? GUIContent(app.theme.timelinePauseIcon, {}, "Pause") : GUIContent(app.theme.timelinePlayIcon, {}, "Play"),
-                          [s, length] { TogglePlay(*s, length); }, GetStyles(app, context).timelinePlayStyleRef);
-        changed |= app.Button(app.idManager.AllocateDynamicID("step"), GUIContent(GetStyles(app, context).timelineStepIcon, {}, "A frame on"),
-                          [s, step, length] { s->time = std::min(length, s->time + step); s->playing = false; }, GetStyles(app, context).timelineButtonStyleRef);
-        changed |= app.Button(app.idManager.AllocateDynamicID("end"), GUIContent(GetStyles(app, context).timelineEndIcon, {}, "Go to the end"),
-                          [s, length] { s->time = length; s->playing = false; }, GetStyles(app, context).timelineButtonStyleRef);
-        changed |= app.Toggle(app.idManager.AllocateDynamicID("loop"), state.loop, GUIContent(GetStyles(app, context).timelineLoopIcon, {}, "Loop"),
-                          [s](bool loop) { s->loop = loop; }, GetStyles(app, context).timelineLoopStyleRef);
+                          [s, length] { TogglePlay(*s, length); }, styles.timelinePlayStyleRef);
+        changed |= app.Button(app.idManager.AllocateDynamicID("step"), GUIContent(styles.timelineStepIcon, {}, "A frame on"),
+                          [s, step, length] { s->time = std::min(length, s->time + step); s->playing = false; }, styles.timelineButtonStyleRef);
+        changed |= app.Button(app.idManager.AllocateDynamicID("end"), GUIContent(styles.timelineEndIcon, {}, "Go to the end"),
+                          [s, length] { s->time = length; s->playing = false; }, styles.timelineButtonStyleRef);
+        changed |= app.Toggle(app.idManager.AllocateDynamicID("loop"), state.loop, GUIContent(styles.timelineLoopIcon, {}, "Loop"),
+                          [s](bool loop) { s->loop = loop; }, styles.timelineLoopStyleRef);
         app.EndHorizontal();
 
         // The time now, of the length, and the frame.
-        app.BeginHorizontal(app.idManager.AllocateDynamicID("time"), GetStyles(app, context).timelineTimeStyleRef);
-        app.Text(app.idManager.AllocateDynamicID("now"), ClockText(state.time), GetStyles(app, context).timelineTimeCurrentStyleRef);
-        app.Text(app.idManager.AllocateDynamicID("length"), "/ " + ClockText(length), GetStyles(app, context).timelineTimeTotalStyleRef);
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("time"), styles.timelineTimeStyleRef);
+        app.Text(app.idManager.AllocateDynamicID("now"), ClockText(state.time), styles.timelineTimeCurrentStyleRef);
+        app.Text(app.idManager.AllocateDynamicID("length"), "/ " + ClockText(length), styles.timelineTimeTotalStyleRef);
         if (frame > 0.0f)
-            app.Text(app.idManager.AllocateDynamicID("frame"), FrameText(state.time, frame, length), GetStyles(app, context).timelineFrameStyleRef);
+            app.Text(app.idManager.AllocateDynamicID("frame"), FrameText(state.time, frame, length), styles.timelineFrameStyleRef);
         app.EndHorizontal();
 
         // The scrubber. Its handler runs from the input, after this call: copies of the markers.
@@ -223,18 +224,18 @@ namespace tachyon::app_controls
         // Playing, the app moves the playhead on every frame: a cached scope holding it is
         // rebuilt every frame.
         const ElementRef scrubberRef = app.RegisterControl(
-            Element{ .id = scrubberID, .eventHandler = std::move(scrub), .styleRef = GetStyles(app, context).timelineScrubberStyleRef,
+            Element{ .id = scrubberID, .eventHandler = std::move(scrub), .styleRef = styles.timelineScrubberStyleRef,
                      .flags = state.playing ? ElementFlags::Animated : ElementFlags::None, .state = scrubberState },
             LayoutOverride{}.FlexGrow(1));
         changed |= app.guiStateManager.Interaction().HasBeenClicked(scrubberID);
 
         const float progress = Finite(options.progress, -1.0f);
         const float time     = state.time;
-        const VisualBoxStyleIndex readyStyle    = GetStyles(app, context).timelineReadyStyleRef.visualBoxStyleIndex;
-        const VisualBoxStyleIndex tickStyle     = GetStyles(app, context).timelineTickStyleRef.visualBoxStyleIndex;
-        const VisualBoxStyleIndex majorStyle    = GetStyles(app, context).timelineTickMajorStyleRef.visualBoxStyleIndex;
-        const VisualBoxStyleIndex markerStyle   = GetStyles(app, context).timelineMarkerStyleRef.visualBoxStyleIndex;
-        const VisualBoxStyleIndex playheadStyle = GetStyles(app, context).timelinePlayheadStyleRef.visualBoxStyleIndex;
+        const VisualBoxStyleIndex readyStyle    = styles.timelineReadyStyleRef.visualBoxStyleIndex;
+        const VisualBoxStyleIndex tickStyle     = styles.timelineTickStyleRef.visualBoxStyleIndex;
+        const VisualBoxStyleIndex majorStyle    = styles.timelineTickMajorStyleRef.visualBoxStyleIndex;
+        const VisualBoxStyleIndex markerStyle   = styles.timelineMarkerStyleRef.visualBoxStyleIndex;
+        const VisualBoxStyleIndex playheadStyle = styles.timelinePlayheadStyleRef.visualBoxStyleIndex;
         const int32_t px1 = std::max(1, app.styleManager.Px(1)), px2 = std::max(1, app.styleManager.Px(2));
         const int32_t minorHeight = app.styleManager.Px(4), majorHeight = app.styleManager.Px(8);
         const int32_t headWidth = app.styleManager.Px(9), headHeight = app.styleManager.Px(5);

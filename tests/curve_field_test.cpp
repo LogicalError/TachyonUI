@@ -2,6 +2,7 @@
 // tangent handles, the keys, the wheel, the channels, the presets and the menu.
 
 #include <gtest/gtest.h>
+#include <gui_curves/gui_curves.h>
 
 #include "gpu/allocation_count.h"
 #include "headless_gui_app.h"
@@ -19,9 +20,10 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            CurveView view;
+            curves::Context curvesContext;
+            curves::CurveView view;
             ID fieldID {};
-            std::vector<CurveEdit> edits;
+            std::vector<curves::CurveEdit> edits;
             bool returned = false;
 
             void SetUp() override
@@ -30,10 +32,10 @@ namespace tachyon
                 app.runPostLayoutCallbacks = true;   // the editor keeps where its plot is
                 fieldID = app.idManager.CreateStaticID();
                 const float2 points[] = { { 0.0f, 0.0f }, { 0.5f, 0.5f }, { 1.0f, 1.0f } };
-                view.channels = { CurveChannel{ .name = "Value", .curve = MakeCurve(points) } };
-                for (CurveKey& k : view.channels[0].curve.keys)
+                view.channels = { curves::CurveChannel{ .name = "Value", .curve = curves::MakeCurve(points) } };
+                for (curves::CurveKey& k : view.channels[0].curve.keys)
                     k.stableID = app.idManager.CreateStaticID();
-                view.onEdit = [this](const CurveEdit& edit) { edits.push_back(edit); };
+                view.onEdit = [this](const curves::CurveEdit& edit) { edits.push_back(edit); };
             }
             void TearDown() override { app.Cleanup(); }
 
@@ -41,7 +43,7 @@ namespace tachyon
             {
                 app.Frame([&] {
                     app.BeginRootWindow({ 1000, 800 });
-                    returned = app.CurveField(fieldID, view, LayoutOverride::FixedWidth(200));
+                    returned = curves::CurveField(app, curvesContext, fieldID, view, LayoutOverride::FixedWidth(200));
                     app.EndRootWindow();
                 });
             }
@@ -79,31 +81,31 @@ namespace tachyon
                 return ids;
             }
 
-            CurveRange Shown() const { return view.shownSet ? view.shown : view.range; }
+            curves::CurveRange Shown() const { return view.shownSet ? view.shown : view.range; }
 
             // Where a time and value are on the plot, in pixels.
             int2 At(float time, float value) const
             {
-                const CurveRange s = Shown();
+                const curves::CurveRange s = Shown();
                 const IntRect r = view.plotRect;
                 return { int32_t(std::lround(float(r.x) + (time - s.timeMin) / (s.timeMax - s.timeMin) * float(r.w))),
                          int32_t(std::lround(float(r.y + r.h) - (value - s.valueMin) / (s.valueMax - s.valueMin) * float(r.h))) };
             }
             int2 KeyAt(int k, int channel = 0) const
             {
-                const CurveKey& key = view.channels[size_t(channel)].curve.keys[size_t(k)];
+                const curves::CurveKey& key = view.channels[size_t(channel)].curve.keys[size_t(k)];
                 return At(key.time, key.value);
             }
             float TimeAt(int x) const
             {
-                const CurveRange s = Shown();
+                const curves::CurveRange s = Shown();
                 return s.timeMin + float(x - view.plotRect.x) / float(view.plotRect.w) * (s.timeMax - s.timeMin);
             }
             // The end of a key's handle on a side.
             int2 HandleAt(int k, bool out)
             {
-                const CurveKey& key = view.channels[0].curve.keys[size_t(k)];
-                const CurveRange s = Shown();
+                const curves::CurveKey& key = view.channels[0].curve.keys[size_t(k)];
+                const curves::CurveRange s = Shown();
                 const float sx = float(view.plotRect.w) / (s.timeMax - s.timeMin), sy = float(view.plotRect.h) / (s.valueMax - s.valueMin);
                 const float slope = out ? key.outSlope : key.inSlope;
                 float dx = 1.0f, dy = -slope * sy / sx;
@@ -170,17 +172,17 @@ namespace tachyon
         TEST_F(CurveFieldTest, AClickOpensTheEditorAndAnotherClosesIt)
         {
             Frame();
-            EXPECT_EQ(FindByStyle(app.theme.curvePlotStyleRef), ID::Invalid());
+            EXPECT_EQ(FindByStyle(curves::GetStyles(app, curvesContext).curvePlotStyleRef), ID::Invalid());
             app.ClickAt(app.CenterOf(fieldID));
             Frame();
             Frame();
             EXPECT_TRUE(view.popupOpen);
-            EXPECT_NE(FindByStyle(app.theme.curvePlotStyleRef), ID::Invalid());
+            EXPECT_NE(FindByStyle(curves::GetStyles(app, curvesContext).curvePlotStyleRef), ID::Invalid());
             app.ClickAt(app.CenterOf(fieldID));
             Frame();
             Frame();
             EXPECT_FALSE(view.popupOpen);
-            EXPECT_EQ(FindByStyle(app.theme.curvePlotStyleRef), ID::Invalid());
+            EXPECT_EQ(FindByStyle(curves::GetStyles(app, curvesContext).curvePlotStyleRef), ID::Invalid());
         }
 
         TEST_F(CurveFieldTest, EscapeClosesTheEditor)
@@ -198,7 +200,7 @@ namespace tachyon
         {
             Frame();
             EXPECT_FALSE(returned);
-            CommitCurveEdit(view, SetCurveWrapEdit(view, 0, CurveWrapMode::Loop, CurveWrapMode::Loop));
+            curves::CommitCurveEdit(view, curves::SetCurveWrapEdit(view, 0, curves::CurveWrapMode::Loop, curves::CurveWrapMode::Loop));
             Frame();
             EXPECT_TRUE(returned);
             Frame();
@@ -211,7 +213,7 @@ namespace tachyon
                 app.Frame([&] {
                     app.BeginRootWindow({ 1000, 800 });
                     app.BeginDisabled();
-                    app.CurveField(fieldID, view, LayoutOverride::FixedWidth(200));
+                    curves::CurveField(app, curvesContext, fieldID, view, LayoutOverride::FixedWidth(200));
                     app.EndDisabled();
                     app.EndRootWindow();
                 });
@@ -255,7 +257,7 @@ namespace tachyon
         {
             Open();
             Drag(KeyAt(1), At(0.6f, 0.3f));
-            const CurveKey& k = view.channels[0].curve.keys[1];
+            const curves::CurveKey& k = view.channels[0].curve.keys[1];
             EXPECT_NEAR(k.time, 0.6f, 0.02f);
             EXPECT_NEAR(k.value, 0.3f, 0.02f);
             ASSERT_EQ(edits.size(), 1u);
@@ -279,8 +281,8 @@ namespace tachyon
         TEST_F(CurveFieldTest, TheActiveChannelsKeyComesFirst)
         {
             const float2 points[] = { { 0.0f, 0.2f }, { 0.5f, 0.5f }, { 1.0f, 0.2f } };
-            view.channels.push_back(CurveChannel{ .name = "G", .color = CurveChannelColor::Green, .curve = MakeCurve(points) });
-            for (CurveKey& k : view.channels[1].curve.keys)
+            view.channels.push_back(curves::CurveChannel{ .name = "G", .color = curves::CurveChannelColor::Green, .curve = curves::MakeCurve(points) });
+            for (curves::CurveKey& k : view.channels[1].curve.keys)
                 k.stableID = app.idManager.CreateStaticID();
             view.activeChannel = 1;
             Open();
@@ -302,7 +304,7 @@ namespace tachyon
             const ID dragged = KeyID(1);
             Drag(KeyAt(1), { view.plotRect.x + view.plotRect.w + 200, view.plotRect.y - 200 });
             const auto& keys = view.channels[0].curve.keys;
-            const auto k = std::find_if(keys.begin(), keys.end(), [dragged](const CurveKey& key) { return key.stableID == dragged; });
+            const auto k = std::find_if(keys.begin(), keys.end(), [dragged](const curves::CurveKey& key) { return key.stableID == dragged; });
             ASSERT_NE(k, keys.end());
             EXPECT_EQ(k->time, 1.0f);
             EXPECT_EQ(k->value, 1.0f);
@@ -311,7 +313,7 @@ namespace tachyon
         TEST_F(CurveFieldTest, EscapePutsADraggedKeyBack)
         {
             Open();
-            const Curve before = view.channels[0].curve;
+            const curves::Curve before = view.channels[0].curve;
             const int2 from = KeyAt(1), to = At(0.7f, 0.1f);
             app.InjectMouseMove(from);
             app.InjectMouseDown(from);
@@ -354,23 +356,23 @@ namespace tachyon
             app.ClickAt(at);
             Frame();
             ASSERT_EQ(view.channels[0].curve.keys.size(), 4u);
-            const CurveKey& added = view.channels[0].curve.keys[1];
+            const curves::CurveKey& added = view.channels[0].curve.keys[1];
             EXPECT_NEAR(added.time, 0.25f, 0.01f);
             EXPECT_NEAR(added.value, 0.8f, 0.01f);
             EXPECT_EQ(view.selectedKeys, std::unordered_set<ID>{ added.stableID });
             EXPECT_EQ(edits.size(), 1u);
 
             // Near the curve: on it.
-            const Curve before = view.channels[0].curve;
-            const float onCurve = EvaluateCurve(before, 0.8f);
+            const curves::Curve before = view.channels[0].curve;
+            const float onCurve = curves::EvaluateCurve(before, 0.8f);
             const int2 near = At(0.8f, onCurve);
             app.ClickAt({ near.x, near.y + 3 });
             Frame();
             app.ClickAt({ near.x, near.y + 3 });
             Frame();
             ASSERT_EQ(view.channels[0].curve.keys.size(), 5u);
-            const CurveKey& onIt = view.channels[0].curve.keys[3];
-            EXPECT_NEAR(onIt.value, EvaluateCurve(before, onIt.time), 1e-5f);
+            const curves::CurveKey& onIt = view.channels[0].curve.keys[3];
+            EXPECT_NEAR(onIt.value, curves::EvaluateCurve(before, onIt.time), 1e-5f);
         }
 
         TEST_F(CurveFieldTest, ABoxSelects)
@@ -421,19 +423,19 @@ namespace tachyon
             Frame();
             const int2 handle = HandleAt(1, true);
             Drag(handle, { handle.x, handle.y - 40 });
-            const CurveKey& k = view.channels[0].curve.keys[1];
-            EXPECT_EQ(k.tangents, CurveTangentMode::Aligned);
+            const curves::CurveKey& k = view.channels[0].curve.keys[1];
+            EXPECT_EQ(k.tangents, curves::CurveTangentMode::Aligned);
             EXPECT_GT(k.outSlope, 1.5f);
             EXPECT_EQ(k.inSlope, k.outSlope);
             ASSERT_EQ(edits.size(), 1u);
 
-            view.channels[0].curve.keys[1].tangents = CurveTangentMode::Free;
+            view.channels[0].curve.keys[1].tangents = curves::CurveTangentMode::Free;
             const float out = k.outSlope;
             const int2 in = HandleAt(1, false);
             Drag(in, { in.x, in.y + 30 });
             EXPECT_EQ(view.channels[0].curve.keys[1].outSlope, out) << "the other side stays";
             EXPECT_NE(view.channels[0].curve.keys[1].inSlope, out);
-            EXPECT_EQ(view.channels[0].curve.keys[1].tangents, CurveTangentMode::Free);
+            EXPECT_EQ(view.channels[0].curve.keys[1].tangents, curves::CurveTangentMode::Free);
         }
 
         // The key or handle under the pointer is the hovered one, for its hover look; none over
@@ -463,15 +465,15 @@ namespace tachyon
         TEST_F(CurveFieldTest, TheCurveUnderThePointerIsHovered)
         {
             const float2 flat[] = { { 0.0f, 0.2f }, { 1.0f, 0.2f } };
-            view.channels.push_back(CurveChannel{ .name = "G", .color = CurveChannelColor::Green, .curve = MakeCurve(flat) });
-            for (CurveKey& k : view.channels[1].curve.keys)
+            view.channels.push_back(curves::CurveChannel{ .name = "G", .color = curves::CurveChannelColor::Green, .curve = curves::MakeCurve(flat) });
+            for (curves::CurveKey& k : view.channels[1].curve.keys)
                 k.stableID = app.idManager.CreateStaticID();
             view.activeChannel = 0;
             Open();
             app.InjectMouseMove(At(0.7f, 0.2f));
             Frame();
             EXPECT_EQ(view.hover.part.channel, 1);
-            app.InjectMouseMove(At(0.3f, EvaluateCurve(view.channels[0].curve, 0.3f)));
+            app.InjectMouseMove(At(0.3f, curves::EvaluateCurve(view.channels[0].curve, 0.3f)));
             Frame();
             EXPECT_EQ(view.hover.part.channel, 0) << "the diagonal";
             app.InjectMouseMove(At(0.2f, 0.9f));
@@ -491,8 +493,8 @@ namespace tachyon
         // Constant one.
         TEST_F(CurveFieldTest, NoHandlesOnStraightOrSteppedSides)
         {
-            view.channels[0].curve.keys[1].interpolation = CurveInterpolation::Linear;
-            view.channels[0].curve.keys[0].interpolation = CurveInterpolation::Constant;
+            view.channels[0].curve.keys[1].interpolation = curves::CurveInterpolation::Linear;
+            view.channels[0].curve.keys[0].interpolation = curves::CurveInterpolation::Constant;
             Open();
             for (const bool out : { true, false })
             {
@@ -501,7 +503,7 @@ namespace tachyon
                 ASSERT_TRUE(view.selectedKeys.contains(KeyID(1)));
                 const int2 handle = HandleAt(1, out);
                 Drag(handle, { handle.x, handle.y - 40 });
-                EXPECT_EQ(view.channels[0].curve.keys[1].tangents, CurveTangentMode::Auto) << (out ? "out" : "in");
+                EXPECT_EQ(view.channels[0].curve.keys[1].tangents, curves::CurveTangentMode::Auto) << (out ? "out" : "in");
             }
         }
 
@@ -524,26 +526,26 @@ namespace tachyon
             Frame();
             EXPECT_GT(view.shown.timeMax - view.shown.timeMin, 1.0f) << "out";
 
-            const CurveRange before = view.shown;
+            const curves::CurveRange before = view.shown;
             app.InjectMouseScroll(center, { 0, 1 }, KeyModifier::Alt);
             Frame();
             EXPECT_EQ(view.shown.valueMin, before.valueMin) << "Alt: the time only";
             EXPECT_LT(view.shown.timeMax - view.shown.timeMin, before.timeMax - before.timeMin);
 
-            const CurveRange zoomed = view.shown;
+            const curves::CurveRange zoomed = view.shown;
             app.InjectMouseScroll(center, { 0, -1 }, KeyModifier::Shift);
             Frame();
             EXPECT_GT(view.shown.timeMin, zoomed.timeMin) << "Shift scrolls along the time";
             EXPECT_FLOAT_EQ(view.shown.timeMax - view.shown.timeMin, zoomed.timeMax - zoomed.timeMin) << "no zoom";
 
-            const CurveRange panned = view.shown;
+            const curves::CurveRange panned = view.shown;
             Drag(center, { center.x - 50, center.y + 40 }, MouseButtons::Middle);
             EXPECT_GT(view.shown.timeMin, panned.timeMin) << "dragged left: later times";
             EXPECT_GT(view.shown.valueMin, panned.valueMin) << "dragged down: higher values";
             EXPECT_TRUE(edits.empty());
 
             // Alt + left drags it too, and leaves the keys alone.
-            const CurveRange again = view.shown;
+            const curves::CurveRange again = view.shown;
             app.InjectMouseMove(center, MouseButtons::None, KeyModifier::Alt);
             app.InjectMouseDown(center, MouseButtons::Left, KeyModifier::Alt);
             Frame();
@@ -583,11 +585,11 @@ namespace tachyon
         TEST_F(CurveFieldTest, ChannelsPickAndHide)
         {
             const float2 flat[] = { { 0.0f, 0.2f }, { 1.0f, 0.2f } };
-            view.channels.push_back(CurveChannel{ .name = "G", .color = CurveChannelColor::Green, .curve = MakeCurve(flat) });
-            for (CurveKey& k : view.channels[1].curve.keys)
+            view.channels.push_back(curves::CurveChannel{ .name = "G", .color = curves::CurveChannelColor::Green, .curve = curves::MakeCurve(flat) });
+            for (curves::CurveKey& k : view.channels[1].curve.keys)
                 k.stableID = app.idManager.CreateStaticID();
             Open();
-            const std::vector<ID> chips = AllWithStyle(app.theme.curveChannelStyleRef);
+            const std::vector<ID> chips = AllWithStyle(curves::GetStyles(app, curvesContext).curveChannelStyleRef);
             ASSERT_EQ(chips.size(), 2u);
             app.ClickAt(app.CenterOf(chips[1]));
             Frame();
@@ -611,28 +613,28 @@ namespace tachyon
             app.ClickAt(KeyAt(0, 1));
             Frame();
             EXPECT_FALSE(view.selectedKeys.contains(KeyID(0, 1)));
-            EXPECT_TRUE(AddCurveKeyEdit(view, 1, 0.5f, 0.5f, app.idManager.CreateStaticID()).empty());
+            EXPECT_TRUE(curves::AddCurveKeyEdit(view, 1, 0.5f, 0.5f, app.idManager.CreateStaticID()).empty());
         }
 
         TEST_F(CurveFieldTest, APresetReplacesTheActiveCurve)
         {
             Open();
-            const std::vector<ID> presets = AllWithStyle(app.theme.curvePresetStyleRef);
-            ASSERT_EQ(presets.size(), DefaultCurvePresets().size());
+            const std::vector<ID> presets = AllWithStyle(curves::GetStyles(app, curvesContext).curvePresetStyleRef);
+            ASSERT_EQ(presets.size(), curves::DefaultCurvePresets().size());
             app.ClickAt(app.CenterOf(presets[0]));   // constant
             Frame();
             ASSERT_EQ(edits.size(), 1u);
             EXPECT_EQ(view.channels[0].curve.keys.size(), 2u);
-            EXPECT_EQ(EvaluateCurve(view.channels[0].curve, 0.3f), 1.0f);
+            EXPECT_EQ(curves::EvaluateCurve(view.channels[0].curve, 0.3f), 1.0f);
 
-            view.presets = { CurvePreset{ .name = "Mine", .curve = DefaultCurvePresets()[2].curve } };
+            view.presets = { curves::CurvePreset{ .name = "Mine", .curve = curves::DefaultCurvePresets()[2].curve } };
             Frame();
             Frame();
-            const std::vector<ID> own = AllWithStyle(app.theme.curvePresetStyleRef);
+            const std::vector<ID> own = AllWithStyle(curves::GetStyles(app, curvesContext).curvePresetStyleRef);
             ASSERT_EQ(own.size(), 1u) << "the app's own in place of the built-in ones";
             app.ClickAt(app.CenterOf(own[0]));
             Frame();
-            EXPECT_FLOAT_EQ(EvaluateCurve(view.channels[0].curve, 0.25f), 0.75f);
+            EXPECT_FLOAT_EQ(curves::EvaluateCurve(view.channels[0].curve, 0.25f), 0.75f);
         }
 
         // The presets are drawn from the view's list each frame, not copied (names and keys)
@@ -645,8 +647,8 @@ namespace tachyon
             const auto allocationsAFrame = [&](int count) {
                 view.presets.clear();
                 for (int p = 0; p < count; ++p)
-                    view.presets.push_back(CurvePreset{ .name = "A preset with a long name " + std::to_string(p),
-                                                        .curve = DefaultCurvePresets()[size_t(p) % DefaultCurvePresets().size()].curve });
+                    view.presets.push_back(curves::CurvePreset{ .name = "A preset with a long name " + std::to_string(p),
+                                                        .curve = curves::DefaultCurvePresets()[size_t(p) % curves::DefaultCurvePresets().size()].curve });
                 for (int i = 0; i < 4; ++i)
                     Frame();
                 AllocationCount::ScopedAllocationCount allocations;
@@ -667,12 +669,12 @@ namespace tachyon
             EXPECT_EQ(view.menuKey, KeyID(1));
             EXPECT_EQ(view.selectedKeys, std::unordered_set<ID>{ KeyID(1) });
             ClickMenuItem("Flat");
-            EXPECT_EQ(view.channels[0].curve.keys[1].tangents, CurveTangentMode::Flat);
+            EXPECT_EQ(view.channels[0].curve.keys[1].tangents, curves::CurveTangentMode::Flat);
             EXPECT_EQ(view.channels[0].curve.keys[1].outSlope, 0.0f);
 
             RightClick(key);
             ClickMenuItem("Linear");
-            EXPECT_EQ(view.channels[0].curve.keys[1].interpolation, CurveInterpolation::Linear) << "to the next key, straight";
+            EXPECT_EQ(view.channels[0].curve.keys[1].interpolation, curves::CurveInterpolation::Linear) << "to the next key, straight";
 
             RightClick(key);
             ClickMenuItem("Delete key");
@@ -731,7 +733,7 @@ namespace tachyon
             Frame();
             Frame();
             const auto& keys = view.channels[0].curve.keys;
-            const auto it = std::find_if(keys.begin(), keys.end(), [key](const CurveKey& k) { return k.stableID == key; });
+            const auto it = std::find_if(keys.begin(), keys.end(), [key](const curves::CurveKey& k) { return k.stableID == key; });
             ASSERT_NE(it, keys.end());
             EXPECT_GT(it->time, 0.0f) << "moved";
             EXPECT_LE(it->time, 1.0f) << "in the range";

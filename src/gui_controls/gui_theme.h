@@ -498,34 +498,7 @@ namespace tachyon
         /// @name Progress and loading
         ///@{
         StyleRef statusTextMonoStyleRef {};      ///< a status bar's count, monospace
-        StyleRef curveFrameAllStyleRef {};          ///< CurveEditor: Frame all, a flat button
         StyleRef boxSidesLinkStyleRef {};           ///< EdgesField / CornersField: the link toggle; selected while linked
-        StyleRef curveFieldStyleRef {};             ///< CurveField: the box the curve is drawn in
-        StyleRef curveWindowStyleRef {};            ///< its editor's window
-        StyleRef curveToolbarStyleRef {};           ///< the editor's rows over and under the plot
-        StyleRef curveChannelStyleRef {};           ///< a channel's chip; selected for the active one
-        StyleRef curvePlotStyleRef {};              ///< the plot; its padding holds the grid's labels
-        StyleRef curveLabelStyleRef {};             ///< drawn: a grid line's number
-        StyleRef curveReadoutStyleRef {};           ///< drawn: the selected key's time and value beside it
-        StyleRef curveBoxSelectStyleRef {};         ///< drawn: the box a drag on the plot selects with
-        StyleRef curvePresetStyleRef {};            ///< a preset's thumbnail button
-        StyleRef curvePlotFramesStyleRef {};        ///< the plot with fps set: no time labels under it
-        StyleRef curveTreeStyleRef {};              ///< the channel list down the left
-        StyleRef curveTreeHeaderStyleRef {};        ///< its header: Channel, and the playhead's frame
-        StyleRef curveTreeGroupStyleRef {};         ///< a group's row, its chevron before its name
-        StyleRef curveTreeRowStyleRef {};           ///< a channel's row; selected for the active one
-        StyleRef curveTreeRowHiddenStyleRef {};     ///< a hidden channel's row, faded
-        StyleRef curveTreeSwatchStyleRef {};        ///< a channel's color square
-        StyleRef curveTreeNameStyleRef {};          ///< a channel's name
-        StyleRef curveTreeValueStyleRef {};         ///< its value at the playhead
-        StyleRef curveRulerStyleRef {};             ///< the frame ruler over the plot
-        StyleRef curveRulerLabelStyleRef {};        ///< drawn: a frame number on it
-        StyleRef curvePlayheadStyleRef {};          ///< drawn: the playhead's frame, in its pill
-        StyleRef plotToolbarStyleRef {};            ///< Plot: the row of series chips over it
-        StyleRef plotChannelStyleRef {};            ///< a series' chip; selected for the one shown
-        StyleRef plotStyleRef {};                   ///< the plot; its padding holds the labels and the handles
-        StyleRef plotLabelStyleRef {};              ///< drawn: a grid line's number
-        StyleRef plotReadoutStyleRef {};            ///< drawn: the values under the pointer
         StyleRef timelineRowButtonStyleRef {};      ///< eye, lock and add-key buttons
         static constexpr int kSpinnerFrames = 24;
         /// A 90-degree arc, one frame per 15 degrees round: a spinner that goes where an icon
@@ -617,10 +590,6 @@ namespace tachyon
         IconID timelineEyeIcon      = IconID::Invalid; ///< TimelineEditor: a group shown
         IconID timelineEyeOffIcon   = IconID::Invalid; ///< TimelineEditor: a group hidden
         IconID linkIcon             = IconID::Invalid; ///< EdgesField / CornersField: the sides are linked (a chain)
-        IconID curveFrameAllIcon    = IconID::Invalid; ///< CurveField's editor: show all the keys (four corners)
-        IconID curveConstantIcon    = IconID::Invalid; ///< its interpolations: a step
-        IconID curveLinearIcon      = IconID::Invalid; ///< straight lines
-        IconID curveBezierIcon      = IconID::Invalid; ///< a smooth curve
         IconID unlinkIcon           = IconID::Invalid; ///< and each is its own (a broken chain)
         ///@}
 
@@ -632,17 +601,10 @@ namespace tachyon
         tachyon::VisualColorStyleIndex treeGuideLineStyle;     ///< --tree-guide: tree guide lines (transparent: none)
         tachyon::VisualColorStyleIndex dividerHoverLineStyle; ///< a hovered divider drawn as a line (label sizer)
         tachyon::VisualColorStyleIndex nanTextColor;          ///< a number field's NaN
-        /// A curve editor's: the plot's grid, its major lines and its lines at zero; a key's edge
-        /// (the plot's color); a selected key and its tangent handles.
-        tachyon::VisualColorStyleIndex curveGridColor, curveGridMajorColor, curveZeroColor, curveKeyEdgeColor,
-                                       curveSelectedKeyColor, curveHandleColor;
         /// A state machine's transitions: an arrow, a hovered one, a selected one; and the mark
         /// of its initial state.
         tachyon::VisualColorStyleIndex nodeTransitionColor, nodeTransitionHoverColor, nodeTransitionSelectedColor,
                                        nodeInitialStateColor;
-        /// A channel's color by CurveChannelColor, and the same at 55% for the channels not
-        /// being edited.
-        tachyon::VisualColorStyleIndex curveChannelColors[5] {}, curveChannelFadedColors[5] {};
         tachyon::color4b               scrim {};              ///< dims a window under its modal dialog (fading in and out)
         /// --disabled-opacity: a disabled control, with all its parts, is drawn this opaque,
         /// unless its style sets an opacity for :disabled.

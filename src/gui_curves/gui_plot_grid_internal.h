@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace tachyon::PlotGrid
+namespace tachyon::curves::PlotGrid
 {
     /// A range shown over a rect, y up.
     struct Frame

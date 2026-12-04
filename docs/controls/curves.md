@@ -8,11 +8,23 @@ easing over time, a color's channels in a Curves node.
 - `CurveEditor`: that editor, as a control of its own. Give it `fps` and it becomes an
   animation curve editor, for a panel beside a timeline.
 - `EvaluateCurve`: a curve's value at a time, for your app to use.
+- `CurveField`, `CurveEditor` and the curve functions are in the curves library, not in `GUIApplication`:
+  - link `TachyonUI::gui_curves` and include `<gui_curves/gui_curves.h>`
+  - they're in namespace `tachyon::curves`, as are their types (`curves::CurveView`)
+  - each takes the app first, then a `curves::Context` your app owns, for example a member
+    of your app class:
+
+    ```cpp
+    curves::Context curvesContext;   // a member of your app class
+    curves::CurveField(*this, curvesContext, falloff);
+    ```
+
+  - their styles are in `curves::GetStyles(app, curvesContext)`
 
 ## CurveField
 
 ```cpp
-bool CurveField(ID id, CurveViewRef view, LayoutOverride&& constraints = {});   // a CurveView, or { data, state }
+bool CurveField(GUIApplication& app, Context& context, ID id, CurveViewRef view, LayoutOverride&& constraints = {});   // a CurveView, or { data, state }
 ```
 
 - It draws the curves over `view.range`, in a 32px plot, the active channel's on top.
@@ -27,10 +39,10 @@ bool CurveField(ID id, CurveViewRef view, LayoutOverride&& constraints = {});   
 - Disabled, it doesn't open, and an open editor closes.
 
 ```cpp
-CurveView falloff;   // a member
+curves::CurveView falloff;   // a member
 
 Label("Falloff");
-if (CurveField(idManager.AllocateDynamicID("falloff"), falloff))
+if (curves::CurveField(*this, curvesContext, idManager.AllocateDynamicID("falloff"), falloff))
     RebuildLight();
 ```
 
@@ -68,15 +80,15 @@ Each `CurveChannel` has:
 
 ```cpp
 const float2 points[] = { { 0.0f, 1.0f }, { 1.0f, 0.0f } };
-falloff.channels = { CurveChannel{ .name = "Falloff", .curve = MakeCurve(points) } };
-for (CurveKey& key : falloff.channels[0].curve.keys)
+falloff.channels = { curves::CurveChannel{ .name = "Falloff", .curve = curves::MakeCurve(points) } };
+for (curves::CurveKey& key : falloff.channels[0].curve.keys)
     key.stableID = idManager.CreateStaticID();
 falloff.clampValues = true;
-falloff.onEdit = [this](const CurveEdit& edit) {
+falloff.onEdit = [this](const curves::CurveEdit& edit) {
     history.Push({ .description = "Edit falloff",
-                   .undo = [this, edit] { ApplyCurveEdit(falloff, edit, /*undo*/ true); },
-                   .redo = [this, edit] { ApplyCurveEdit(falloff, edit); },
-                   .drop = [this, edit](bool undone) { ReleaseCurveEditIDs(idManager, edit, undone); } });
+                   .undo = [this, edit] { curves::ApplyCurveEdit(falloff, edit, /*undo*/ true); },
+                   .redo = [this, edit] { curves::ApplyCurveEdit(falloff, edit); },
+                   .drop = [this, edit](bool undone) { curves::ReleaseCurveEditIDs(idManager, edit, undone); } });
 };
 ```
 
@@ -98,7 +110,7 @@ as an animation curve does.
   - A NaN or infinite time counts as 0.
 
 ```cpp
-const float strength = EvaluateCurve(falloff.channels[0].curve, distance / radius);
+const float strength = curves::EvaluateCurve(falloff.channels[0].curve, distance / radius);
 ```
 
 - `MakeCurve(points, tangents, interpolation)` makes a curve from (time, value) points, in
@@ -106,7 +118,7 @@ const float strength = EvaluateCurve(falloff.channels[0].curve, distance / radiu
 
 ```cpp
 const float2 points[] = { { 0.0f, 0.0f }, { 1.0f, 1.0f } };
-Curve steps = MakeCurve(points, CurveTangentMode::Auto, CurveInterpolation::Constant);
+curves::Curve steps = curves::MakeCurve(points, curves::CurveTangentMode::Auto, curves::CurveInterpolation::Constant);
 ```
 
 ### Interpolation
@@ -195,13 +207,13 @@ when the user moves it.
 ```cpp
 curves.fps = 30.0f;
 curves.channels = {
-    CurveChannel{ .name = "X", .path = "Sphere/Position", .color = CurveChannelColor::Red,   .curve = x },
-    CurveChannel{ .name = "Y", .path = "Sphere/Position", .color = CurveChannelColor::Green, .curve = y } };
+    curves::CurveChannel{ .name = "X", .path = "Sphere/Position", .color = curves::CurveChannelColor::Red,   .curve = x },
+    curves::CurveChannel{ .name = "Y", .path = "Sphere/Position", .color = curves::CurveChannelColor::Green, .curve = y } };
 curves.onPlayheadChanged = [this](float time) { timeline.playback.time = time; };
 
 // Each frame:
 curves.playhead = timeline.playback.time;
-CurveEditor(idManager.AllocateDynamicID("curves"), curves, LayoutOverride{}.FlexGrow(1));
+curves::CurveEditor(*this, curvesContext, idManager.AllocateDynamicID("curves"), curves, LayoutOverride{}.FlexGrow(1));
 ```
 
 ### Mouse
@@ -272,7 +284,7 @@ To change the curves from your own code as one undo step, make an edit and commi
 | `SetCurveWrapEdit(data, channel, pre, post)` | A channel's wrap modes |
 
 ```cpp
-CommitCurveEdit(falloff, AddCurveKeyEdit(falloff, 0, 0.5f, 0.8f, idManager.CreateStaticID()));
+curves::CommitCurveEdit(falloff, curves::AddCurveKeyEdit(falloff, 0, 0.5f, 0.8f, idManager.CreateStaticID()));
 ```
 
 - With `fps` set, `AddCurveKeyEdit` puts the key on the nearest frame.
@@ -285,11 +297,11 @@ inspectors, or two curve editor panels. Keep them once, as a `CurveData`, and a
 `CurveViewState` for each field or editor of them:
 
 ```cpp
-CurveData      falloff;         // the curves, their range, onEdit
-CurveViewState left, right;     // each inspector's: the selection, the zoom, its editor window
+curves::CurveData      falloff;         // the curves, their range, onEdit
+curves::CurveViewState left, right;     // each inspector's: the selection, the zoom, its editor window
 
 // Each frame, in each inspector:
-CurveField(idManager.AllocateDynamicID("falloff"), { falloff, left });
+curves::CurveField(*this, curvesContext, idManager.AllocateDynamicID("falloff"), { falloff, left });
 ```
 
 - Each opens, zooms and selects on its own.
@@ -310,7 +322,7 @@ Ease in, Ease out, Ease in and out, and Ease in and out falling.
 - Set `view.presets` to offer your own instead:
 
 ```cpp
-falloff.presets = { CurvePreset{ .name = "Sharp", .curve = MakeCurve(sharpPoints) } };
+falloff.presets = { curves::CurvePreset{ .name = "Sharp", .curve = curves::MakeCurve(sharpPoints) } };
 ```
 
 ## Classes

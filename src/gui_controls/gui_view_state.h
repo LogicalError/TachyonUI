@@ -1,7 +1,6 @@
 #pragma once
 
 #include <gui_controls/gui_application.h>
-#include <gui_controls/gui_curve_types.h>
 #include <gui_controls/gui_node_view_types.h>
 
 #include <string>
@@ -24,9 +23,6 @@ namespace tachyon
     bool        RestoreViewState(NodeViewState& view, std::string_view state);
 
 
-    /// The part of a curve plot in view in its editor. Empty until the editor has shown it.
-    std::string SaveViewState(const CurveViewState& view);
-    bool        RestoreViewState(CurveViewState& view, std::string_view state);
 
 
     /// The settings page open, by its name. False when no page has that name: the one open

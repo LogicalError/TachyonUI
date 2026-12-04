@@ -7,7 +7,8 @@
 
 #include <gui_core/graphics/gui_custom_draw_context.h>
 
-#include <gui_controls/gui_plot_types.h>
+#include <gui_curves/gui_plot_types.h>
+#include <gui_curves/gui_curves.h>
 
 #include <cmath>
 #include <limits>
@@ -27,18 +28,18 @@ namespace tachyon
         {
             const float nan = std::numeric_limits<float>::quiet_NaN();
             const float samples[] = { 0.0f, 0.1f, 0.24f, 0.25f, 0.5f, 0.99f, 1.0f, -0.1f, 1.5f, nan };
-            const std::vector<float> bins = HistogramBins(samples, 4);
+            const std::vector<float> bins = curves::HistogramBins(samples, 4);
             EXPECT_EQ(bins, (std::vector<float>{ 3.0f, 1.0f, 1.0f, 2.0f })) << "1.0 in the last; outside and NaN in none";
 
             const float wide[] = { 10.0f, 15.0f, 19.0f, 20.0f };
-            EXPECT_EQ(HistogramBins(wide, 2, 10.0f, 20.0f), (std::vector<float>{ 1.0f, 3.0f }));
-            EXPECT_TRUE(HistogramBins(samples, 0).empty());
-            EXPECT_EQ(HistogramBins(samples, 2, 1.0f, 1.0f), (std::vector<float>{ 0.0f, 0.0f })) << "an empty range counts nothing";
+            EXPECT_EQ(curves::HistogramBins(wide, 2, 10.0f, 20.0f), (std::vector<float>{ 1.0f, 3.0f }));
+            EXPECT_TRUE(curves::HistogramBins(samples, 0).empty());
+            EXPECT_EQ(curves::HistogramBins(samples, 2, 1.0f, 1.0f), (std::vector<float>{ 0.0f, 0.0f })) << "an empty range counts nothing";
         }
 
-        PlotView Levels()
+        curves::PlotView Levels()
         {
-            PlotView view;
+            curves::PlotView view;
             view.xMin = 0.0f;
             view.xMax = 255.0f;
             view.handles = { { "Black", 0.0f }, { "Gray", 128.0f }, { "White", 255.0f } };
@@ -47,40 +48,40 @@ namespace tachyon
 
         TEST(PlotHelpers, AHandleStaysBetweenItsNeighboursAndInTheRange)
         {
-            PlotView view = Levels();
-            PlotEdit edit = MovePlotHandleEdit(view, 0, 60.0f);
+            curves::PlotView view = Levels();
+            curves::PlotEdit edit = curves::MovePlotHandleEdit(view, 0, 60.0f);
             EXPECT_EQ(edit.from, (std::vector<float>{ 0.0f, 128.0f, 255.0f }));
             EXPECT_EQ(edit.to, (std::vector<float>{ 60.0f, 128.0f, 255.0f }));
-            EXPECT_EQ(MovePlotHandleEdit(view, 0, 200.0f).to[0], 128.0f) << "not past the gray point";
-            EXPECT_EQ(MovePlotHandleEdit(view, 0, -20.0f).to[0], 0.0f);
-            EXPECT_TRUE(MovePlotHandleEdit(view, 0, -20.0f).empty()) << "already there";
-            EXPECT_EQ(MovePlotHandleEdit(view, 2, 300.0f).to[2], 255.0f);
-            EXPECT_EQ(MovePlotHandleEdit(view, 2, 100.0f).to[2], 128.0f) << "not before the gray point";
-            EXPECT_EQ(MovePlotHandleEdit(view, 1, 10.0f).to[1], 10.0f);
-            EXPECT_TRUE(MovePlotHandleEdit(view, 5, 10.0f).empty()) << "no such handle";
-            EXPECT_TRUE(MovePlotHandleEdit(view, 1, std::nanf("")).empty());
+            EXPECT_EQ(curves::MovePlotHandleEdit(view, 0, 200.0f).to[0], 128.0f) << "not past the gray point";
+            EXPECT_EQ(curves::MovePlotHandleEdit(view, 0, -20.0f).to[0], 0.0f);
+            EXPECT_TRUE(curves::MovePlotHandleEdit(view, 0, -20.0f).empty()) << "already there";
+            EXPECT_EQ(curves::MovePlotHandleEdit(view, 2, 300.0f).to[2], 255.0f);
+            EXPECT_EQ(curves::MovePlotHandleEdit(view, 2, 100.0f).to[2], 128.0f) << "not before the gray point";
+            EXPECT_EQ(curves::MovePlotHandleEdit(view, 1, 10.0f).to[1], 10.0f);
+            EXPECT_TRUE(curves::MovePlotHandleEdit(view, 5, 10.0f).empty()) << "no such handle";
+            EXPECT_TRUE(curves::MovePlotHandleEdit(view, 1, std::nanf("")).empty());
         }
 
         TEST(PlotHelpers, EditsUndoAndReachTheApp)
         {
-            PlotView view = Levels();
-            std::vector<PlotEdit> seen;
-            view.onEdit = [&](const PlotEdit& e) { seen.push_back(e); };
-            const PlotEdit edit = MovePlotHandleEdit(view, 2, 200.0f);
-            CommitPlotEdit(view, edit);
+            curves::PlotView view = Levels();
+            std::vector<curves::PlotEdit> seen;
+            view.onEdit = [&](const curves::PlotEdit& e) { seen.push_back(e); };
+            const curves::PlotEdit edit = curves::MovePlotHandleEdit(view, 2, 200.0f);
+            curves::CommitPlotEdit(view, edit);
             EXPECT_EQ(view.handles[2].x, 200.0f);
             ASSERT_EQ(seen.size(), 1u);
             EXPECT_EQ(view.edits, 1u);
-            ApplyPlotEdit(view, edit, /*undo*/ true);
+            curves::ApplyPlotEdit(view, edit, /*undo*/ true);
             EXPECT_EQ(view.handles[2].x, 255.0f);
-            ApplyPlotEdit(view, edit);
+            curves::ApplyPlotEdit(view, edit);
             EXPECT_EQ(view.handles[2].x, 200.0f);
 
-            CommitPlotEdit(view, PlotEdit{});
+            curves::CommitPlotEdit(view, curves::PlotEdit{});
             EXPECT_EQ(seen.size(), 1u) << "an empty edit isn't reported";
             EXPECT_EQ(view.edits, 1u);
             view.handles.pop_back();
-            ApplyPlotEdit(view, edit);
+            curves::ApplyPlotEdit(view, edit);
             EXPECT_EQ(view.handles.size(), 2u) << "an edit for other handles is left alone";
             EXPECT_EQ(view.handles[1].x, 128.0f);
         }
@@ -88,42 +89,42 @@ namespace tachyon
         // Fitted, the range starts at yMin and reaches values below it as well as above.
         TEST(PlotHelpers, AFittedYRangeTakesNegativeValues)
         {
-            PlotView view;
-            view.series = { PlotSeries{ .name = "R", .values = { -5.0f, 3.0f } } };
-            EXPECT_EQ(PlotShownY(view).min, -5.0f);
-            EXPECT_EQ(PlotShownY(view).max, 3.0f);
+            curves::PlotView view;
+            view.series = { curves::PlotSeries{ .name = "R", .values = { -5.0f, 3.0f } } };
+            EXPECT_EQ(curves::PlotShownY(view).min, -5.0f);
+            EXPECT_EQ(curves::PlotShownY(view).max, 3.0f);
             view.yMin = -10.0f;
-            EXPECT_EQ(PlotShownY(view).min, -10.0f) << "yMin when the values stay above it";
+            EXPECT_EQ(curves::PlotShownY(view).min, -10.0f) << "yMin when the values stay above it";
         }
 
         TEST(PlotHelpers, TheYRangeFitsWhatsShown)
         {
-            PlotView view;
-            view.series = { PlotSeries{ .name = "R", .values = { 1.0f, 8.0f } },
-                            PlotSeries{ .name = "G", .values = { 20.0f, 2.0f } } };
-            EXPECT_EQ(PlotShownY(view).max, 20.0f);
+            curves::PlotView view;
+            view.series = { curves::PlotSeries{ .name = "R", .values = { 1.0f, 8.0f } },
+                            curves::PlotSeries{ .name = "G", .values = { 20.0f, 2.0f } } };
+            EXPECT_EQ(curves::PlotShownY(view).max, 20.0f);
             view.series[1].visible = false;
-            EXPECT_EQ(PlotShownY(view).max, 8.0f) << "a hidden series doesn't count";
+            EXPECT_EQ(curves::PlotShownY(view).max, 8.0f) << "a hidden series doesn't count";
             view.series[1].visible = true;
             view.shownSeries = 0;
-            EXPECT_EQ(PlotShownY(view).max, 8.0f) << "only the one shown";
+            EXPECT_EQ(curves::PlotShownY(view).max, 8.0f) << "only the one shown";
             view.series[0].values = { 0.0f, 0.0f };
-            EXPECT_GT(PlotShownY(view).max, 0.0f) << "room for nothing";
+            EXPECT_GT(curves::PlotShownY(view).max, 0.0f) << "room for nothing";
 
             view.fitY = false;
             view.yMin = -1.0f;
             view.yMax = 3.0f;
-            EXPECT_EQ(PlotShownY(view).min, -1.0f);
-            EXPECT_EQ(PlotShownY(view).max, 3.0f);
+            EXPECT_EQ(curves::PlotShownY(view).min, -1.0f);
+            EXPECT_EQ(curves::PlotShownY(view).max, 3.0f);
 
             view.yMin = 0.0f;
             view.yMax = 99.0f;
-            view.yScale = PlotScale::Log;
-            EXPECT_FLOAT_EQ(PlotShownY(view).max, 2.0f) << "log10(1 + 99)";
-            EXPECT_FLOAT_EQ(PlotScaleY(view, 9.0f), 1.0f);
-            EXPECT_EQ(PlotScaleY(view, -5.0f), 0.0f) << "nothing below zero on a log scale";
-            view.yScale = PlotScale::Linear;
-            EXPECT_EQ(PlotScaleY(view, 9.0f), 9.0f);
+            view.yScale = curves::PlotScale::Log;
+            EXPECT_FLOAT_EQ(curves::PlotShownY(view).max, 2.0f) << "log10(1 + 99)";
+            EXPECT_FLOAT_EQ(curves::PlotScaleY(view, 9.0f), 1.0f);
+            EXPECT_EQ(curves::PlotScaleY(view, -5.0f), 0.0f) << "nothing below zero on a log scale";
+            view.yScale = curves::PlotScale::Linear;
+            EXPECT_EQ(curves::PlotScaleY(view, 9.0f), 9.0f);
         }
 
         // ---------------------------------------------------------------------
@@ -134,11 +135,12 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
-            PlotView       view;
+            curves::Context curvesContext;
+            curves::PlotView       view;
             ID             plotID{};
             bool           changed = false;
             int            changes = 0;
-            std::vector<PlotEdit> edits;
+            std::vector<curves::PlotEdit> edits;
 
             void SetUp() override
             {
@@ -146,9 +148,9 @@ namespace tachyon
                 app.runPostLayoutCallbacks = true;
                 plotID = app.idManager.CreateStaticID();
                 view = Levels();
-                view.series = { PlotSeries{ .name = "R", .color = CurveChannelColor::Red,   .values = { 1, 4, 9, 4, 1 } },
-                                PlotSeries{ .name = "G", .color = CurveChannelColor::Green, .values = { 2, 2, 2, 2, 2 } } };
-                view.onEdit = [this](const PlotEdit& e) { edits.push_back(e); };
+                view.series = { curves::PlotSeries{ .name = "R", .color = curves::CurveChannelColor::Red,   .values = { 1, 4, 9, 4, 1 } },
+                                curves::PlotSeries{ .name = "G", .color = curves::CurveChannelColor::Green, .values = { 2, 2, 2, 2, 2 } } };
+                view.onEdit = [this](const curves::PlotEdit& e) { edits.push_back(e); };
                 Settle();
             }
             void TearDown() override { app.Cleanup(); }
@@ -157,7 +159,7 @@ namespace tachyon
             {
                 app.Frame([&] {
                     app.BeginRootWindow({ 800, 600 }, ElementFlags::None, app.theme.mainWindowStyleRef);
-                    changed = app.Plot(plotID, view, LayoutOverride{}.Size(510, 300));
+                    changed = curves::Plot(app, curvesContext, plotID, view, LayoutOverride{}.Size(510, 300));
                     if (changed) ++changes;
                     app.EndRootWindow();
                 });
@@ -168,7 +170,7 @@ namespace tachyon
             std::vector<ID> Chips()
             {
                 std::vector<ID> ids;
-                const StyleRef style = app.theme.plotChannelStyleRef;
+                const StyleRef style = curves::GetStyles(app, curvesContext).plotChannelStyleRef;
                 const auto& storage = app.elementStorage;
                 for (auto it = storage.TopDownDepthScanBegin(); it != storage.TopDownDepthScanEnd(); ++it)
                     for (const Element& e : it->GetChildren(storage))
@@ -182,14 +184,14 @@ namespace tachyon
             int2 HandleAt(int handle) const
             {
                 const IntRect r = view.plotRect;
-                const PlotRange shown = PlotShownX(view);
+                const curves::PlotRange shown = curves::PlotShownX(view);
                 const float x = float(r.x) + (view.handles[size_t(handle)].x - shown.min) / (shown.max - shown.min) * float(r.w);
                 return { int32_t(std::lround(x)), r.y + r.h + app.styleManager.Px(5) };
             }
             int2 AtX(float x) const
             {
                 const IntRect r = view.plotRect;
-                const PlotRange shown = PlotShownX(view);
+                const curves::PlotRange shown = curves::PlotShownX(view);
                 return { int32_t(std::lround(float(r.x) + (x - shown.min) / (shown.max - shown.min) * float(r.w))), r.y + r.h / 2 };
             }
         };
@@ -219,7 +221,7 @@ namespace tachyon
             const size_t before = app.styleManager.VisualColorStyleCount();
             for (int i = 0; i < 60; ++i)
             {
-                for (PlotHandle& handle : view.handles)
+                for (curves::PlotHandle& handle : view.handles)
                     handle.color = color4f{ float(i) / 60.0f, 0.5f, 0.25f, 1.0f };
                 Frame();
                 draw();
@@ -310,24 +312,24 @@ namespace tachyon
 
         TEST(PlotHelpers, TheShownRangeIsKeptInsideTheData)
         {
-            PlotView view = Levels();
-            EXPECT_EQ(PlotShownX(view).min, 0.0f) << "all of it at first";
-            EXPECT_EQ(PlotShownX(view).max, 255.0f);
+            curves::PlotView view = Levels();
+            EXPECT_EQ(curves::PlotShownX(view).min, 0.0f) << "all of it at first";
+            EXPECT_EQ(curves::PlotShownX(view).max, 255.0f);
             view.shownXMin = -50.0f;
             view.shownXMax = 50.0f;
             view.shownSet = true;
-            EXPECT_EQ(PlotShownX(view).min, 0.0f) << "slid back inside";
-            EXPECT_EQ(PlotShownX(view).max, 100.0f);
+            EXPECT_EQ(curves::PlotShownX(view).min, 0.0f) << "slid back inside";
+            EXPECT_EQ(curves::PlotShownX(view).max, 100.0f);
             view.shownXMin = 10.0f;
             view.shownXMax = 900.0f;
-            EXPECT_EQ(PlotShownX(view).min, 0.0f) << "no wider than the data";
-            EXPECT_EQ(PlotShownX(view).max, 255.0f);
+            EXPECT_EQ(curves::PlotShownX(view).min, 0.0f) << "no wider than the data";
+            EXPECT_EQ(curves::PlotShownX(view).max, 255.0f);
 
             // The y range fits the slots in view.
-            view.series = { PlotSeries{ .values = { 50.0f, 2.0f, 3.0f, 4.0f } } };
+            view.series = { curves::PlotSeries{ .values = { 50.0f, 2.0f, 3.0f, 4.0f } } };
             view.shownXMin = 128.0f;
             view.shownXMax = 255.0f;
-            EXPECT_EQ(PlotShownY(view).max, 4.0f) << "the tall first slot is out of view";
+            EXPECT_EQ(curves::PlotShownY(view).max, 4.0f) << "the tall first slot is out of view";
         }
 
         TEST_F(PlotTest, TheWheelZoomsRoundThePointer)
@@ -336,14 +338,14 @@ namespace tachyon
             app.InjectMouseMove(at);
             app.InjectMouseScroll(at, { 0, 2 });
             Frame();
-            const PlotRange shown = PlotShownX(view);
+            const curves::PlotRange shown = curves::PlotShownX(view);
             EXPECT_LT(shown.max - shown.min, 255.0f) << "in";
             EXPECT_NEAR((64.0f - shown.min) / (shown.max - shown.min), 64.0f / 255.0f, 0.02f) << "64 stays under the pointer";
 
             app.InjectMouseScroll(at, { 0, -5 });
             Frame();
-            EXPECT_EQ(PlotShownX(view).min, 0.0f) << "out, no further than all of it";
-            EXPECT_EQ(PlotShownX(view).max, 255.0f);
+            EXPECT_EQ(curves::PlotShownX(view).min, 0.0f) << "out, no further than all of it";
+            EXPECT_EQ(curves::PlotShownX(view).max, 255.0f);
         }
 
         TEST_F(PlotTest, TheMiddleButtonOrAltLeftDragsTheView)
@@ -351,15 +353,15 @@ namespace tachyon
             const int2 at = AtX(128.0f);
             app.InjectMouseScroll(at, { 0, 3 });
             Frame();
-            const PlotRange zoomed = PlotShownX(view);
+            const curves::PlotRange zoomed = curves::PlotShownX(view);
             ASSERT_GT(zoomed.min, 0.0f);
 
             app.DragFrom(at, { at.x - 60, at.y }, MouseButtons::Middle);
             Frame();
-            EXPECT_GT(PlotShownX(view).min, zoomed.min) << "dragged left: further right";
-            EXPECT_FLOAT_EQ(PlotShownX(view).max - PlotShownX(view).min, zoomed.max - zoomed.min);
+            EXPECT_GT(curves::PlotShownX(view).min, zoomed.min) << "dragged left: further right";
+            EXPECT_FLOAT_EQ(curves::PlotShownX(view).max - curves::PlotShownX(view).min, zoomed.max - zoomed.min);
 
-            const PlotRange before = PlotShownX(view);
+            const curves::PlotRange before = curves::PlotShownX(view);
             const int2 onHandle = HandleAt(1);
             app.InjectMouseMove(onHandle, MouseButtons::None, KeyModifier::Alt);
             app.InjectMouseDown(onHandle, MouseButtons::Left, KeyModifier::Alt);
@@ -368,7 +370,7 @@ namespace tachyon
             Frame();
             app.InjectMouseUp({ onHandle.x + 60, onHandle.y }, MouseButtons::Left, KeyModifier::Alt);
             Frame();
-            EXPECT_LT(PlotShownX(view).min, before.min) << "Alt + left drags the view, over a handle too";
+            EXPECT_LT(curves::PlotShownX(view).min, before.min) << "Alt + left drags the view, over a handle too";
             EXPECT_EQ(view.handles[1].x, 128.0f) << "the handle stays";
             EXPECT_TRUE(edits.empty());
         }
@@ -382,8 +384,8 @@ namespace tachyon
             Frame();
             app.InjectKey(KeyCode::KeyA);
             Frame();
-            EXPECT_EQ(PlotShownX(view).min, 0.0f);
-            EXPECT_EQ(PlotShownX(view).max, 255.0f);
+            EXPECT_EQ(curves::PlotShownX(view).min, 0.0f);
+            EXPECT_EQ(curves::PlotShownX(view).max, 255.0f);
         }
 
         // With the wheel set to scroll: sideways it scrolls the plot, up and down is left to
@@ -395,18 +397,18 @@ namespace tachyon
             app.InjectMouseMove(at);
             app.InjectMouseScroll(at, { 0, 2 }, KeyModifier::Control);
             Frame();
-            const PlotRange zoomed = PlotShownX(view);
+            const curves::PlotRange zoomed = curves::PlotShownX(view);
             ASSERT_LT(zoomed.max - zoomed.min, 255.0f) << "Ctrl zooms";
             app.InjectMouseScroll(at, { 0, -1 }, KeyModifier::Shift);
             Frame();
-            EXPECT_GT(PlotShownX(view).min, zoomed.min) << "Shift: sideways";
-            const PlotRange scrolled = PlotShownX(view);
+            EXPECT_GT(curves::PlotShownX(view).min, zoomed.min) << "Shift: sideways";
+            const curves::PlotRange scrolled = curves::PlotShownX(view);
             app.InjectMouseScroll(at, { 0, -1 });
             Frame();
-            EXPECT_EQ(PlotShownX(view).min, scrolled.min) << "up and down isn't the plot's";
+            EXPECT_EQ(curves::PlotShownX(view).min, scrolled.min) << "up and down isn't the plot's";
             app.InjectPinch(0.25f);
             Frame();
-            EXPECT_EQ(PlotShownX(view).max - PlotShownX(view).min, 255.0f) << "a pinch zooms out";
+            EXPECT_EQ(curves::PlotShownX(view).max - curves::PlotShownX(view).min, 255.0f) << "a pinch zooms out";
         }
 
         // With the wheel set to scroll, up and down reaches what the plot is in (an inspector
@@ -427,7 +429,7 @@ namespace tachyon
                     };
                     app.RegisterElement(std::move(outer), LayoutOverride{}.Size(600, 400));
                     VERIFY(app.elementStorage.BeginChildren());
-                    app.Plot(plotID, view, LayoutOverride{}.Size(510, 300));
+                    curves::Plot(app, curvesContext, plotID, view, LayoutOverride{}.Size(510, 300));
                     VERIFY(app.elementStorage.EndChildren());
                     app.EndRootWindow();
                 });
@@ -450,7 +452,7 @@ namespace tachyon
             app.Frame([&] {
                 app.BeginRootWindow({ 800, 600 }, ElementFlags::None, app.theme.mainWindowStyleRef);
                 app.BeginDisabled();
-                app.Plot(plotID, view, LayoutOverride{}.Size(510, 300));
+                curves::Plot(app, curvesContext, plotID, view, LayoutOverride{}.Size(510, 300));
                 app.EndDisabled();
                 app.EndRootWindow();
             });
@@ -459,7 +461,7 @@ namespace tachyon
             app.Frame([&] {
                 app.BeginRootWindow({ 800, 600 }, ElementFlags::None, app.theme.mainWindowStyleRef);
                 app.BeginDisabled();
-                app.Plot(plotID, view, LayoutOverride{}.Size(510, 300));
+                curves::Plot(app, curvesContext, plotID, view, LayoutOverride{}.Size(510, 300));
                 app.EndDisabled();
                 app.EndRootWindow();
             });

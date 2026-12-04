@@ -1,6 +1,6 @@
-#include <gui_controls/gui_application.h>
-#include <gui_controls/gui_curve_types.h>
-#include <gui_controls/gui_plot_grid_internal.h>
+#include <gui_curves/gui_curves.h>
+#include <gui_curves/gui_curve_types.h>
+#include <gui_curves/gui_plot_grid_internal.h>
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 // plot with its grid, curves, keys and tangent handles; the channels and the selected key over
 // it, the presets and wrap modes under it. Every change is a CurveEdit, for undo.
 
-namespace tachyon
+namespace tachyon::curves
 {
     namespace
     {
@@ -364,8 +364,9 @@ namespace tachyon
     // CurveField
     // -------------------------------------------------------------------------
 
-    bool GUIApplication::CurveField(ID id, CurveViewRef view, LayoutOverride&& constraints)
+    bool CurveField(GUIApplication& app, Context& context, ID id, CurveViewRef view, LayoutOverride&& constraints)
     {
+        const Styles& styles = GetStyles(app, context);
         PruneCurveSelection(view);
         CurveViewRef v = view;
         // The app may have taken channels away: the active one is one of those left.
@@ -373,46 +374,46 @@ namespace tachyon
         view.state.activeChannel = channelCount > 0 ? std::clamp(view.state.activeChannel, 0, channelCount - 1) : 0;
         const bool changed = view.state.edits != view.state.editsSeen;
         view.state.editsSeen = view.state.edits;
-        const bool disabled = guiStateManager.Construction().IsDisabled();
+        const bool disabled = app.guiStateManager.Construction().IsDisabled();
         if (disabled)
             view.state.popupOpen = false;
 
         // Escape closes the editor, and the keyboard goes back to the field.
-        if (view.state.popupOpen && TakeEscapeFor(view.state.popupID, id))
+        if (view.state.popupOpen && app.TakeEscapeFor(view.state.popupID, id))
         {
             view.state.popupOpen = false;
-            guiStateManager.Interaction().SetFocusID(id);
+            app.guiStateManager.Interaction().SetFocusID(id);
         }
 
         // The click toggles the editor from how it was when the field was built: a click on the
         // field closes an open one, which a click outside would close too.
         const bool wasOpen = view.state.popupOpen;
-        if (wasOpen) BeginSelected();
-        const ElementRef fieldRef = RegisterControl(
+        if (wasOpen) app.BeginSelected();
+        const ElementRef fieldRef = app.RegisterControl(
             Element{ .id = id,
-                     .eventHandler = disabled ? EventHandler{} : MakeButtonHandler([this, v, wasOpen]() {
+                     .eventHandler = disabled ? EventHandler{} : app.MakeButtonHandler([&app, v, wasOpen]() {
                          v.state.popupOpen = !wasOpen;
                          if (v.state.popupOpen && v.state.popupID == ID::Invalid())
-                             v.state.popupID = idManager.CreateStaticID();
+                             v.state.popupID = app.idManager.CreateStaticID();
                      }),
-                     .styleRef = theme.curveFieldStyleRef },
+                     .styleRef = styles.curveFieldStyleRef },
             std::move(constraints));
-        if (wasOpen) EndSelected();
+        if (wasOpen) app.EndSelected();
 
         // The zero line, the curves over the range with the active channel's on top, and a color's
         // curves over a dashed identity line. Hovered, an open button in the top-right corner.
-        const bool hovered = (guiStateManager.GetCurrentState(id) & ElementState::Hover) != ElementState::None;
-        const VisualColorStyleIndex identityColor = styleManager.RegisterColorStyle(ColorStyle::Create(theme.GetColor("--text-2", color4f{ 0.68f, 0.71f, 0.75f, 1.0f })));
-        const VisualColorStyleIndex buttonColor   = styleManager.RegisterColorStyle(ColorStyle::Create(theme.GetColor("--bg-control", color4f{ 0.12f, 0.13f, 0.16f, 1.0f })));
-        VERIFY(elementStorage.AddCustomDraw(fieldRef, [this, v, hovered, identityColor, buttonColor](CustomDrawContext& ctx)
+        const bool hovered = (app.guiStateManager.GetCurrentState(id) & ElementState::Hover) != ElementState::None;
+        const VisualColorStyleIndex identityColor = app.styleManager.RegisterColorStyle(ColorStyle::Create(app.theme.GetColor("--text-2", color4f{ 0.68f, 0.71f, 0.75f, 1.0f })));
+        const VisualColorStyleIndex buttonColor   = app.styleManager.RegisterColorStyle(ColorStyle::Create(app.theme.GetColor("--bg-control", color4f{ 0.12f, 0.13f, 0.16f, 1.0f })));
+        VERIFY(app.elementStorage.AddCustomDraw(fieldRef, [&styles, &app, v, hovered, identityColor, buttonColor](CustomDrawContext& ctx)
         {
             const CurvePlot plot{ ctx.ElementInnerRect(), Sane(v.data.range) };
-            const float px = float(std::max(1, styleManager.Px(1)));
+            const float px = float(std::max(1, app.styleManager.Px(1)));
             const IntRect& r = plot.rect;
             if (plot.shown.valueMin < 0.0f && plot.shown.valueMax > 0.0f)
             {
                 const int y = int(std::lround(plot.Y(0.0f)));
-                ctx.RenderLine({ r.x, y }, { r.x + r.w, y }, LineStyle{ .colorStyleIndex = theme.curveGridMajorColor, .lineWidth = px });
+                ctx.RenderLine({ r.x, y }, { r.x + r.w, y }, LineStyle{ .colorStyleIndex = styles.curveGridMajorColor, .lineWidth = px });
             }
             bool colorChannels = false;
             for (const CurveChannel& channel : v.data.channels)
@@ -426,8 +427,8 @@ namespace tachyon
                 // A single value in the accent color; a color's channels in theirs.
                 const CurveChannelColor tint = v.data.channels[size_t(c)].color;
                 const LineStyle style = tint == CurveChannelColor::Value
-                    ? LineStyle{ .colorStyleIndex = theme.accentColor, .lineWidth = px * 1.75f }
-                    : LineStyle{ .colorStyleIndex = theme.curveChannelColors[size_t(tint)], .lineWidth = px * 1.5f };
+                    ? LineStyle{ .colorStyleIndex = app.theme.accentColor, .lineWidth = px * 1.75f }
+                    : LineStyle{ .colorStyleIndex = styles.curveChannelColors[size_t(tint)], .lineWidth = px * 1.5f };
                 DrawCurve(ctx, plot, v.data.channels[size_t(c)].curve, style, style);
             }
             if (colorChannels)
@@ -443,14 +444,14 @@ namespace tachyon
             if (hovered)
             {
                 const IntRect outer = ctx.ElementRect();
-                const int size = styleManager.Px(18), inset = styleManager.Px(4);
+                const int size = app.styleManager.Px(18), inset = app.styleManager.Px(4);
                 const IntRect button{ .position = { outer.x + outer.w - inset - size, outer.y + inset }, .size = { size, size } };
                 if (button.x > outer.x)
                 {
-                    ctx.RenderQuad(button, buttonColor, float(styleManager.Px(4)));
+                    ctx.RenderQuad(button, buttonColor, float(app.styleManager.Px(4)));
                     // A chevron pointing right, 11px across.
                     const float2 c{ float(button.x) + float(size) * 0.5f, float(button.y) + float(size) * 0.5f };
-                    const float s = float(styleManager.Px(11)) / 24.0f;
+                    const float s = float(app.styleManager.Px(11)) / 24.0f;
                     const int2 chevron[] = { { int(std::lround(c.x - 3.0f * s)), int(std::lround(c.y - 6.0f * s)) },
                                              { int(std::lround(c.x + 3.0f * s)), int(std::lround(c.y)) },
                                              { int(std::lround(c.x - 3.0f * s)), int(std::lround(c.y + 6.0f * s)) } };
@@ -463,17 +464,17 @@ namespace tachyon
         if (view.state.popupOpen && view.state.popupID != ID::Invalid())
         {
             LayoutOverride at = LayoutOverride{}.Anchored(id, AnchorPlacement::OutsideBottom | AnchorPlacement::InsideLeft,
-                                                         { 0, int16_t(styleManager.Px(4)) }, AutoFlipMode::FlipAvoidTarget);
-            if (BeginWindow(view.state.popupID, "Curve", theme.curveWindowStyleRef, std::move(at),
+                                                         { 0, int16_t(app.styleManager.Px(4)) }, AutoFlipMode::FlipAvoidTarget);
+            if (app.BeginWindow(view.state.popupID, "Curve", styles.curveWindowStyleRef, std::move(at),
                             ElementFlags::WindowCanMove | ElementFlags::WindowNoCaption | ElementFlags::Shadows))
             {
-                CurveEditor(idManager.AllocateDynamicID("curve_editor"), view, LayoutOverride::Auto().FlexGrow(1));
+                CurveEditor(app, context, app.idManager.AllocateDynamicID("curve_editor"), view, LayoutOverride::Auto().FlexGrow(1));
             }
             else
                 view.state.popupOpen = false;   // closed: a click outside, or the focus gone
-            EndWindow();
+            app.EndWindow();
         }
-        guiStateManager.SetModified(changed);
+        app.guiStateManager.SetModified(changed);
         return changed;
     }
 
@@ -482,30 +483,31 @@ namespace tachyon
     // The channel tree and the frame ruler (an animation curve editor's)
     // -------------------------------------------------------------------------
 
-    void GUIApplication::CurveTree(CurveViewRef view)
+    static void CurveTree(GUIApplication& app, Context& context, CurveViewRef view)
     {
+        const Styles& styles = GetStyles(app, context);
         CurveViewRef v = view;
-        BeginVertical(idManager.AllocateDynamicID("curve_tree"), theme.curveTreeStyleRef, LayoutOverride::Auto().NoShrink());
+        app.BeginVertical(app.idManager.AllocateDynamicID("curve_tree"), styles.curveTreeStyleRef, LayoutOverride::Auto().NoShrink());
 
         // The header: Channel, and the playhead's frame its values are at.
-        BeginHorizontal(idManager.AllocateDynamicID("curve_tree_header"), theme.curveTreeHeaderStyleRef, LayoutOverride::Auto().NoShrink());
-        Text(idManager.AllocateDynamicID("curve_tree_title"), "Channel", theme.curveTreeNameStyleRef);
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("curve_tree_header"), styles.curveTreeHeaderStyleRef, LayoutOverride::Auto().NoShrink());
+        app.Text(app.idManager.AllocateDynamicID("curve_tree_title"), "Channel", styles.curveTreeNameStyleRef);
         if (view.data.fps > 0.0f)
-            Text(idManager.AllocateDynamicID("curve_tree_frame"), std::format("@ f {}", FrameOf(view, view.data.playhead)), theme.curveTreeValueStyleRef);
-        EndHorizontal();
+            app.Text(app.idManager.AllocateDynamicID("curve_tree_frame"), std::format("@ f {}", FrameOf(view, view.data.playhead)), styles.curveTreeValueStyleRef);
+        app.EndHorizontal();
 
-        const int32_t indent = styleManager.Px(14);
+        const int32_t indent = app.styleManager.Px(14);
         auto row = [&](std::string_view key, StyleRef style, int depth, std::function<void()> onClick, bool selected) {
-            if (selected) BeginSelected();
-            const ElementRef ref = RegisterControl(
+            if (selected) app.BeginSelected();
+            const ElementRef ref = app.RegisterControl(
                 // Hovered and focused while its name, value or eye is too.
-                Element{ .id = idManager.AllocateDynamicID(key), .eventHandler = MakeButtonHandler(std::move(onClick)), .styleRef = style,
+                Element{ .id = app.idManager.AllocateDynamicID(key), .eventHandler = app.MakeButtonHandler(std::move(onClick)), .styleRef = style,
                          .flags = ElementFlags::PropagatesDescendantState },
                 LayoutOverride::Auto().NoShrink());
-            if (selected) EndSelected();
-            VERIFY(elementStorage.BeginChildren());
+            if (selected) app.EndSelected();
+            VERIFY(app.elementStorage.BeginChildren());
             if (depth > 0)
-                RegisterElement(Element{ .id = idManager.AllocateDynamicID(std::string(key) + "/indent"), .styleRef = theme.emptyHorzStyleRef,
+                app.RegisterElement(Element{ .id = app.idManager.AllocateDynamicID(std::string(key) + "/indent"), .styleRef = app.theme.emptyHorzStyleRef,
                                          .flags = ElementFlags::NoInput },
                                 LayoutOverride::FixedSize(Pixels{ indent * depth }, Pixels{ 1 }));
             return ref;
@@ -536,16 +538,16 @@ namespace tachyon
                 if (d >= common && !hidden)
                 {
                     const bool closed = view.state.collapsedGroups.contains(path);
-                    row("curve_group/" + path, theme.curveTreeGroupStyleRef, int(d),
+                    row("curve_group/" + path, styles.curveTreeGroupStyleRef, int(d),
                         [v, path, closed]() { if (closed) v.state.collapsedGroups.erase(path); else v.state.collapsedGroups.insert(path); },
                         false);
-                    const ID nameID = idManager.AllocateDynamicID("curve_group_name/" + path);
-                    RegisterElement(Element{ .id = nameID,
-                                             .textID = textSystem->RegisterText(nameID, closed ? theme.treeArrowRight : theme.treeArrowDown,
-                                                                                segments[d], theme.curveTreeNameStyleRef, ElementState::None),
-                                             .styleRef = theme.curveTreeNameStyleRef, .flags = ElementFlags::NoInput },
+                    const ID nameID = app.idManager.AllocateDynamicID("curve_group_name/" + path);
+                    app.RegisterElement(Element{ .id = nameID,
+                                             .textID = app.textSystem->RegisterText(nameID, closed ? app.theme.treeArrowRight : app.theme.treeArrowDown,
+                                                                                segments[d], styles.curveTreeNameStyleRef, ElementState::None),
+                                             .styleRef = styles.curveTreeNameStyleRef, .flags = ElementFlags::NoInput },
                                     LayoutOverride{});
-                    VERIFY(elementStorage.EndChildren());
+                    VERIFY(app.elementStorage.EndChildren());
                 }
                 if (d >= common)
                     open.push_back(segments[d]);
@@ -556,17 +558,17 @@ namespace tachyon
 
             // The channel: its color, name, value at the playhead, and its eye.
             const std::string key = std::format("curve_channel/{}/{}", channel.path, c);
-            row(key, channel.visible ? theme.curveTreeRowStyleRef : theme.curveTreeRowHiddenStyleRef, int(segments.size()),
+            row(key, channel.visible ? styles.curveTreeRowStyleRef : styles.curveTreeRowHiddenStyleRef, int(segments.size()),
                 [v, c]() { v.state.activeChannel = c; }, c == view.state.activeChannel);
-            Element swatch{ .id = idManager.AllocateDynamicID(key + "/swatch"), .styleRef = theme.curveTreeSwatchStyleRef,
+            Element swatch{ .id = app.idManager.AllocateDynamicID(key + "/swatch"), .styleRef = styles.curveTreeSwatchStyleRef,
                             .flags = ElementFlags::NoInput };
-            swatch.colorStyleIndex = theme.curveChannelColors[size_t(channel.color)];
-            RegisterElement(std::move(swatch), LayoutOverride{});
-            Text(idManager.AllocateDynamicID(key + "/name"), channel.name, theme.curveTreeNameStyleRef);
+            swatch.colorStyleIndex = styles.curveChannelColors[size_t(channel.color)];
+            app.RegisterElement(std::move(swatch), LayoutOverride{});
+            app.Text(app.idManager.AllocateDynamicID(key + "/name"), channel.name, styles.curveTreeNameStyleRef);
             if (view.data.fps > 0.0f)
-                Text(idManager.AllocateDynamicID(key + "/value"), Number(EvaluateCurve(channel.curve, view.data.playhead)), theme.curveTreeValueStyleRef);
-            Button(idManager.AllocateDynamicID(key + "/eye"),
-                   { channel.visible ? theme.timelineEyeIcon : theme.timelineEyeOffIcon, {}, channel.visible ? "Hide" : "Show" },
+                app.Text(app.idManager.AllocateDynamicID(key + "/value"), Number(EvaluateCurve(channel.curve, view.data.playhead)), styles.curveTreeValueStyleRef);
+            app.Button(app.idManager.AllocateDynamicID(key + "/eye"),
+                   { channel.visible ? app.theme.timelineEyeIcon : app.theme.timelineEyeOffIcon, {}, channel.visible ? "Hide" : "Show" },
                    [v, c]() {
                        if (c >= (int)v.data.channels.size())
                            return;
@@ -575,22 +577,23 @@ namespace tachyon
                            const auto& keys = v.data.channels[size_t(c)].curve.keys;
                            return std::any_of(keys.begin(), keys.end(), [id](const CurveKey& k) { return k.stableID == id; });
                        });
-                   }, theme.timelineRowButtonStyleRef);   // as the timeline's eyes: dim, bright when hovered
-            VERIFY(elementStorage.EndChildren());
+                   }, app.theme.timelineRowButtonStyleRef);   // as the timeline's eyes: dim, bright when hovered
+            VERIFY(app.elementStorage.EndChildren());
         }
-        EndVertical();
+        app.EndVertical();
     }
 
-    void GUIApplication::CurveRuler(CurveViewRef view)
+    static void CurveRuler(GUIApplication& app, Context& context, CurveViewRef view)
     {
+        const Styles& styles = GetStyles(app, context);
         CurveViewRef v = view;
-        const ID rulerID = idManager.AllocateDynamicID("curve_ruler");
-        const ElementStorage& es = elementStorage;
-        GUIStateManager& gsm = guiStateManager;
+        const ID rulerID = app.idManager.AllocateDynamicID("curve_ruler");
+        const ElementStorage& es = app.elementStorage;
+        GUIStateManager& gsm = app.guiStateManager;
 
         // A press or drag on it moves the playhead there, onto a frame.
         EventHandler handler;
-        if (!guiStateManager.Construction().IsDisabled())
+        if (!app.guiStateManager.Construction().IsDisabled())
             handler = [&es, &gsm, v](ElementEvent&& event) -> bool {
                 auto moveTo = [&]() {
                     const CurvePlot plot{ v.state.plotRect, ShownOf(v) };
@@ -618,7 +621,7 @@ namespace tachyon
                         return false;
                 }
             };
-        const ElementRef ref = RegisterControl(Element{ .id = rulerID, .eventHandler = std::move(handler), .styleRef = theme.curveRulerStyleRef },
+        const ElementRef ref = app.RegisterControl(Element{ .id = rulerID, .eventHandler = std::move(handler), .styleRef = styles.curveRulerStyleRef },
                                                LayoutOverride::Auto().NoShrink());
         if (!ref.IsValid())
             return;
@@ -628,21 +631,21 @@ namespace tachyon
         std::vector<PlotGrid::Label> labels;
         if (last.rect.w > 0)
         {
-            const float frameStep = std::max(1.0f, NiceStep(last.TimeSpan() * view.data.fps, float(last.rect.w), float(styleManager.Px(56))));
-            PlotGrid::AddLabels(*this, theme.curveRulerLabelStyleRef, labels, last.shown.timeMin * view.data.fps, last.shown.timeMax * view.data.fps,
+            const float frameStep = std::max(1.0f, NiceStep(last.TimeSpan() * view.data.fps, float(last.rect.w), float(app.styleManager.Px(56))));
+            PlotGrid::AddLabels(app, styles.curveRulerLabelStyleRef, labels, last.shown.timeMin * view.data.fps, last.shown.timeMax * view.data.fps,
                                 frameStep, /*onYAxis*/ false, "curve_ruler_labels");
         }
-        const TextID pill = textSystem->RegisterText(idManager.AllocateDynamicID("curve_playhead"), std::to_string(FrameOf(view, view.data.playhead)),
-                                                     theme.curvePlayheadStyleRef, ElementState::None);
-        const TextMeasurement pillSize = textSystem->MeasureText(pill, TextWrapContext{});
-        const VisualBoxStyleIndex pillBox = theme.curvePlayheadStyleRef.visualBoxStyleIndex;
-        const int2 pillPad{ styleManager.Px(6), styleManager.Px(1) };
-        const int32_t px1 = std::max(1, styleManager.Px(1));
+        const TextID pill = app.textSystem->RegisterText(app.idManager.AllocateDynamicID("curve_playhead"), std::to_string(FrameOf(view, view.data.playhead)),
+                                                     styles.curvePlayheadStyleRef, ElementState::None);
+        const TextMeasurement pillSize = app.textSystem->MeasureText(pill, TextWrapContext{});
+        const VisualBoxStyleIndex pillBox = styles.curvePlayheadStyleRef.visualBoxStyleIndex;
+        const int2 pillPad{ app.styleManager.Px(6), app.styleManager.Px(1) };
+        const int32_t px1 = std::max(1, app.styleManager.Px(1));
         // A press anywhere on the ruler moves the playhead, so its pill lights up while the
         // ruler is hovered or dragged.
-        const ElementState pillState = view.state.playheadDrag.IsHeld() || (guiStateManager.GetCurrentState(rulerID) & ElementState::Hover) != ElementState::None
+        const ElementState pillState = view.state.playheadDrag.IsHeld() || (app.guiStateManager.GetCurrentState(rulerID) & ElementState::Hover) != ElementState::None
                                      ? ElementState::Hover : ElementState::None;
-        VERIFY(elementStorage.AddCustomDraw(ref, [=, this](CustomDrawContext& ctx)
+        VERIFY(app.elementStorage.AddCustomDraw(ref, [=, &app, &styles](CustomDrawContext& ctx)
         {
             // In screen space, as the plot's place is.
             ctx.SetSpace(DrawSpace::Screen);
@@ -653,8 +656,8 @@ namespace tachyon
             for (const PlotGrid::Label& label : labels)
             {
                 const float x = plot.X(label.at / v.data.fps);
-                ctx.RenderQuad(IntRect{ int32_t(x), r.y + r.h - styleManager.Px(5), px1, styleManager.Px(5) }, r, theme.curveGridMajorColor);
-                ctx.RenderText(label.text, IntRect{ int32_t(x) - label.size.x / 2, r.y + (r.h - label.size.y) / 2 - styleManager.Px(2),
+                ctx.RenderQuad(IntRect{ int32_t(x), r.y + r.h - app.styleManager.Px(5), px1, app.styleManager.Px(5) }, r, styles.curveGridMajorColor);
+                ctx.RenderText(label.text, IntRect{ int32_t(x) - label.size.x / 2, r.y + (r.h - label.size.y) / 2 - app.styleManager.Px(2),
                                                     label.size.x, label.size.y });
             }
             const float x = plot.X(v.data.playhead);
@@ -664,7 +667,7 @@ namespace tachyon
             // Centered on the playhead, but kept on the ruler at the ends of the plot.
             const int32_t boxX = std::max(r.x, std::min(int32_t(x) - w / 2, r.x + r.w - w));
             const IntRect box{ boxX, r.y + (r.h - h) / 2, w, h };
-            ctx.RenderQuad(IntRect{ int32_t(x), r.y, px1, r.h }, r, theme.curveHandleColor);
+            ctx.RenderQuad(IntRect{ int32_t(x), r.y, px1, r.h }, r, styles.curveHandleColor);
             ctx.RenderBox(box, pillBox, pillState);
             ctx.RenderText(pill, IntRect{ box.x + pillPad.x, box.y + pillPad.y, pillSize.maxWidth, pillSize.maxHeight });
         }));
@@ -674,60 +677,61 @@ namespace tachyon
     // CurveEditor
     // -------------------------------------------------------------------------
 
-    void GUIApplication::CurveEditor(ID id, CurveViewRef view, LayoutOverride&& constraints)
+    void CurveEditor(GUIApplication& app, Context& context, ID id, CurveViewRef view, LayoutOverride&& constraints)
     {
+        const Styles& styles = GetStyles(app, context);
         // The curves changed since this view last built (an edit here, or in another view of
         // them): let go of what's gone.
         PruneCurveSelection(view);
         CurveViewRef v = view;
         const int channelCount = (int)view.data.channels.size();
         view.state.activeChannel = channelCount > 0 ? std::clamp(view.state.activeChannel, 0, channelCount - 1) : 0;
-        const bool disabled = guiStateManager.Construction().IsDisabled();
-        IDManager* const ids = &idManager;   // new keys' IDs, given back when an edit adds none
+        const bool disabled = app.guiStateManager.Construction().IsDisabled();
+        IDManager* const ids = &app.idManager;   // new keys' IDs, given back when an edit adds none
 
         // With fps set, an animation editor: interpolation and tangents over the plot, frames
         // on a ruler with the playhead. With paths, the channels as a tree down the left.
         const bool animation = view.data.fps > 0.0f;
         const bool tree = std::any_of(view.data.channels.begin(), view.data.channels.end(), [](const CurveChannel& c) { return !c.path.empty(); });
 
-        BeginVertical(id, theme.emptyVertStyleRef, std::move(constraints));
-        const bool pushed = idManager.PushParent(id);
+        app.BeginVertical(id, app.theme.emptyVertStyleRef, std::move(constraints));
+        const bool pushed = app.idManager.PushParent(id);
 
         // ---- Over the plot: the channels, the selected key, frame all --------------
         // A key's interpolation and tangents are in its menu (a right click on it).
-        BeginHorizontal(idManager.AllocateDynamicID("curve_top"), theme.curveToolbarStyleRef, LayoutOverride::Auto().NoShrink());
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("curve_top"), styles.curveToolbarStyleRef, LayoutOverride::Auto().NoShrink());
         if (animation)
         {
-            const ID frameAllID = idManager.AllocateDynamicID("curve_frame_all");
-            Button(frameAllID, { theme.curveFrameAllIcon, "Frame all" }, [v]() { FrameAll(v); },
-                   theme.curveFrameAllStyleRef, LayoutOverride{}.NoGrow());   // its icon and text, no wider
-            SetTooltip(frameAllID, "Frame all", "A");
+            const ID frameAllID = app.idManager.AllocateDynamicID("curve_frame_all");
+            app.Button(frameAllID, { styles.curveFrameAllIcon, "Frame all" }, [v]() { FrameAll(v); },
+                   styles.curveFrameAllStyleRef, LayoutOverride{}.NoGrow());   // its icon and text, no wider
+            app.SetTooltip(frameAllID, "Frame all", "A");
         }
         else if (channelCount > 1 && !tree)
         {
             for (int c = 0; c < channelCount; ++c)
             {
                 const CurveChannel& channel = view.data.channels[size_t(c)];
-                const ID chipID = idManager.AllocateDynamicID("curve_channel");
+                const ID chipID = app.idManager.AllocateDynamicID("curve_channel");
                 const bool active = c == view.state.activeChannel;
-                if (active) BeginSelected();
-                const ElementRef chipRef = RegisterControl(
+                if (active) app.BeginSelected();
+                const ElementRef chipRef = app.RegisterControl(
                     Element{ .id = chipID,
-                             .eventHandler = MakeButtonHandler([v, c]() { v.state.activeChannel = c; }),
-                             .styleRef = theme.curveChannelStyleRef },
+                             .eventHandler = app.MakeButtonHandler([v, c]() { v.state.activeChannel = c; }),
+                             .styleRef = styles.curveChannelStyleRef },
                     "   " + channel.name, LayoutOverride{});
-                if (active) EndSelected();
+                if (active) app.EndSelected();
                 // Its color, as a small square before its name.
-                const VisualColorStyleIndex color = channel.visible ? theme.curveChannelColors[size_t(channel.color)]
-                                                                    : theme.curveChannelFadedColors[size_t(channel.color)];
-                const int32_t square = styleManager.Px(8), pad = styleManager.Px(8);
-                VERIFY(elementStorage.AddCustomDrawAfter(chipRef, [color, square, pad](CustomDrawContext& ctx)
+                const VisualColorStyleIndex color = channel.visible ? styles.curveChannelColors[size_t(channel.color)]
+                                                                    : styles.curveChannelFadedColors[size_t(channel.color)];
+                const int32_t square = app.styleManager.Px(8), pad = app.styleManager.Px(8);
+                VERIFY(app.elementStorage.AddCustomDrawAfter(chipRef, [color, square, pad](CustomDrawContext& ctx)
                 {
                     const IntRect r = ctx.ElementRect();
                     ctx.RenderQuad(IntRect{ r.x + pad, r.y + (r.h - square) / 2, square, square }, color, float(square) / 4.0f);
                 }));
-                Button(idManager.AllocateDynamicID("curve_channel_eye"),
-                       { channel.visible ? theme.timelineEyeIcon : theme.timelineEyeOffIcon, {}, channel.visible ? "Hide" : "Show" },
+                app.Button(app.idManager.AllocateDynamicID("curve_channel_eye"),
+                       { channel.visible ? app.theme.timelineEyeIcon : app.theme.timelineEyeOffIcon, {}, channel.visible ? "Hide" : "Show" },
                        [v, c]() {
                            if (c < (int)v.data.channels.size())
                            {
@@ -737,11 +741,11 @@ namespace tachyon
                                    return std::any_of(keys.begin(), keys.end(), [key](const CurveKey& k) { return k.stableID == key; });
                                });
                            }
-                       }, theme.iconButtonStyleRef);
+                       }, app.theme.iconButtonStyleRef);
             }
         }
-        BeginHorizontal(idManager.AllocateDynamicID("curve_top_gap"), theme.emptyHorzStyleRef, LayoutOverride{}.FlexGrow(1));
-        EndHorizontal();
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("curve_top_gap"), app.theme.emptyHorzStyleRef, LayoutOverride{}.FlexGrow(1));
+        app.EndHorizontal();
 
         // The selected key's time and value, when there's one.
         int selChannel = -1, selKey = -1, selCount = 0;
@@ -757,7 +761,7 @@ namespace tachyon
         {
             const CurveKey key = view.data.channels[size_t(selChannel)].curve.keys[size_t(selKey)];
             const CurveRange shown = ShownOf(view);
-            auto setKey = [this, v, selChannel, id = key.stableID](float time, float value) {
+            auto setKey = [&app, v, selChannel, id = key.stableID](float time, float value) {
                 const std::vector<Curve> before = CurvesOf(v);
                 v.data.channels[size_t(selChannel)].curve = before[size_t(selChannel)];
                 std::unordered_set<ID> only{ id };
@@ -778,54 +782,54 @@ namespace tachyon
             {
                 // The time as a frame.
                 int64_t frame = FrameOf(view, key.time);
-                DragLabel(idManager.AllocateDynamicID("curve_time_label"), "Frame", theme.dragLabelStyleRef);
-                if (Field(idManager.AllocateDynamicID("curve_frame"), frame, TextEditBehavior::None, theme.controls->number,
+                app.DragLabel(app.idManager.AllocateDynamicID("curve_time_label"), "Frame", app.theme.dragLabelStyleRef);
+                if (app.Field(app.idManager.AllocateDynamicID("curve_frame"), frame, TextEditBehavior::None, app.theme.controls->number,
                           NumericFieldConfig<int64_t>{ .stepPerPixel = 0.25 },
-                          LayoutOverride::FixedWidth(Pixels{ styleManager.Px(64) })))
+                          LayoutOverride::FixedWidth(Pixels{ app.styleManager.Px(64) })))
                     setKey(float(frame) / view.data.fps, key.value);
             }
             else
             {
-                DragLabel(idManager.AllocateDynamicID("curve_time_label"), "Time", theme.dragLabelStyleRef);
-                if (Field(idManager.AllocateDynamicID("curve_time"), time, TextEditBehavior::None, theme.controls->number,
+                app.DragLabel(app.idManager.AllocateDynamicID("curve_time_label"), "Time", app.theme.dragLabelStyleRef);
+                if (app.Field(app.idManager.AllocateDynamicID("curve_time"), time, TextEditBehavior::None, app.theme.controls->number,
                           NumericFieldConfig<float>{ .stepPerPixel = double(shown.timeMax - shown.timeMin) / 400.0 },
-                          LayoutOverride::FixedWidth(Pixels{ styleManager.Px(64) })))
+                          LayoutOverride::FixedWidth(Pixels{ app.styleManager.Px(64) })))
                     setKey(time, key.value);
             }
-            DragLabel(idManager.AllocateDynamicID("curve_value_label"), "Value", theme.dragLabelStyleRef);
-            if (Field(idManager.AllocateDynamicID("curve_value"), value, TextEditBehavior::None, theme.controls->number,
+            app.DragLabel(app.idManager.AllocateDynamicID("curve_value_label"), "Value", app.theme.dragLabelStyleRef);
+            if (app.Field(app.idManager.AllocateDynamicID("curve_value"), value, TextEditBehavior::None, app.theme.controls->number,
                       NumericFieldConfig<float>{ .stepPerPixel = double(shown.valueMax - shown.valueMin) / 400.0 },
-                      LayoutOverride::FixedWidth(Pixels{ styleManager.Px(64) })))
+                      LayoutOverride::FixedWidth(Pixels{ app.styleManager.Px(64) })))
                 setKey(key.time, value);
         }
         if (!animation)
-            Button(idManager.AllocateDynamicID("curve_frame_all"), { theme.curveFrameAllIcon, {}, "Frame all (A)" },
-                   [v]() { FrameAll(v); }, theme.iconButtonStyleRef);
-        EndHorizontal();
+            app.Button(app.idManager.AllocateDynamicID("curve_frame_all"), { styles.curveFrameAllIcon, {}, "Frame all (A)" },
+                   [v]() { FrameAll(v); }, app.theme.iconButtonStyleRef);
+        app.EndHorizontal();
 
         // ---- The tree, the ruler and the plot --------------------------------------
-        BeginHorizontal(idManager.AllocateDynamicID("curve_body"), theme.emptyHorzStyleRef, LayoutOverride{}.FlexGrow(1));
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("curve_body"), app.theme.emptyHorzStyleRef, LayoutOverride{}.FlexGrow(1));
         if (tree)
-            CurveTree(view);
-        BeginVertical(idManager.AllocateDynamicID("curve_main"), theme.emptyVertStyleRef, LayoutOverride{}.FlexGrow(1));
+            CurveTree(app, context, view);
+        app.BeginVertical(app.idManager.AllocateDynamicID("curve_main"), app.theme.emptyVertStyleRef, LayoutOverride{}.FlexGrow(1));
         if (animation)
-            CurveRuler(view);
+            CurveRuler(app, context, view);
 
-        const ID plotID = idManager.AllocateDynamicID("curve_plot");
+        const ID plotID = app.idManager.AllocateDynamicID("curve_plot");
         const CurvePlot lastPlot{ view.state.plotRect, ShownOf(view) };
 
         // The grid's numbers, from where the plot was last frame.
         std::vector<PlotGrid::Label> labels;
-        const float minGap = float(styleManager.Px(56)), minGapV = float(styleManager.Px(32));
+        const float minGap = float(app.styleManager.Px(56)), minGapV = float(app.styleManager.Px(32));
         const float timeStep  = NiceStep(lastPlot.TimeSpan(),  float(lastPlot.rect.w), minGap);
         const float valueStep = NiceStep(lastPlot.ValueSpan(), float(lastPlot.rect.h), minGapV);
         if (lastPlot.rect.w > 0 && lastPlot.rect.h > 0)
         {
             // With fps set, the times are on the ruler instead.
             if (!animation)
-                PlotGrid::AddLabels(*this, theme.curveLabelStyleRef, labels, lastPlot.shown.timeMin, lastPlot.shown.timeMax, timeStep,
+                PlotGrid::AddLabels(app, styles.curveLabelStyleRef, labels, lastPlot.shown.timeMin, lastPlot.shown.timeMax, timeStep,
                                     /*onYAxis*/ false, "curve_time_labels");
-            PlotGrid::AddLabels(*this, theme.curveLabelStyleRef, labels, lastPlot.shown.valueMin, lastPlot.shown.valueMax, valueStep,
+            PlotGrid::AddLabels(app, styles.curveLabelStyleRef, labels, lastPlot.shown.valueMin, lastPlot.shown.valueMax, valueStep,
                                 /*onYAxis*/ true, "curve_value_labels");
         }
 
@@ -839,20 +843,20 @@ namespace tachyon
             const std::string text = animation ? std::format("{} \xC2\xB7 f {} \xC2\xB7 {}", channel.name, FrameOf(view, key.time), Number(key.value))
                                    : channelCount > 1 ? std::format("{} \xC2\xB7 {} \xC2\xB7 {}", channel.name, Number(key.time), Number(key.value))
                                                       : std::format("{} \xC2\xB7 {}", Number(key.time), Number(key.value));
-            readout = textSystem->RegisterText(idManager.AllocateDynamicID("curve_readout"), text, theme.curveReadoutStyleRef, ElementState::None);
-            const TextMeasurement m = textSystem->MeasureText(readout, TextWrapContext{});
+            readout = app.textSystem->RegisterText(app.idManager.AllocateDynamicID("curve_readout"), text, styles.curveReadoutStyleRef, ElementState::None);
+            const TextMeasurement m = app.textSystem->MeasureText(readout, TextWrapContext{});
             readoutSize = { m.maxWidth, m.maxHeight };
         }
 
         EventHandler plotHandler;
         if (!disabled)
         {
-            GUIStateManager& gsm = guiStateManager;
-            const ElementStorage& es = elementStorage;
-            const float reach = float(styleManager.Px(7));
-            const float handleLength = float(styleManager.Px(40));
-            const int32_t dragDistance = styleManager.Px(kDragStartDistance);
-            plotHandler = [&gsm, &es, v, reach, handleLength, dragDistance, ids, wheelMode = GetWheelMode()](ElementEvent&& event) -> bool
+            GUIStateManager& gsm = app.guiStateManager;
+            const ElementStorage& es = app.elementStorage;
+            const float reach = float(app.styleManager.Px(7));
+            const float handleLength = float(app.styleManager.Px(40));
+            const int32_t dragDistance = app.styleManager.Px(kDragStartDistance);
+            plotHandler = [&gsm, &es, v, reach, handleLength, dragDistance, ids, wheelMode = app.GetWheelMode()](ElementEvent&& event) -> bool
             {
                 if (event.rect == nullptr)
                     return false;
@@ -1139,28 +1143,28 @@ namespace tachyon
             };
         }
 
-        const ElementRef plotRef = RegisterControl(
-            Element{ .id = plotID, .eventHandler = std::move(plotHandler), .styleRef = animation ? theme.curvePlotFramesStyleRef : theme.curvePlotStyleRef },
+        const ElementRef plotRef = app.RegisterControl(
+            Element{ .id = plotID, .eventHandler = std::move(plotHandler), .styleRef = animation ? styles.curvePlotFramesStyleRef : styles.curvePlotStyleRef },
             LayoutOverride::Auto().FlexGrow(1));
-        VERIFY(elementStorage.AddPostLayout(plotRef, [v](PostLayoutContext& ctx) { v.state.plotRect = ctx.ElementInnerRect(); }));
+        VERIFY(app.elementStorage.AddPostLayout(plotRef, [v](PostLayoutContext& ctx) { v.state.plotRect = ctx.ElementInnerRect(); }));
         {
-            const int32_t px1 = std::max(1, styleManager.Px(1)), px4 = styleManager.Px(4);
-            const float keySize = float(styleManager.Px(8)), selectedSize = float(styleManager.Px(11)), edge = float(std::max(1, styleManager.Px(1)));
-            const float handleLength = float(styleManager.Px(40)), handleRadius = float(styleManager.Px(4));
+            const int32_t px1 = std::max(1, app.styleManager.Px(1)), px4 = app.styleManager.Px(4);
+            const float keySize = float(app.styleManager.Px(8)), selectedSize = float(app.styleManager.Px(11)), edge = float(std::max(1, app.styleManager.Px(1)));
+            const float handleLength = float(app.styleManager.Px(40)), handleRadius = float(app.styleManager.Px(4));
             // The key or handle under the pointer, while it's over the plot: drawn lighter and larger.
-            const bool plotHovered = !disabled && (guiStateManager.GetCurrentState(plotID) & ElementState::Hover) != ElementState::None;
+            const bool plotHovered = !disabled && (app.guiStateManager.GetCurrentState(plotID) & ElementState::Hover) != ElementState::None;
             const CurveViewState::HoverTarget hoverTarget = view.state.hover.Shown(plotHovered);
             const ID   hoverKey       = hoverTarget.key;
             const ID   hoverHandleKey = hoverTarget.handleKey;
             const bool hoverHandleOut = hoverTarget.handleOut;
             const int  hoverChannel   = view.state.boxSelect.IsHeld() ? -1 : hoverTarget.channel;
-            const float hoverGrow     = float(std::max(1, styleManager.Px(2)));
+            const float hoverGrow     = float(std::max(1, app.styleManager.Px(2)));
             const float lineWidth = float(px1) * 2.0f, otherWidth = float(px1) * 1.5f, handleWidth = float(px1) * 1.25f;
-            const float dash = float(styleManager.Px(3));
-            const VisualBoxStyleIndex readoutBox = theme.curveReadoutStyleRef.visualBoxStyleIndex;
-            const VisualBoxStyleIndex boxSelect = theme.curveBoxSelectStyleRef.visualBoxStyleIndex;
-            const int2 readoutPad{ styleManager.Px(6), styleManager.Px(2) };
-            VERIFY(elementStorage.AddCustomDraw(plotRef, [=, this](CustomDrawContext& ctx)
+            const float dash = float(app.styleManager.Px(3));
+            const VisualBoxStyleIndex readoutBox = styles.curveReadoutStyleRef.visualBoxStyleIndex;
+            const VisualBoxStyleIndex boxSelect = styles.curveBoxSelectStyleRef.visualBoxStyleIndex;
+            const int2 readoutPad{ app.styleManager.Px(6), app.styleManager.Px(2) };
+            VERIFY(app.elementStorage.AddCustomDraw(plotRef, [=, &app, &styles](CustomDrawContext& ctx)
             {
                 const IntRect outer = ctx.ElementRect(), inner = ctx.ElementInnerRect();
                 const CurvePlot plot{ inner, ShownOf(v) };
@@ -1168,7 +1172,7 @@ namespace tachyon
                 // The grid and its numbers.
                 const PlotGrid::Frame grid = GridFrame(plot);
                 PlotGrid::DrawLines(ctx, grid, NiceStep(plot.TimeSpan(), float(inner.w), minGap), NiceStep(plot.ValueSpan(), float(inner.h), minGapV),
-                                    { theme.curveGridColor, theme.curveGridMajorColor, theme.curveZeroColor }, px1);
+                                    { styles.curveGridColor, styles.curveGridMajorColor, styles.curveZeroColor }, px1);
                 PlotGrid::DrawLabels(ctx, grid, labels, px4, px4);
 
                 // The playhead, through the plot.
@@ -1176,7 +1180,7 @@ namespace tachyon
                 {
                     const float x = plot.X(v.data.playhead);
                     if (x >= float(inner.x) && x <= float(inner.x + inner.w))
-                        ctx.RenderQuad(IntRect{ int32_t(x), inner.y, px1, inner.h }, inner, theme.curveHandleColor);
+                        ctx.RenderQuad(IntRect{ int32_t(x), inner.y, px1, inner.h }, inner, styles.curveHandleColor);
                 }
 
                 // The curves: the others thinner and faded, the active one on top; before the
@@ -1191,8 +1195,8 @@ namespace tachyon
                     const CurveChannel& channel = v.data.channels[size_t(c)];
                     const bool active = c == v.state.activeChannel || count == 1;
                     const bool curveHovered = c == hoverChannel;
-                    const VisualColorStyleIndex color = active || curveHovered ? theme.curveChannelColors[size_t(channel.color)]
-                                                                               : theme.curveChannelFadedColors[size_t(channel.color)];
+                    const VisualColorStyleIndex color = active || curveHovered ? styles.curveChannelColors[size_t(channel.color)]
+                                                                               : styles.curveChannelFadedColors[size_t(channel.color)];
                     const float width = (active ? lineWidth : otherWidth) + (curveHovered ? float(px1) : 0.0f);
                     DrawCurve(ctx, plot, channel.curve, LineStyle{ .colorStyleIndex = color, .lineWidth = width },
                               LineStyle{ .colorStyleIndex = color, .lineWidth = width, .dashSize = dash });
@@ -1214,20 +1218,20 @@ namespace tachyon
                                     continue;
                                 const float2 end = HandleEnd(plot, k, out, handleLength);
                                 ctx.RenderLine(int2{ int32_t(p.x), int32_t(p.y) }, int2{ int32_t(end.x), int32_t(end.y) },
-                                               LineStyle{ .colorStyleIndex = theme.curveHandleColor, .lineWidth = handleWidth });
+                                               LineStyle{ .colorStyleIndex = styles.curveHandleColor, .lineWidth = handleWidth });
                                 // Hovered: filled, a little larger.
                                 if (k.stableID == hoverHandleKey && out == hoverHandleOut)
                                 {
                                     const float r = handleRadius + hoverGrow / 2.0f;
-                                    ctx.RenderQuad(IntRect{ int32_t(end.x - r), int32_t(end.y - r), int32_t(2 * r), int32_t(2 * r) }, outer, theme.curveHandleColor, r);
+                                    ctx.RenderQuad(IntRect{ int32_t(end.x - r), int32_t(end.y - r), int32_t(2 * r), int32_t(2 * r) }, outer, styles.curveHandleColor, r);
                                 }
                                 else
-                                    ctx.RenderCircle(end, handleRadius, LineStyle{ .colorStyleIndex = theme.curveHandleColor, .lineWidth = handleWidth });
+                                    ctx.RenderCircle(end, handleRadius, LineStyle{ .colorStyleIndex = styles.curveHandleColor, .lineWidth = handleWidth });
                             }
                             const float s = selectedSize + (k.stableID == hoverKey ? hoverGrow : 0.0f);
-                            ctx.RenderQuad(IntRect{ int32_t(p.x - s / 2), int32_t(p.y - s / 2), int32_t(s), int32_t(s) }, outer, theme.curveHandleColor, s / 4.0f);
+                            ctx.RenderQuad(IntRect{ int32_t(p.x - s / 2), int32_t(p.y - s / 2), int32_t(s), int32_t(s) }, outer, styles.curveHandleColor, s / 4.0f);
                             const float t = s - 4.0f * edge;
-                            ctx.RenderQuad(IntRect{ int32_t(p.x - t / 2), int32_t(p.y - t / 2), int32_t(t), int32_t(t) }, outer, theme.curveSelectedKeyColor, t / 4.0f);
+                            ctx.RenderQuad(IntRect{ int32_t(p.x - t / 2), int32_t(p.y - t / 2), int32_t(t), int32_t(t) }, outer, styles.curveSelectedKeyColor, t / 4.0f);
                         }
                         else
                         {
@@ -1235,9 +1239,9 @@ namespace tachyon
                             const bool hovered = k.stableID == hoverKey;
                             const float s = keySize + 2.0f * edge + (hovered ? hoverGrow : 0.0f);
                             ctx.RenderQuad(IntRect{ int32_t(p.x - s / 2), int32_t(p.y - s / 2), int32_t(s), int32_t(s) }, outer,
-                                           hovered ? theme.curveHandleColor : theme.curveKeyEdgeColor, s / 4.0f);
+                                           hovered ? styles.curveHandleColor : styles.curveKeyEdgeColor, s / 4.0f);
                             ctx.RenderQuad(IntRect{ int32_t(p.x - keySize / 2), int32_t(p.y - keySize / 2), int32_t(keySize), int32_t(keySize) },
-                                           outer, active ? theme.curveChannelColors[size_t(channel.color)] : theme.curveChannelFadedColors[size_t(channel.color)],
+                                           outer, active ? styles.curveChannelColors[size_t(channel.color)] : styles.curveChannelFadedColors[size_t(channel.color)],
                                            keySize / 4.0f);
                         }
                     }
@@ -1267,18 +1271,18 @@ namespace tachyon
         }
 
         // A right click: on a key, its delete and tangent modes; elsewhere, a key there.
-        if (!disabled && BeginContextMenu(plotID))
+        if (!disabled && app.BeginContextMenu(plotID))
         {
-            if (view.state.menuOpening != ContextMenuOpenings())
+            if (view.state.menuOpening != app.ContextMenuOpenings())
             {
                 // Just opened, or opened again by another right click: what's under it.
-                view.state.menuOpening = ContextMenuOpenings();
+                view.state.menuOpening = app.ContextMenuOpenings();
                 view.state.menuKey = ID::Invalid();
                 const CurvePlot plot{ view.state.plotRect, ShownOf(view) };
-                const int2 at = contextMenuScreenPos.value_or(int2{ view.state.plotRect.x + view.state.plotRect.w / 2, view.state.plotRect.y + view.state.plotRect.h / 2 });
+                const int2 at = app.ContextMenuScreenPos().value_or(int2{ view.state.plotRect.x + view.state.plotRect.w / 2, view.state.plotRect.y + view.state.plotRect.h / 2 });
                 const float2 p{ float(at.x), float(at.y) };
                 view.state.menuAt = { plot.Time(p.x), plot.Value(p.y) };
-                if (const KeyHit hit = HitKey(view, plot, p, float(styleManager.Px(7))); hit.key >= 0)
+                if (const KeyHit hit = HitKey(view, plot, p, float(app.styleManager.Px(7))); hit.key >= 0)
                 {
                     view.state.menuKey = hit.id;
                     view.state.activeChannel = hit.channel;
@@ -1286,7 +1290,7 @@ namespace tachyon
                         view.state.selectedKeys = { hit.id };
                 }
                 // On a curve: it becomes the active one and a key added lands on it.
-                else if (const int curveHit = HitCurve(view, plot, p, float(styleManager.Px(7))); curveHit >= 0)
+                else if (const int curveHit = HitCurve(view, plot, p, float(app.styleManager.Px(7))); curveHit >= 0)
                 {
                     view.state.activeChannel = curveHit;
                     view.state.menuAt.y = EvaluateCurve(view.data.channels[size_t(curveHit)].curve, view.state.menuAt.x);
@@ -1294,8 +1298,8 @@ namespace tachyon
             }
             if (view.state.menuKey != ID::Invalid())
             {
-                MenuItem("Delete key", [v]() { CommitCurveEdit(v, DeleteSelectedCurveKeysEdit(v)); });
-                MenuSeparator();
+                app.MenuItem("Delete key", [v]() { CommitCurveEdit(v, DeleteSelectedCurveKeysEdit(v)); });
+                app.MenuSeparator();
                 // The interpolation and tangents of the key right-clicked, checked.
                 CurveTangentMode mode = CurveTangentMode::Auto;
                 CurveInterpolation interpolation = CurveInterpolation::Bezier;
@@ -1303,31 +1307,31 @@ namespace tachyon
                     for (const CurveKey& k : channel.curve.keys)
                         if (k.stableID == view.state.menuKey) { mode = k.tangents; interpolation = k.interpolation; }
                 const std::tuple<CurveInterpolation, IconID, const char*> interpolations[] = {
-                    { CurveInterpolation::Constant, theme.curveConstantIcon, "Constant" },
-                    { CurveInterpolation::Linear,   theme.curveLinearIcon,   "Linear" },
-                    { CurveInterpolation::Bezier,   theme.curveBezierIcon,   "Bezier" } };
-                MenuHeader("Interpolation");
+                    { CurveInterpolation::Constant, styles.curveConstantIcon, "Constant" },
+                    { CurveInterpolation::Linear,   styles.curveLinearIcon,   "Linear" },
+                    { CurveInterpolation::Bezier,   styles.curveBezierIcon,   "Bezier" } };
+                app.MenuHeader("Interpolation");
                 for (const auto& [i, icon, name] : interpolations)
                 {
-                    if (i == interpolation) BeginSelected();
-                    MenuItem({ icon, name }, [v, i = i]() { CommitCurveEdit(v, SetCurveInterpolationEdit(v, i)); });
-                    if (i == interpolation) EndSelected();
+                    if (i == interpolation) app.BeginSelected();
+                    app.MenuItem({ icon, name }, [v, i = i]() { CommitCurveEdit(v, SetCurveInterpolationEdit(v, i)); });
+                    if (i == interpolation) app.EndSelected();
                 }
-                MenuSeparator();
+                app.MenuSeparator();
                 static constexpr std::pair<CurveTangentMode, const char*> kModes[] = {
                     { CurveTangentMode::Auto, "Auto" }, { CurveTangentMode::Aligned, "Aligned" },
                     { CurveTangentMode::Free, "Free" }, { CurveTangentMode::Flat, "Flat" } };
-                MenuHeader("Tangents");
+                app.MenuHeader("Tangents");
                 for (const auto& [m, name] : kModes)
                 {
-                    if (m == mode) BeginSelected();
-                    MenuItem(name, [v, m]() { CommitCurveEdit(v, SetCurveTangentModeEdit(v, m)); });
-                    if (m == mode) EndSelected();
+                    if (m == mode) app.BeginSelected();
+                    app.MenuItem(name, [v, m]() { CommitCurveEdit(v, SetCurveTangentModeEdit(v, m)); });
+                    if (m == mode) app.EndSelected();
                 }
             }
             else
             {
-                MenuItem("Add key", [v, ids]() {
+                app.MenuItem("Add key", [v, ids]() {
                     const ID keyID = ids->CreateStaticID();
                     const CurveEdit edit = AddCurveKeyEdit(v.data, v.state.activeChannel, v.state.menuAt.x, v.state.menuAt.y, keyID);
                     if (!edit.empty())
@@ -1338,34 +1342,34 @@ namespace tachyon
                     else
                         ids->ReleaseStaticID(keyID);
                 });
-                MenuItem("Frame all", [v]() { FrameAll(v); });
+                app.MenuItem("Frame all", [v]() { FrameAll(v); });
             }
         }
         if (!disabled)
-            EndContextMenu();
+            app.EndContextMenu();
 
-        EndVertical();     // the ruler and the plot
-        EndHorizontal();   // the tree beside them
+        app.EndVertical();     // the ruler and the plot
+        app.EndHorizontal();   // the tree beside them
 
         // ---- Under the plot: the presets, and what the curve does past its ends ----
         if (!animation)
         {
-        BeginHorizontal(idManager.AllocateDynamicID("curve_bottom"), theme.curveToolbarStyleRef, LayoutOverride::Auto().NoShrink());
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("curve_bottom"), styles.curveToolbarStyleRef, LayoutOverride::Auto().NoShrink());
         const std::span<const CurvePreset> presets = view.data.presets.empty() ? DefaultCurvePresets() : std::span<const CurvePreset>(view.data.presets);
         const int active = view.state.activeChannel;
-        const VisualColorStyleIndex presetColor = channelCount > 0 ? theme.curveChannelColors[size_t(view.data.channels[size_t(active)].color)]
-                                                                   : theme.curveChannelColors[0];
+        const VisualColorStyleIndex presetColor = channelCount > 0 ? styles.curveChannelColors[size_t(view.data.channels[size_t(active)].color)]
+                                                                   : styles.curveChannelColors[0];
         // A preset is looked up where it's used, in the curves' list or the built-in ones, not
         // copied (its name and keys) into its handler and its drawing each frame. The handler
         // takes the channel active when it's clicked, which is the one shown: what it keeps
         // stays in std::function's small buffer.
         const CurveData* data = &view.data;
-        const float width = float(std::max(1, styleManager.Px(1))) * 1.25f;
+        const float width = float(std::max(1, app.styleManager.Px(1))) * 1.25f;
         for (size_t p = 0; p < presets.size(); ++p)
         {
-            const ElementRef presetRef = RegisterControl(
-                Element{ .id = idManager.AllocateDynamicID("curve_preset"),
-                         .eventHandler = disabled ? EventHandler{} : MakeButtonHandler([v, p, ids]() {
+            const ElementRef presetRef = app.RegisterControl(
+                Element{ .id = app.idManager.AllocateDynamicID("curve_preset"),
+                         .eventHandler = disabled ? EventHandler{} : app.MakeButtonHandler([v, p, ids]() {
                              const CurvePreset* preset = PresetAt(v.data, p);
                              if (preset == nullptr)
                                  return;
@@ -1378,10 +1382,10 @@ namespace tachyon
                              else
                                  CommitCurveEdit(v, edit);
                          }),
-                         .styleRef = theme.curvePresetStyleRef },
+                         .styleRef = styles.curvePresetStyleRef },
                 LayoutOverride{});
-            SetTooltip(presets[p].name);
-            VERIFY(elementStorage.AddCustomDraw(presetRef, [data, p, presetColor, width](CustomDrawContext& ctx)
+            app.SetTooltip(presets[p].name);
+            VERIFY(app.elementStorage.AddCustomDraw(presetRef, [data, p, presetColor, width](CustomDrawContext& ctx)
             {
                 const CurvePreset* preset = PresetAt(*data, p);
                 if (preset == nullptr)
@@ -1400,24 +1404,24 @@ namespace tachyon
                 }
             }));
         }
-        BeginHorizontal(idManager.AllocateDynamicID("curve_bottom_gap"), theme.emptyHorzStyleRef, LayoutOverride{}.FlexGrow(1));
-        EndHorizontal();
+        app.BeginHorizontal(app.idManager.AllocateDynamicID("curve_bottom_gap"), app.theme.emptyHorzStyleRef, LayoutOverride{}.FlexGrow(1));
+        app.EndHorizontal();
         if (channelCount > 0)
         {
             static constexpr std::string_view kWraps[] = { "Clamp", "Loop", "Ping-pong" };
             const Curve& curve = view.data.channels[size_t(active)].curve;
             int pre = int(curve.preWrap), post = int(curve.postWrap);
-            if (Dropdown(idManager.AllocateDynamicID("curve_pre_wrap"), pre, kWraps, LayoutOverride::FixedWidth(Pixels{ styleManager.Px(96) })))
+            if (app.Dropdown(app.idManager.AllocateDynamicID("curve_pre_wrap"), pre, kWraps, LayoutOverride::FixedWidth(Pixels{ app.styleManager.Px(96) })))
                 CommitCurveEdit(view, SetCurveWrapEdit(view.data, active, CurveWrapMode(pre), curve.postWrap));
-            SetTooltip("Before the first key");
-            if (Dropdown(idManager.AllocateDynamicID("curve_post_wrap"), post, kWraps, LayoutOverride::FixedWidth(Pixels{ styleManager.Px(96) })))
+            app.SetTooltip("Before the first key");
+            if (app.Dropdown(app.idManager.AllocateDynamicID("curve_post_wrap"), post, kWraps, LayoutOverride::FixedWidth(Pixels{ app.styleManager.Px(96) })))
                 CommitCurveEdit(view, SetCurveWrapEdit(view.data, active, view.data.channels[size_t(active)].curve.preWrap, CurveWrapMode(post)));
-            SetTooltip("After the last key");
+            app.SetTooltip("After the last key");
         }
-        EndHorizontal();
+        app.EndHorizontal();
         }
 
-        if (pushed) (void)idManager.PopParent();
-        EndVertical();
+        if (pushed) (void)app.idManager.PopParent();
+        app.EndVertical();
     }
 }

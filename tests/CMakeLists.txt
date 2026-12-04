@@ -200,7 +200,7 @@ target_compile_definitions(gui_core_tests PRIVATE TACHYON_FRAME_ALLOC_BENCH=$<BO
 # that integration tests drive through the headless harness. It transitively
 # exposes gui_core, so unit tests that only touch the lower layer still work.
 # gui_backend_default registers the backends built, as an app's would.
-target_link_libraries(gui_core_tests PRIVATE gui_controls gui_dialogs gui_backend_default tachyon_test_harness GTest::gtest_main GTest::gmock)
+target_link_libraries(gui_core_tests PRIVATE gui_controls gui_dialogs gui_curves gui_backend_default tachyon_test_harness GTest::gtest_main GTest::gmock)
 
 # Match gui_core/gui_controls so /GL objects don't force a linker restart.
 tachyon_apply_compile_options(gui_core_tests)
@@ -287,7 +287,7 @@ function(tachyon_add_gpu_tests target)
   set(_files ${ARGN} gpu/gpu_crash_trace.cpp main.cpp)
   add_executable(${target} ${_files})
   source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${_files})
-  target_link_libraries(${target} PRIVATE gui_controls gui_dialogs gui_backend_default ${TACHYON_SDL_TARGET} GTest::gtest_main GTest::gmock)
+  target_link_libraries(${target} PRIVATE gui_controls gui_dialogs gui_curves gui_backend_default ${TACHYON_SDL_TARGET} GTest::gtest_main GTest::gmock)
   # The bundled SDL is a static library; a host's SDL (TACHYON_SYSTEM_SDL) may be a DLL.
   target_compile_definitions(${target} PRIVATE TACHYON_TEST_BUNDLED_SDL=$<NOT:$<BOOL:${TACHYON_SYSTEM_SDL}>>)
   tachyon_apply_compile_options(${target})

@@ -169,10 +169,6 @@ namespace tachyon
             timelineEyeIcon      = registerIcon("timeline-eye", R"(<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/>)");
             timelineEyeOffIcon   = registerIcon("timeline-eye-off",
                 R"(<path d="M10.7 5.1A10 10 0 0 1 22 12a17 17 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/>)");
-            curveConstantIcon = registerIcon("curve-constant", R"(<path d="M3 18h6V6h6v12h6"/>)");
-            curveLinearIcon   = registerIcon("curve-linear", R"(<path d="M3 18 9 6l6 12 6-12"/>)");
-            curveBezierIcon   = registerIcon("curve-bezier", R"(<path d="M3 18c3 0 3-12 6-12s3 12 6 12 3-12 6-12"/>)");
-            curveFrameAllIcon = registerIcon("curve-frame-all", R"(<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>)");
             linkIcon   = registerIcon("link",
                 R"(<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>)");
             unlinkIcon = registerIcon("unlink",
@@ -451,30 +447,10 @@ namespace tachyon
         if (textSystem)
             textSystem->SetCaretColor(lineColorFromCSS("--caret", color4f{ 0.42f, 0.61f, 1.0f, 1.0f }));
         nanTextColor          = lineColorFromCSS("--warn-text", color4f{ 0.9f, 0.7f, 0.33f, 1.0f });
-        curveGridColor               = lineColorFromCSS("--curve-grid", color4f{ 0.08f, 0.09f, 0.11f, 1.0f });
-        curveGridMajorColor          = lineColorFromCSS("--curve-grid-major", color4f{ 0.12f, 0.14f, 0.16f, 1.0f });
-        curveZeroColor               = lineColorFromCSS("--curve-zero", color4f{ 0.2f, 0.23f, 0.27f, 1.0f });
-        curveKeyEdgeColor            = lineColorFromCSS("--curve-plot", color4f{ 0.05f, 0.06f, 0.07f, 1.0f });
-        curveSelectedKeyColor        = lineColorFromCSS("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
-        curveHandleColor             = lineColorFromCSS("--accent", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
         nodeTransitionColor          = lineColorFromCSS("--text-3", color4f{ 0.56f, 0.59f, 0.65f, 1.0f });
         nodeTransitionHoverColor     = lineColorFromCSS("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
         nodeTransitionSelectedColor  = lineColorFromCSS("--accent", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
         nodeInitialStateColor        = lineColorFromCSS("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
-        {
-            // Value, red, green, blue, alpha: the design's axis colors, and the warning color for one value.
-            static constexpr const char* kChannelVars[5] = { "--warn", "--axis-x", "--axis-y", "--axis-z", "--text-1" };
-            static constexpr color4f kFallbacks[5] = { { 0.9f, 0.7f, 0.33f, 1.0f }, { 0.94f, 0.42f, 0.42f, 1.0f },
-                                                       { 0.31f, 0.77f, 0.54f, 1.0f }, { 0.42f, 0.61f, 1.0f, 1.0f },
-                                                       { 0.91f, 0.92f, 0.94f, 1.0f } };
-            for (int c = 0; c < 5; ++c)
-            {
-                curveChannelColors[c] = lineColorFromCSS(kChannelVars[c], kFallbacks[c]);
-                color4f faded = GetColor(kChannelVars[c], kFallbacks[c]);
-                faded.a *= 0.55f;
-                curveChannelFadedColors[c] = styleManager.RegisterColorStyle(ColorStyle::Create(faded));
-            }
-        }
         if (const auto* prop = sheet.GetCustomProperty("--scrim"); prop && prop->hasColor) scrim = prop->color;
         else                                                                                  scrim = color4b{ 0, 0, 0, 140 };
         if (const auto* prop = sheet.GetCustomProperty("--error"); prop && prop->hasColor) invalidColor = prop->color;
@@ -876,34 +852,7 @@ namespace tachyon
         tabCloseStyleRef                  = registerCSS("tab-close");
 
         statusTextMonoStyleRef            = registerCSS("status-text-mono");
-        curveFrameAllStyleRef             = registerCSS("curve-frame-all");
         boxSidesLinkStyleRef              = registerCSS("box-sides-link");
-        curveFieldStyleRef                = registerCSS("curve-field");
-        curveWindowStyleRef               = registerCSS("curve-window");
-        curveToolbarStyleRef              = registerCSS("curve-toolbar");
-        curveChannelStyleRef              = registerCSS("curve-channel");
-        curvePlotStyleRef                 = registerCSS("curve-plot");
-        curveLabelStyleRef                = registerCSS("curve-label");
-        curveReadoutStyleRef              = registerCSS("curve-readout");
-        curveBoxSelectStyleRef            = registerCSS("curve-box-select");
-        curvePresetStyleRef               = registerCSS("curve-preset");
-        curvePlotFramesStyleRef           = registerCSS("curve-plot-frames");
-        curveTreeStyleRef                 = registerCSS("curve-tree");
-        curveTreeHeaderStyleRef           = registerCSS("curve-tree-header");
-        curveTreeGroupStyleRef            = registerCSS("curve-tree-group");
-        curveTreeRowStyleRef              = registerCSS("curve-tree-row");
-        curveTreeRowHiddenStyleRef        = registerCSS("curve-tree-row-hidden");
-        curveTreeSwatchStyleRef           = registerCSS("curve-tree-swatch");
-        curveTreeNameStyleRef             = registerCSS("curve-tree-name");
-        curveTreeValueStyleRef            = registerCSS("curve-tree-value");
-        curveRulerStyleRef                = registerCSS("curve-ruler");
-        curveRulerLabelStyleRef           = registerCSS("curve-ruler-label");
-        curvePlayheadStyleRef             = registerCSS("curve-playhead");
-        plotToolbarStyleRef               = registerCSS("plot-toolbar");
-        plotChannelStyleRef               = registerCSS("plot-channel");
-        plotStyleRef                      = registerCSS("plot");
-        plotLabelStyleRef                 = registerCSS("plot-label");
-        plotReadoutStyleRef               = registerCSS("plot-readout");
         timelineRowButtonStyleRef         = registerCSS("timeline-row-button");
 
 

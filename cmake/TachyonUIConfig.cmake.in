@@ -8,6 +8,7 @@
 # Provides:
 #   TachyonUI::gui_core, TachyonUI::gui_controls   static libraries: the UI, with no backend
 #   TachyonUI::gui_dialogs                           message dialogs, toasts, banners and progress
+#   TachyonUI::gui_curves                            curve fields, the curve editor and plots
 #   TachyonUI::gui_backend_default                    the backends the package has, registered
 #                                                        before main (link it directly)
 #   TachyonUI::gui_backend_vulkan, _d3d12, _sdlgpu,   each backend on its own, for an app that

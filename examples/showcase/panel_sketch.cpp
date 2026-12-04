@@ -1,4 +1,5 @@
 #include "application.h"
+#include <gui_curves/gui_curves.h>
 
 #include <algorithm>
 #include <cmath>
@@ -165,7 +166,7 @@ namespace tachyon
             VERIFY(windowRegistry.Add(added.ref));
             VERIFY(elementStorage.AddCustomDraw(added.ref, [this, &panel, hovered](CustomDrawContext& ctx)
             {
-                const VisualColorStyleIndex ink = theme.curveChannelColors[4];
+                const VisualColorStyleIndex ink = curves::GetStyles(*this, curvesContext).curveChannelColors[4];
                 for (const SketchStroke& stroke : sketchStrokes)
                 {
                     const std::vector<SketchPoint>& points = stroke.points;

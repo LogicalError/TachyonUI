@@ -6,11 +6,23 @@ histogram, a sound's levels, frame times.
 - `Plot`: the series over the x range, with handles you drag along it (a Levels control's
   black, gray and white points).
 - `HistogramBins`: counts samples into bins, for a histogram's series.
+- `Plot` and `HistogramBins` are in the curves library, not in `GUIApplication`:
+  - link `TachyonUI::gui_curves` and include `<gui_curves/gui_curves.h>`
+  - they're in namespace `tachyon::curves`, as are their types (`curves::PlotView`)
+  - each takes the app first, then a `curves::Context` your app owns, for example a member
+    of your app class:
+
+    ```cpp
+    curves::Context curvesContext;   // a member of your app class
+    curves::Plot(*this, curvesContext, histogram);
+    ```
+
+  - their styles are in `curves::GetStyles(app, curvesContext)`
 
 ## Plot
 
 ```cpp
-bool Plot(ID id, PlotViewRef view, LayoutOverride&& constraints = {});   // a PlotView, or { data, state }
+bool Plot(GUIApplication& app, Context& context, ID id, PlotViewRef view, LayoutOverride&& constraints = {});   // a PlotView, or { data, state }
 ```
 
 - It fills the room it's given; give it a height.
@@ -22,12 +34,12 @@ bool Plot(ID id, PlotViewRef view, LayoutOverride&& constraints = {});   // a Pl
 - Disabled, its handles don't move.
 
 ```cpp
-PlotView levels;   // a member
+curves::PlotView levels;   // a member
 
-levels.series  = { PlotSeries{ .name = "Luma", .values = HistogramBins(lumas, 256) } };
+levels.series  = { curves::PlotSeries{ .name = "Luma", .values = curves::HistogramBins(lumas, 256) } };
 levels.handles = { { "Black", 0.0f }, { "White", 1.0f } };
 
-if (Plot(idManager.AllocateDynamicID("levels"), levels, LayoutOverride{}.Height(160)))
+if (curves::Plot(*this, curvesContext, idManager.AllocateDynamicID("levels"), levels, LayoutOverride{}.Height(160)))
     ApplyLevels(levels.handles[0].x, levels.handles[1].x);
 ```
 
@@ -65,8 +77,8 @@ Each `PlotSeries` has:
 - `visible`
 
 ```cpp
-PlotSeries red{ .name = "R", .kind = PlotSeriesKind::Area, .color = CurveChannelColor::Red,
-                .values = HistogramBins(reds, 64, 0.0f, 255.0f) };
+curves::PlotSeries red{ .name = "R", .kind = curves::PlotSeriesKind::Area, .color = curves::CurveChannelColor::Red,
+                .values = curves::HistogramBins(reds, 64, 0.0f, 255.0f) };
 ```
 
 `HistogramBins(samples, bins, min, max)` counts the samples in each of `bins` equal bins over
@@ -105,10 +117,10 @@ is (`to`).
 - `CommitPlotEdit(view, edit)` applies an edit and hands it to `onEdit`.
 
 ```cpp
-levels.onEdit = [this](const PlotEdit& edit) {
+levels.onEdit = [this](const curves::PlotEdit& edit) {
     history.Push({ .description = "Move a level",
-                   .undo = [this, edit] { ApplyPlotEdit(levels, edit, /*undo*/ true); },
-                   .redo = [this, edit] { ApplyPlotEdit(levels, edit); } });
+                   .undo = [this, edit] { curves::ApplyPlotEdit(levels, edit, /*undo*/ true); },
+                   .redo = [this, edit] { curves::ApplyPlotEdit(levels, edit); } });
 };
 ```
 
@@ -133,11 +145,11 @@ A plot can show in more than one place at once, for example in two inspectors. K
 shows once, as a `PlotData`, and a `PlotViewState` for each place:
 
 ```cpp
-PlotData      levels;          // the series, the handles, onEdit
-PlotViewState left, right;     // each inspector's: the series picked, the part in view
+curves::PlotData      levels;          // the series, the handles, onEdit
+curves::PlotViewState left, right;     // each inspector's: the series picked, the part in view
 
 // Each frame, in each inspector:
-Plot(idManager.AllocateDynamicID("levels"), { levels, left }, LayoutOverride{}.Height(160));
+curves::Plot(*this, curvesContext, idManager.AllocateDynamicID("levels"), { levels, left }, LayoutOverride{}.Height(160));
 ```
 
 - Each zooms and picks its series on its own.

@@ -8,6 +8,7 @@
 #include "headless_gui_app.h"
 
 #include <gui_core/style/gui_style.h>
+#include <gui_curves/gui_curves.h>
 
 #include <algorithm>
 #include <iterator>
@@ -75,8 +76,8 @@ namespace tachyon
                     app.EdgesField(edgesID, edges);
                     app.CornersField(cornersID, corners);
                     app.ShadowField(shadowID, shadow);
-                    app.CurveField(curveID, curve, LayoutOverride::FixedWidth(120));
-                    app.Plot(plotID, plot, LayoutOverride{}.Size(200, 140));
+                    curves::CurveField(app, curvesContext, curveID, curve, LayoutOverride::FixedWidth(120));
+                    curves::Plot(app, curvesContext, plotID, plot, LayoutOverride{}.Size(200, 140));
                     app.BeginDisabled();
                     app.Button(disabledID, "Disabled", [] {});
                     app.EndDisabled();
@@ -139,6 +140,7 @@ namespace tachyon
             }
 
             HeadlessGUIApp app;
+            curves::Context curvesContext;
             ID buttonID, toggleID, checkboxID, switchID, textID, numberID, sliderFieldID, intSliderFieldID,
                sliderID, colorID, gradientID, listID, disabledID, toolbarButtonID, toolbarToggleID, toolbarMenuID,
                breadcrumbID, typedID, listViewID, tableID, dropdownID, edgesID, cornersID, shadowID, curveID, plotID;
@@ -157,8 +159,8 @@ namespace tachyon
             BoxEdges   edges   = BoxEdges(1, 2, 3, 4);   // four sides of their own
             BoxCorners corners = BoxCorners(4);          // linked
             BoxShadow  shadow  { .y = 4, .blur = 12, .color = { 0, 0, 0, 90 } };
-            CurveView  curve;
-            PlotView   plot { PlotData{ .series = { PlotSeries{ .name = "R", .values = { 1, 2 } }, PlotSeries{ .name = "G", .values = { 2, 1 } } },
+            curves::CurveView  curve;
+            curves::PlotView   plot { curves::PlotData{ .series = { curves::PlotSeries{ .name = "R", .values = { 1, 2 } }, curves::PlotSeries{ .name = "G", .values = { 2, 1 } } },
                                         .handles = { { "Black", 0.0f }, { "White", 1.0f } } } };
         };
 
@@ -211,6 +213,7 @@ namespace tachyon
         TEST(KeyboardFocus, ADisabledControlTakesNoKeysEvenWithTheFocus)
         {
             HeadlessGUIApp app;
+            curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const ID buttonID = app.idManager.CreateStaticID();
             bool disabled = false;
@@ -245,6 +248,7 @@ namespace tachyon
         TEST(ControlIDs, PartsDontDependOnWhatCameBefore)
         {
             HeadlessGUIApp app;
+            curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const ID firstID = app.idManager.CreateStaticID();
             const ID secondID = app.idManager.CreateStaticID();
@@ -298,6 +302,7 @@ namespace tachyon
         TEST(ControlOverloads, EveryFormBuildsAndTakesTheStyle)
         {
             HeadlessGUIApp app;
+            curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const StyleRef style = app.theme.emptyHorzStyleRef;   // any style, to look for
             bool on = false;
@@ -377,6 +382,7 @@ namespace tachyon
         TEST(KeyboardFocus, AltArrowsMoveAListRow)
         {
             HeadlessGUIApp app;
+            curves::Context curvesContext;
             ASSERT_TRUE(app.Initialize());
             const ID listID = app.idManager.CreateStaticID();
             std::vector<std::string> items{ "alpha", "beta", "gamma" };

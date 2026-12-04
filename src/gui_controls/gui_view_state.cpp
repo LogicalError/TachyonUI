@@ -32,27 +32,6 @@ namespace tachyon
         return true;
     }
 
-    std::string SaveViewState(const CurveViewState& view)
-    {
-        if (!view.shownSet)
-            return {};
-        const CurveRange& r = view.shown;
-        JsonValue state = JsonValue::MakeObject();
-        state.Set("shown", JsonFloatArray({ r.timeMin, r.timeMax, r.valueMin, r.valueMax }));
-        return state.Write();
-    }
-
-    bool RestoreViewState(CurveViewState& view, std::string_view state)
-    {
-        const std::optional<JsonValue> object = ParseJsonObject(state);
-        float r[4];
-        if (!object || !JsonFloats(*object, "shown", r) || !(r[0] < r[1]) || !(r[2] < r[3]))
-            return false;
-        view.shown    = CurveRange{ r[0], r[1], r[2], r[3] };
-        view.shownSet = true;
-        return true;
-    }
-
     std::string SaveViewState(const GUIApplication::SettingsPanelState& settings)
     {
         for (const GUIApplication::SettingsPanelState::Page& page : settings.pages)

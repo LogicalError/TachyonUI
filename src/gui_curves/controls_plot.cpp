@@ -1,6 +1,6 @@
-#include <gui_controls/gui_application.h>
-#include <gui_controls/gui_plot_types.h>
-#include <gui_controls/gui_plot_grid_internal.h>
+#include <gui_curves/gui_curves.h>
+#include <gui_curves/gui_plot_types.h>
+#include <gui_curves/gui_plot_grid_internal.h>
 
 #include <algorithm>
 #include <cmath>
@@ -10,7 +10,7 @@
 // on its own, the value under the pointer, and handles dragged along the x axis under it. It
 // zooms and scrolls along x as the other canvases do (gui_navigation.h).
 
-namespace tachyon
+namespace tachyon::curves
 {
     namespace
     {
@@ -114,13 +114,14 @@ namespace tachyon
         }
     }
 
-    bool GUIApplication::Plot(ID id, PlotViewRef view, LayoutOverride&& constraints)
+    bool Plot(GUIApplication& app, Context& context, ID id, PlotViewRef view, LayoutOverride&& constraints)
     {
+        const Styles& styles = GetStyles(app, context);
         PlotViewRef v = view;
         const int count = (int)view.data.series.size();
         if (view.state.shownSeries >= count) view.state.shownSeries = -1;
         view.state.activeHandle = view.data.handles.empty() ? 0 : std::clamp(view.state.activeHandle, 0, (int)view.data.handles.size() - 1);
-        const bool disabled = guiStateManager.Construction().IsDisabled();
+        const bool disabled = app.guiStateManager.Construction().IsDisabled();
         if (disabled && v.state.handleDrag.IsHeld())
         {
             ApplyPlotEdit(view.data, PlotEdit{ v.state.handleDrag.before, v.state.handleDrag.before });
@@ -130,27 +131,27 @@ namespace tachyon
         const bool changed = view.state.edits != view.state.editsSeen;
         view.state.editsSeen = view.state.edits;
 
-        BeginVertical(id, theme.emptyVertStyleRef, std::move(constraints));
-        const bool pushed = idManager.PushParent(id);
+        app.BeginVertical(id, app.theme.emptyVertStyleRef, std::move(constraints));
+        const bool pushed = app.idManager.PushParent(id);
 
         // ---- The chips: all the series, or one ------------------------------------------
         if (count > 1)
         {
-            BeginHorizontal(idManager.AllocateDynamicID("plot_chips"), theme.plotToolbarStyleRef, LayoutOverride::Auto().NoShrink());
+            app.BeginHorizontal(app.idManager.AllocateDynamicID("plot_chips"), styles.plotToolbarStyleRef, LayoutOverride::Auto().NoShrink());
             auto chip = [&](int s, std::string_view text, VisualColorStyleIndex color) {
                 const bool picked = view.state.shownSeries == s;
-                if (picked) BeginSelected();
-                const ElementRef ref = RegisterControl(
-                    Element{ .id = idManager.AllocateDynamicID(s < 0 ? std::string("plot_all") : std::format("plot_series_{}", s)),
-                             .eventHandler = MakeButtonHandler([v, s]() { v.state.shownSeries = s; }),
-                             .styleRef = theme.plotChannelStyleRef },
+                if (picked) app.BeginSelected();
+                const ElementRef ref = app.RegisterControl(
+                    Element{ .id = app.idManager.AllocateDynamicID(s < 0 ? std::string("plot_all") : std::format("plot_series_{}", s)),
+                             .eventHandler = app.MakeButtonHandler([v, s]() { v.state.shownSeries = s; }),
+                             .styleRef = styles.plotChannelStyleRef },
                     color == VisualColorStyleIndex{} ? std::string(text) : "   " + std::string(text), LayoutOverride{});
-                if (picked) EndSelected();
+                if (picked) app.EndSelected();
                 if (color == VisualColorStyleIndex{})
                     return;
                 // Its color, as a small square before its name.
-                const int32_t square = styleManager.Px(8), pad = styleManager.Px(8);
-                VERIFY(elementStorage.AddCustomDrawAfter(ref, [color, square, pad](CustomDrawContext& ctx)
+                const int32_t square = app.styleManager.Px(8), pad = app.styleManager.Px(8);
+                VERIFY(app.elementStorage.AddCustomDrawAfter(ref, [color, square, pad](CustomDrawContext& ctx)
                 {
                     const IntRect r = ctx.ElementRect();
                     ctx.RenderQuad(IntRect{ r.x + pad, r.y + (r.h - square) / 2, square, square }, color, float(square) / 4.0f);
@@ -158,30 +159,30 @@ namespace tachyon
             };
             chip(-1, "All", VisualColorStyleIndex{});
             for (int s = 0; s < count; ++s)
-                chip(s, view.data.series[size_t(s)].name, theme.curveChannelColors[size_t(view.data.series[size_t(s)].color)]);
-            EndHorizontal();
+                chip(s, view.data.series[size_t(s)].name, styles.curveChannelColors[size_t(view.data.series[size_t(s)].color)]);
+            app.EndHorizontal();
         }
 
         // ---- The plot ------------------------------------------------------------------
-        const WheelMode wheelMode = GetWheelMode();
-        const ID plotID = idManager.AllocateDynamicID("plot_area");
-        const ElementState plotState = guiStateManager.GetCurrentState(plotID);
+        const WheelMode wheelMode = app.GetWheelMode();
+        const ID plotID = app.idManager.AllocateDynamicID("plot_area");
+        const ElementState plotState = app.guiStateManager.GetCurrentState(plotID);
         if ((plotState & ElementState::Hover) == ElementState::None)
             view.state.hovered = false;
         const PlotGrid::Frame last = FrameOf(view, view.state.plotRect);
-        const int32_t px1 = std::max(1, styleManager.Px(1)), px4 = styleManager.Px(4);
-        const float band = float(styleManager.Px(12));   // the handles' strip under the plot
+        const int32_t px1 = std::max(1, app.styleManager.Px(1)), px4 = app.styleManager.Px(4);
+        const float band = float(app.styleManager.Px(12));   // the handles' strip under the plot
 
         // The grid's numbers, from where the plot was last frame; the y axis's on a linear scale.
         std::vector<PlotGrid::Label> labels;
-        const float minGap = float(styleManager.Px(56)), minGapV = float(styleManager.Px(28));
+        const float minGap = float(app.styleManager.Px(56)), minGapV = float(app.styleManager.Px(28));
         const float xStep = PlotGrid::NiceStep(last.XSpan(), float(last.rect.w), minGap);
         const float yStep = PlotGrid::NiceStep(last.YSpan(), float(last.rect.h), minGapV);
         if (view.data.labels && last.rect.w > 0 && last.rect.h > 0)
         {
-            PlotGrid::AddLabels(*this, theme.plotLabelStyleRef, labels, last.xMin, last.xMax, xStep, /*onYAxis*/ false, "plot_x_labels");
+            PlotGrid::AddLabels(app, styles.plotLabelStyleRef, labels, last.xMin, last.xMax, xStep, /*onYAxis*/ false, "plot_x_labels");
             if (view.data.yScale == PlotScale::Linear)
-                PlotGrid::AddLabels(*this, theme.plotLabelStyleRef, labels, last.yMin, last.yMax, yStep, /*onYAxis*/ true, "plot_y_labels");
+                PlotGrid::AddLabels(app, styles.plotLabelStyleRef, labels, last.yMin, last.yMax, yStep, /*onYAxis*/ true, "plot_y_labels");
         }
 
         // What's under the pointer: x, and each shown series' value there.
@@ -201,17 +202,17 @@ namespace tachyon
                     text += series.name.empty() ? std::format(" \xC2\xB7 {}", Number(value))
                                                 : std::format(" \xC2\xB7 {} {}", series.name, Number(value));
             }
-            readout = textSystem->RegisterText(idManager.AllocateDynamicID("plot_readout"), text, theme.plotReadoutStyleRef, ElementState::None);
-            const TextMeasurement m = textSystem->MeasureText(readout, TextWrapContext{});
+            readout = app.textSystem->RegisterText(app.idManager.AllocateDynamicID("plot_readout"), text, styles.plotReadoutStyleRef, ElementState::None);
+            const TextMeasurement m = app.textSystem->MeasureText(readout, TextWrapContext{});
             readoutSize = { m.maxWidth, m.maxHeight };
         }
 
         EventHandler plotHandler;
         if (!disabled)
         {
-            GUIStateManager& gsm = guiStateManager;
-            const ElementStorage& es = elementStorage;
-            const float reach = float(styleManager.Px(7));
+            GUIStateManager& gsm = app.guiStateManager;
+            const ElementStorage& es = app.elementStorage;
+            const float reach = float(app.styleManager.Px(7));
             plotHandler = [&gsm, &es, v, reach, band, wheelMode](ElementEvent&& event) -> bool
             {
                 if (event.rect == nullptr)
@@ -338,33 +339,33 @@ namespace tachyon
             };
         }
 
-        const ElementRef plotRef = RegisterControl(
-            Element{ .id = plotID, .eventHandler = std::move(plotHandler), .styleRef = theme.plotStyleRef, .state = plotState },
+        const ElementRef plotRef = app.RegisterControl(
+            Element{ .id = plotID, .eventHandler = std::move(plotHandler), .styleRef = styles.plotStyleRef, .state = plotState },
             LayoutOverride::Auto().FlexGrow(1));
-        VERIFY(elementStorage.AddPostLayout(plotRef, [v](PostLayoutContext& ctx) { v.state.plotRect = ctx.ElementInnerRect(); }));
+        VERIFY(app.elementStorage.AddPostLayout(plotRef, [v](PostLayoutContext& ctx) { v.state.plotRect = ctx.ElementInnerRect(); }));
 
         const float lineWidth = float(px1) * 1.5f, shownWidth = float(px1) * 2.0f;
-        const float handleSize = float(styleManager.Px(5));
-        const VisualBoxStyleIndex readoutBox = theme.plotReadoutStyleRef.visualBoxStyleIndex;
-        const int2 readoutPad{ styleManager.Px(6), styleManager.Px(2) };
+        const float handleSize = float(app.styleManager.Px(5));
+        const VisualBoxStyleIndex readoutBox = styles.plotReadoutStyleRef.visualBoxStyleIndex;
+        const int2 readoutPad{ app.styleManager.Px(6), app.styleManager.Px(2) };
         const int32_t labelBelow = int32_t(band) + px4;
         // Each handle's fill: its own color's style, kept while it's shown (alpha 0: the theme's).
-        std::vector<VisualColorStyleIndex> handleFills(view.data.handles.size(), theme.curveSelectedKeyColor);
+        std::vector<VisualColorStyleIndex> handleFills(view.data.handles.size(), styles.curveSelectedKeyColor);
         if (!view.data.handles.empty())
         {
-            const ID fillsID = idManager.AllocateRangedID(uint32_t(view.data.handles.size()), "plot-handle-fills");
+            const ID fillsID = app.idManager.AllocateRangedID(uint32_t(view.data.handles.size()), "plot-handle-fills");
             for (size_t h = 0; h < view.data.handles.size(); ++h)
                 if (view.data.handles[h].color.a > 0.0f)
-                    handleFills[h] = AppColorStyle(idManager.GetSubID(fillsID, uint32_t(h)), view.data.handles[h].color);
+                    handleFills[h] = app.AppColorStyle(app.idManager.GetSubID(fillsID, uint32_t(h)), view.data.handles[h].color);
         }
-        VERIFY(elementStorage.AddCustomDraw(plotRef, [=, this, handleFills = std::move(handleFills)](CustomDrawContext& ctx)
+        VERIFY(app.elementStorage.AddCustomDraw(plotRef, [=, &app, handleFills = std::move(handleFills), &styles](CustomDrawContext& ctx)
         {
             const IntRect inner = ctx.ElementInnerRect();
             const PlotGrid::Frame f = FrameOf(v, inner);
 
             PlotGrid::DrawLines(ctx, f, PlotGrid::NiceStep(f.XSpan(), float(inner.w), minGap),
                                 v.data.yScale == PlotScale::Linear ? PlotGrid::NiceStep(f.YSpan(), float(inner.h), minGapV) : 0.0f,
-                                { theme.curveGridColor, theme.curveGridMajorColor, theme.curveZeroColor }, px1);
+                                { styles.curveGridColor, styles.curveGridMajorColor, styles.curveZeroColor }, px1);
             PlotGrid::DrawLabels(ctx, f, labels, px4, labelBelow);
 
             // The series: all overlaid and faded, or the one picked at full strength. Their
@@ -379,8 +380,8 @@ namespace tachyon
                 if (!series.visible || n == 0 || (v.state.shownSeries >= 0 && v.state.shownSeries != s))
                     continue;
                 const bool alone = v.state.shownSeries == s || v.data.series.size() == 1;
-                const VisualColorStyleIndex full  = theme.curveChannelColors[size_t(series.color)];
-                const VisualColorStyleIndex faded = theme.curveChannelFadedColors[size_t(series.color)];
+                const VisualColorStyleIndex full  = styles.curveChannelColors[size_t(series.color)];
+                const VisualColorStyleIndex faded = styles.curveChannelFadedColors[size_t(series.color)];
                 const float slot = (data.max - data.min) / float(n);
                 auto top = [&](int i) {
                     const float value = series.values[size_t(i)];
@@ -443,14 +444,14 @@ namespace tachyon
                     continue;   // out of view
                 const float x = std::round(f.X(handle.x));
                 const bool active = h == v.state.activeHandle && (plotState & ElementState::Focused) != ElementState::None;
-                ctx.RenderQuad(IntRect{ int32_t(x), inner.y, px1, inner.h }, inner, theme.curveZeroColor);
+                ctx.RenderQuad(IntRect{ int32_t(x), inner.y, px1, inner.h }, inner, styles.curveZeroColor);
                 const float y0 = float(inner.y + inner.h) + float(px1);
                 const float2 tip{ x, y0 }, baseL{ x - handleSize, y0 + handleSize * 1.7f }, baseR{ x + handleSize, y0 + handleSize * 1.7f };
-                const VisualColorStyleIndex fill = size_t(h) < handleFills.size() ? handleFills[size_t(h)] : theme.curveSelectedKeyColor;
+                const VisualColorStyleIndex fill = size_t(h) < handleFills.size() ? handleFills[size_t(h)] : styles.curveSelectedKeyColor;
                 ctx.RenderTriangle(tip, baseL, baseR, fill);
                 const int2 outline[] = { { int32_t(tip.x), int32_t(tip.y) }, { int32_t(baseL.x), int32_t(baseL.y) }, { int32_t(baseR.x), int32_t(baseR.y) } };
                 ctx.RenderPolyline(outline, /*closed*/ true,
-                                   LineStyle{ .colorStyleIndex = active ? theme.curveHandleColor : theme.curveKeyEdgeColor, .lineWidth = float(px1) });
+                                   LineStyle{ .colorStyleIndex = active ? styles.curveHandleColor : styles.curveKeyEdgeColor, .lineWidth = float(px1) });
             }
 
             // The value under the pointer, at the top left.
@@ -463,8 +464,8 @@ namespace tachyon
         }));
 
         if (pushed)
-            (void)idManager.PopParent();
-        EndVertical();
+            (void)app.idManager.PopParent();
+        app.EndVertical();
         return changed;
     }
 }

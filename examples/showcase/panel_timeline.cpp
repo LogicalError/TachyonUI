@@ -1,4 +1,5 @@
 #include "application.h"
+#include <gui_curves/gui_curves.h>
 
 #include <algorithm>
 #include <cmath>
@@ -116,37 +117,37 @@ namespace tachyon
 
     void Application::SeedAnimationCurves()
     {
-        CurveData& view = animationCurves;
+        curves::CurveData& view = animationCurves;
         view.fps = animation.fps;
         view.range = { 0.0f, animation.duration, -2.0f, 4.0f };
-        auto channel = [this](const char* path, const char* name, CurveChannelColor color, std::initializer_list<float2> points) {
-            CurveChannel c{ .name = name, .path = path, .color = color,
-                            .curve = MakeCurve(std::span<const float2>(points.begin(), points.size())) };
-            for (CurveKey& k : c.curve.keys)
+        auto channel = [this](const char* path, const char* name, curves::CurveChannelColor color, std::initializer_list<float2> points) {
+            curves::CurveChannel c{ .name = name, .path = path, .color = color,
+                            .curve = curves::MakeCurve(std::span<const float2>(points.begin(), points.size())) };
+            for (curves::CurveKey& k : c.curve.keys)
                 k.stableID = idManager.CreateStaticID();
             return c;
         };
         // The keys on the Timeline's Position, Rotation and Scale tracks, with values.
         view.channels = {
-            channel("Sphere/Position", "X", CurveChannelColor::Red,   { { 0.0f, 0.0f }, { 1.0f, 1.5f }, { 2.5f, -1.0f }, { 4.0f, 0.5f }, { 6.0f, 0.0f } }),
-            channel("Sphere/Position", "Y", CurveChannelColor::Green, { { 0.0f, 0.0f }, { 1.0f, 2.0f }, { 2.5f, 0.0f }, { 4.0f, 1.2f }, { 6.0f, 0.0f } }),
-            channel("Sphere/Position", "Z", CurveChannelColor::Blue,  { { 0.0f, -1.0f }, { 2.5f, 0.5f }, { 6.0f, -1.0f } }),
-            channel("Sphere/Rotation", "Y", CurveChannelColor::Green, { { 0.0f, 0.0f }, { 3.0f, 1.8f }, { 6.0f, 3.6f } }),
-            channel("Sphere/Scale", "Uniform", CurveChannelColor::Value, { { 2.0f, 1.0f }, { 5.0f, 1.6f } }) };
+            channel("Sphere/Position", "X", curves::CurveChannelColor::Red,   { { 0.0f, 0.0f }, { 1.0f, 1.5f }, { 2.5f, -1.0f }, { 4.0f, 0.5f }, { 6.0f, 0.0f } }),
+            channel("Sphere/Position", "Y", curves::CurveChannelColor::Green, { { 0.0f, 0.0f }, { 1.0f, 2.0f }, { 2.5f, 0.0f }, { 4.0f, 1.2f }, { 6.0f, 0.0f } }),
+            channel("Sphere/Position", "Z", curves::CurveChannelColor::Blue,  { { 0.0f, -1.0f }, { 2.5f, 0.5f }, { 6.0f, -1.0f } }),
+            channel("Sphere/Rotation", "Y", curves::CurveChannelColor::Green, { { 0.0f, 0.0f }, { 3.0f, 1.8f }, { 6.0f, 3.6f } }),
+            channel("Sphere/Scale", "Uniform", curves::CurveChannelColor::Value, { { 2.0f, 1.0f }, { 5.0f, 1.6f } }) };
         // The rotation turns at an even rate; the scale pops.
-        for (CurveKey& k : view.channels[3].curve.keys)
-            k.interpolation = CurveInterpolation::Linear;
-        view.channels[4].curve.keys[0].interpolation = CurveInterpolation::Constant;
-        for (CurveChannel& c : view.channels)
-            UpdateCurveTangents(c.curve);
+        for (curves::CurveKey& k : view.channels[3].curve.keys)
+            k.interpolation = curves::CurveInterpolation::Linear;
+        view.channels[4].curve.keys[0].interpolation = curves::CurveInterpolation::Constant;
+        for (curves::CurveChannel& c : view.channels)
+            curves::UpdateCurveTangents(c.curve);
 
-        view.onEdit = [this](const CurveEdit& edit)
+        view.onEdit = [this](const curves::CurveEdit& edit)
         {
-            const auto shared = std::make_shared<const CurveEdit>(edit);
+            const auto shared = std::make_shared<const curves::CurveEdit>(edit);
             commandManager.History().Push({ .description = "Edit curves",
-                .undo = [this, shared] { ApplyCurveEdit(animationCurves, *shared, /*undo*/ true); },
-                .redo = [this, shared] { ApplyCurveEdit(animationCurves, *shared, /*undo*/ false); },
-                .drop = [this, shared](bool undone) { ReleaseCurveEditIDs(idManager, *shared, undone); } });
+                .undo = [this, shared] { curves::ApplyCurveEdit(animationCurves, *shared, /*undo*/ true); },
+                .redo = [this, shared] { curves::ApplyCurveEdit(animationCurves, *shared, /*undo*/ false); },
+                .drop = [this, shared](bool undone) { curves::ReleaseCurveEditIDs(idManager, *shared, undone); } });
             commandManager.History().EndMerge();
         };
         // Scrubbing the ruler moves the timeline's playhead, as scrubbing the timeline's does.
@@ -160,12 +161,12 @@ namespace tachyon
         app_controls::TimelineEditor(*this, controlsContext, idManager.AllocateDynamicID("editor"), { animation, view }, LayoutOverride{}.FlexGrow(1));
     }
 
-    void Application::RenderCurvesPanel(CurveViewState& view)
+    void Application::RenderCurvesPanel(curves::CurveViewState& view)
     {
         // The curve editor, the whole panel, its playhead the timeline's.
         if (!animationSeeded)
             SeedAnimation();
         animationCurves.playhead = animation.playback.time;
-        CurveEditor(idManager.AllocateDynamicID("curves"), { animationCurves, view }, LayoutOverride{}.FlexGrow(1));
+        curves::CurveEditor(*this, curvesContext, idManager.AllocateDynamicID("curves"), { animationCurves, view }, LayoutOverride{}.FlexGrow(1));
     }
 }

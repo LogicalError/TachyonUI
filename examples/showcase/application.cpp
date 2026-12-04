@@ -12,6 +12,7 @@
 #endif
 #if TACHYON_VULKAN
 #include <gui_core/graphics/vulkan/vk_window_context.h>
+#include <gui_curves/gui_curves.h>
 #endif
 
 #include <algorithm>
@@ -212,9 +213,9 @@ namespace tachyon
             for (const app_controls::TimelineKey& key : track.keys)       release(key.stableID);
             for (const app_controls::TimelineEvent& event : track.events) release(event.stableID);
         }
-        for (const CurveData* view : { &animationCurves, &showcase.demoCurve, &showcase.demoColorCurves })
-            for (const CurveChannel& channel : view->channels)
-                for (const CurveKey& key : channel.curve.keys)
+        for (const curves::CurveData* view : { &animationCurves, &showcase.demoCurve, &showcase.demoColorCurves })
+            for (const curves::CurveChannel& channel : view->channels)
+                for (const curves::CurveKey& key : channel.curve.keys)
                     release(key.stableID);
         release(m_capture.windowID);
         release(m_capture.areaID);
@@ -1654,8 +1655,8 @@ namespace tachyon
         {
             // Its playhead moves while the timeline plays: never cached. Its pan and zoom go with
             // the layout (Panel::saveState).
-            auto view = std::make_shared<CurveViewState>();
-            const ID id = CreatePanel(panels, name, theme.curveBezierIcon, [this, view] { RenderCurvesPanel(*view); });
+            auto view = std::make_shared<curves::CurveViewState>();
+            const ID id = CreatePanel(panels, name, curves::GetStyles(*this, curvesContext).curveBezierIcon, [this, view] { RenderCurvesPanel(*view); });
             panels[id].cacheSignature = []() -> std::optional<uint64_t> { return std::nullopt; };
             panels[id].saveState    = [view] { return SaveViewState(*view); };
             panels[id].restoreState = [view](std::string_view state) { (void)RestoreViewState(*view, state); };

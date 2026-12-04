@@ -102,6 +102,10 @@ namespace tachyon::app_controls
         /// summary key, and an audio clip's waveform.
         VisualColorStyleIndex timelineKeyColor {}, timelineKeyEdgeColor {}, timelineKeySelectedColor {},
                               timelineKeySelectedEdgeColor {}, timelineSummaryKeyColor {}, timelineWaveColor {};
+        /// The viewport's axes: [0] the warning color an axis turns under the pointer, then x,
+        /// y and z (--axis-x, --axis-y, --axis-z), and white; each faded for the far side.
+        VisualColorStyleIndex axisColors[5] {}, axisFadedColors[5] {};
+        VisualColorStyleIndex selectionColor {};   ///< --text-1: a selected object's dot
 
         /// Looks them all up in `app`'s theme, after it loads.
         void Load(GUIApplication& app);

@@ -3,7 +3,8 @@
 
 #include <gtest/gtest.h>
 
-#include <gui_controls/gui_curve_types.h>
+#include <gui_curves/gui_curve_types.h>
+#include <gui_curves/gui_curves.h>
 
 #include <cmath>
 #include <limits>
@@ -20,20 +21,20 @@ namespace tachyon
             return id;
         }
 
-        CurveKey Key(float time, float value, CurveTangentMode mode = CurveTangentMode::Auto, uint32_t id = 0)
+        curves::CurveKey Key(float time, float value, curves::CurveTangentMode mode = curves::CurveTangentMode::Auto, uint32_t id = 0)
         {
-            return CurveKey{ .stableID = id ? Id(id) : ID::Invalid(), .time = time, .value = value, .tangents = mode };
+            return curves::CurveKey{ .stableID = id ? Id(id) : ID::Invalid(), .time = time, .value = value, .tangents = mode };
         }
 
-        CurveKey Linear(float time, float value)
+        curves::CurveKey Linear(float time, float value)
         {
-            return CurveKey{ .time = time, .value = value, .interpolation = CurveInterpolation::Linear };
+            return curves::CurveKey{ .time = time, .value = value, .interpolation = curves::CurveInterpolation::Linear };
         }
 
-        Curve Updated(std::vector<CurveKey> keys)
+        curves::Curve Updated(std::vector<curves::CurveKey> keys)
         {
-            Curve curve{ .keys = std::move(keys) };
-            UpdateCurveTangents(curve);
+            curves::Curve curve{ .keys = std::move(keys) };
+            curves::UpdateCurveTangents(curve);
             return curve;
         }
 
@@ -43,89 +44,89 @@ namespace tachyon
 
         TEST(Curve, NoKeysIsZeroAndOneKeyIsItsValue)
         {
-            EXPECT_EQ(EvaluateCurve(Curve{}, 0.5f), 0.0f);
-            const Curve one = Updated({ Key(0.3f, 0.7f) });
-            EXPECT_EQ(EvaluateCurve(one, -10.0f), 0.7f);
-            EXPECT_EQ(EvaluateCurve(one, 0.3f), 0.7f);
-            EXPECT_EQ(EvaluateCurve(one, 10.0f), 0.7f);
+            EXPECT_EQ(curves::EvaluateCurve(curves::Curve{}, 0.5f), 0.0f);
+            const curves::Curve one = Updated({ Key(0.3f, 0.7f) });
+            EXPECT_EQ(curves::EvaluateCurve(one, -10.0f), 0.7f);
+            EXPECT_EQ(curves::EvaluateCurve(one, 0.3f), 0.7f);
+            EXPECT_EQ(curves::EvaluateCurve(one, 10.0f), 0.7f);
         }
 
         // Linear goes straight to the next key, whatever the keys' slopes; the keys' own values
         // are hit exactly.
         TEST(Curve, LinearIsStraight)
         {
-            CurveKey a = Linear(0.0f, 0.0f);
-            a.tangents = CurveTangentMode::Free;
+            curves::CurveKey a = Linear(0.0f, 0.0f);
+            a.tangents = curves::CurveTangentMode::Free;
             a.outSlope = 9.0f;
-            const Curve curve = Updated({ a, Linear(1.0f, 2.0f), Linear(3.0f, 0.0f) });
-            EXPECT_FLOAT_EQ(EvaluateCurve(curve, 0.0f), 0.0f);
-            EXPECT_FLOAT_EQ(EvaluateCurve(curve, 0.25f), 0.5f) << "the slope doesn't bend it";
-            EXPECT_FLOAT_EQ(EvaluateCurve(curve, 1.0f), 2.0f);
-            EXPECT_FLOAT_EQ(EvaluateCurve(curve, 2.0f), 1.0f);
-            EXPECT_FLOAT_EQ(EvaluateCurve(curve, 3.0f), 0.0f);
+            const curves::Curve curve = Updated({ a, Linear(1.0f, 2.0f), Linear(3.0f, 0.0f) });
+            EXPECT_FLOAT_EQ(curves::EvaluateCurve(curve, 0.0f), 0.0f);
+            EXPECT_FLOAT_EQ(curves::EvaluateCurve(curve, 0.25f), 0.5f) << "the slope doesn't bend it";
+            EXPECT_FLOAT_EQ(curves::EvaluateCurve(curve, 1.0f), 2.0f);
+            EXPECT_FLOAT_EQ(curves::EvaluateCurve(curve, 2.0f), 1.0f);
+            EXPECT_FLOAT_EQ(curves::EvaluateCurve(curve, 3.0f), 0.0f);
         }
 
         // Constant holds the key's value up to the next key: a step.
         TEST(Curve, ConstantStepsHold)
         {
-            CurveKey a = Key(0.0f, 1.0f);
-            a.interpolation = CurveInterpolation::Constant;
-            const Curve curve = Updated({ a, Key(1.0f, 3.0f), Key(2.0f, 5.0f) });
-            EXPECT_EQ(EvaluateCurve(curve, 0.5f), 1.0f);
-            EXPECT_EQ(EvaluateCurve(curve, 0.999f), 1.0f);
-            EXPECT_EQ(EvaluateCurve(curve, 1.0f), 3.0f);
-            EXPECT_GT(EvaluateCurve(curve, 1.5f), 3.0f) << "the next key's own interpolation after it";
+            curves::CurveKey a = Key(0.0f, 1.0f);
+            a.interpolation = curves::CurveInterpolation::Constant;
+            const curves::Curve curve = Updated({ a, Key(1.0f, 3.0f), Key(2.0f, 5.0f) });
+            EXPECT_EQ(curves::EvaluateCurve(curve, 0.5f), 1.0f);
+            EXPECT_EQ(curves::EvaluateCurve(curve, 0.999f), 1.0f);
+            EXPECT_EQ(curves::EvaluateCurve(curve, 1.0f), 3.0f);
+            EXPECT_GT(curves::EvaluateCurve(curve, 1.5f), 3.0f) << "the next key's own interpolation after it";
         }
 
         // Flat keys ease in and out: halfway at the middle, slow at the ends.
         TEST(Curve, FlatKeysEaseInAndOut)
         {
-            const Curve curve = Updated({ Key(0.0f, 0.0f, CurveTangentMode::Flat), Key(1.0f, 1.0f, CurveTangentMode::Flat) });
-            EXPECT_FLOAT_EQ(EvaluateCurve(curve, 0.5f), 0.5f);
-            EXPECT_NEAR(EvaluateCurve(curve, 0.25f), 0.15625f, 1e-5f);   // 3t^2 - 2t^3
-            EXPECT_LT(EvaluateCurve(curve, 0.1f), 0.1f);
+            const curves::Curve curve = Updated({ Key(0.0f, 0.0f, curves::CurveTangentMode::Flat), Key(1.0f, 1.0f, curves::CurveTangentMode::Flat) });
+            EXPECT_FLOAT_EQ(curves::EvaluateCurve(curve, 0.5f), 0.5f);
+            EXPECT_NEAR(curves::EvaluateCurve(curve, 0.25f), 0.15625f, 1e-5f);   // 3t^2 - 2t^3
+            EXPECT_LT(curves::EvaluateCurve(curve, 0.1f), 0.1f);
         }
 
         // Each slope sets its own side: a steep start, a level end.
         TEST(Curve, SlopesShapeTheSegment)
         {
-            CurveKey a = Key(0.0f, 0.0f, CurveTangentMode::Aligned);
+            curves::CurveKey a = Key(0.0f, 0.0f, curves::CurveTangentMode::Aligned);
             a.outSlope = 2.0f;
-            CurveKey b = Key(1.0f, 1.0f, CurveTangentMode::Aligned);
-            const Curve curve = Updated({ a, b });
-            EXPECT_NEAR(EvaluateCurve(curve, 0.5f), 0.75f, 1e-5f);   // h10 * 2 + h01 = 0.25 + 0.5
-            EXPECT_NEAR(EvaluateCurve(curve, 0.01f), 0.02f, 1e-3f);
+            curves::CurveKey b = Key(1.0f, 1.0f, curves::CurveTangentMode::Aligned);
+            const curves::Curve curve = Updated({ a, b });
+            EXPECT_NEAR(curves::EvaluateCurve(curve, 0.5f), 0.75f, 1e-5f);   // h10 * 2 + h01 = 0.25 + 0.5
+            EXPECT_NEAR(curves::EvaluateCurve(curve, 0.01f), 0.02f, 1e-3f);
         }
 
         TEST(Curve, WrapModes)
         {
-            Curve curve = Updated({ Linear(1.0f, 0.0f), Linear(2.0f, 1.0f) });
-            EXPECT_EQ(EvaluateCurve(curve, 0.0f), 0.0f) << "clamp before";
-            EXPECT_EQ(EvaluateCurve(curve, 5.0f), 1.0f) << "clamp after";
+            curves::Curve curve = Updated({ Linear(1.0f, 0.0f), Linear(2.0f, 1.0f) });
+            EXPECT_EQ(curves::EvaluateCurve(curve, 0.0f), 0.0f) << "clamp before";
+            EXPECT_EQ(curves::EvaluateCurve(curve, 5.0f), 1.0f) << "clamp after";
 
-            curve.preWrap = curve.postWrap = CurveWrapMode::Loop;
-            EXPECT_NEAR(EvaluateCurve(curve, 2.25f), 0.25f, 1e-5f);
-            EXPECT_NEAR(EvaluateCurve(curve, 3.75f), 0.75f, 1e-5f);
-            EXPECT_NEAR(EvaluateCurve(curve, 0.25f), 0.25f, 1e-5f);
-            EXPECT_NEAR(EvaluateCurve(curve, -0.5f), 0.5f, 1e-5f);
+            curve.preWrap = curve.postWrap = curves::CurveWrapMode::Loop;
+            EXPECT_NEAR(curves::EvaluateCurve(curve, 2.25f), 0.25f, 1e-5f);
+            EXPECT_NEAR(curves::EvaluateCurve(curve, 3.75f), 0.75f, 1e-5f);
+            EXPECT_NEAR(curves::EvaluateCurve(curve, 0.25f), 0.25f, 1e-5f);
+            EXPECT_NEAR(curves::EvaluateCurve(curve, -0.5f), 0.5f, 1e-5f);
 
-            curve.preWrap = curve.postWrap = CurveWrapMode::PingPong;
-            EXPECT_NEAR(EvaluateCurve(curve, 2.25f), 0.75f, 1e-5f) << "back down";
-            EXPECT_NEAR(EvaluateCurve(curve, 3.25f), 0.25f, 1e-5f) << "up again";
-            EXPECT_NEAR(EvaluateCurve(curve, 0.75f), 0.25f, 1e-5f) << "mirrored before";
-            EXPECT_NEAR(EvaluateCurve(curve, -0.25f), 0.75f, 1e-5f);
+            curve.preWrap = curve.postWrap = curves::CurveWrapMode::PingPong;
+            EXPECT_NEAR(curves::EvaluateCurve(curve, 2.25f), 0.75f, 1e-5f) << "back down";
+            EXPECT_NEAR(curves::EvaluateCurve(curve, 3.25f), 0.25f, 1e-5f) << "up again";
+            EXPECT_NEAR(curves::EvaluateCurve(curve, 0.75f), 0.25f, 1e-5f) << "mirrored before";
+            EXPECT_NEAR(curves::EvaluateCurve(curve, -0.25f), 0.75f, 1e-5f);
 
-            curve.postWrap = CurveWrapMode::Clamp;
-            curve.preWrap  = CurveWrapMode::Loop;
-            EXPECT_EQ(EvaluateCurve(curve, 9.0f), 1.0f) << "each end its own";
-            EXPECT_NEAR(EvaluateCurve(curve, 0.25f), 0.25f, 1e-5f);
+            curve.postWrap = curves::CurveWrapMode::Clamp;
+            curve.preWrap  = curves::CurveWrapMode::Loop;
+            EXPECT_EQ(curves::EvaluateCurve(curve, 9.0f), 1.0f) << "each end its own";
+            EXPECT_NEAR(curves::EvaluateCurve(curve, 0.25f), 0.25f, 1e-5f);
         }
 
         TEST(Curve, BadTimesCountAsZero)
         {
-            const Curve curve = Updated({ Linear(0.0f, 2.0f), Linear(1.0f, 4.0f) });
-            EXPECT_EQ(EvaluateCurve(curve, std::numeric_limits<float>::quiet_NaN()), 2.0f);
-            EXPECT_EQ(EvaluateCurve(curve, std::numeric_limits<float>::infinity()), 2.0f);
+            const curves::Curve curve = Updated({ Linear(0.0f, 2.0f), Linear(1.0f, 4.0f) });
+            EXPECT_EQ(curves::EvaluateCurve(curve, std::numeric_limits<float>::quiet_NaN()), 2.0f);
+            EXPECT_EQ(curves::EvaluateCurve(curve, std::numeric_limits<float>::infinity()), 2.0f);
         }
 
         // ---------------------------------------------------------------------
@@ -134,7 +135,7 @@ namespace tachyon
 
         TEST(Curve, AutoIsTheSlopeBetweenTheNeighbors)
         {
-            const Curve curve = Updated({ Key(0.0f, 0.0f), Key(1.0f, 1.0f), Key(3.0f, 5.0f) });
+            const curves::Curve curve = Updated({ Key(0.0f, 0.0f), Key(1.0f, 1.0f), Key(3.0f, 5.0f) });
             EXPECT_FLOAT_EQ(curve.keys[1].inSlope, 5.0f / 3.0f);
             EXPECT_FLOAT_EQ(curve.keys[1].outSlope, 5.0f / 3.0f);
             EXPECT_EQ(curve.keys[0].outSlope, 0.0f) << "an end key is level";
@@ -146,20 +147,20 @@ namespace tachyon
         TEST(Curve, AutoDoesntOvershoot)
         {
             // Lopsided, so the slope between the neighbors isn't level by itself.
-            const Curve peak = Updated({ Key(0.0f, 0.0f), Key(1.0f, 1.0f), Key(3.0f, 0.5f) });
+            const curves::Curve peak = Updated({ Key(0.0f, 0.0f), Key(1.0f, 1.0f), Key(3.0f, 0.5f) });
             EXPECT_EQ(peak.keys[1].outSlope, 0.0f);
-            const Curve trough = Updated({ Key(0.0f, 1.0f), Key(1.0f, 0.0f), Key(3.0f, 0.5f) });
+            const curves::Curve trough = Updated({ Key(0.0f, 1.0f), Key(1.0f, 0.0f), Key(3.0f, 0.5f) });
             EXPECT_EQ(trough.keys[1].inSlope, 0.0f);
 
             // Rising steeply then barely: the auto slope (5.05) is held to 3 x 0.1.
-            const Curve held = Updated({ Key(0.0f, 0.0f), Key(1.0f, 10.0f), Key(2.0f, 10.1f) });
+            const curves::Curve held = Updated({ Key(0.0f, 0.0f), Key(1.0f, 10.0f), Key(2.0f, 10.1f) });
             EXPECT_NEAR(held.keys[1].outSlope, 0.3f, 1e-5f);
             EXPECT_EQ(held.keys[1].inSlope, held.keys[1].outSlope);
             // Gently: the plain auto slope.
-            const Curve gentle = Updated({ Key(0.0f, 0.0f), Key(1.0f, 1.0f), Key(2.0f, 2.5f) });
+            const curves::Curve gentle = Updated({ Key(0.0f, 0.0f), Key(1.0f, 1.0f), Key(2.0f, 2.5f) });
             EXPECT_NEAR(gentle.keys[1].outSlope, 1.25f, 1e-5f);
             // Falling: held the same way.
-            const Curve falling = Updated({ Key(0.0f, 10.1f), Key(1.0f, 10.0f), Key(2.0f, 0.0f) });
+            const curves::Curve falling = Updated({ Key(0.0f, 10.1f), Key(1.0f, 10.0f), Key(2.0f, 0.0f) });
             EXPECT_NEAR(falling.keys[1].outSlope, -0.3f, 1e-5f);
         }
 
@@ -167,15 +168,15 @@ namespace tachyon
         // side's own.
         TEST(Curve, FlatAlignedAndFree)
         {
-            CurveKey flat = Key(1.0f, 1.0f, CurveTangentMode::Flat);
+            curves::CurveKey flat = Key(1.0f, 1.0f, curves::CurveTangentMode::Flat);
             flat.inSlope = 4.0f;
-            CurveKey aligned = Key(2.0f, 0.0f, CurveTangentMode::Aligned);
+            curves::CurveKey aligned = Key(2.0f, 0.0f, curves::CurveTangentMode::Aligned);
             aligned.inSlope = 1.0f;
             aligned.outSlope = -3.0f;
-            CurveKey free = Key(3.0f, 2.0f, CurveTangentMode::Free);
+            curves::CurveKey free = Key(3.0f, 2.0f, curves::CurveTangentMode::Free);
             free.inSlope = 7.0f;
             free.outSlope = -2.0f;
-            const Curve curve = Updated({ Key(0.0f, 0.0f), flat, aligned, free, Key(4.0f, 0.0f) });
+            const curves::Curve curve = Updated({ Key(0.0f, 0.0f), flat, aligned, free, Key(4.0f, 0.0f) });
             EXPECT_EQ(curve.keys[1].inSlope, 0.0f);
             EXPECT_EQ(curve.keys[1].outSlope, 0.0f);
             EXPECT_EQ(curve.keys[2].inSlope, -3.0f) << "one slope, the leaving one";
@@ -187,7 +188,7 @@ namespace tachyon
         TEST(Curve, MakeCurveSortsAndWorksOutTheSlopes)
         {
             const float2 points[] = { { 1.0f, 1.0f }, { 0.0f, 0.0f }, { 2.0f, 4.0f } };
-            const Curve curve = MakeCurve(points);
+            const curves::Curve curve = curves::MakeCurve(points);
             ASSERT_EQ(curve.keys.size(), 3u);
             EXPECT_EQ(curve.keys[0].time, 0.0f);
             EXPECT_EQ(curve.keys[2].time, 2.0f);
@@ -196,17 +197,17 @@ namespace tachyon
 
         TEST(Curve, ThePresets)
         {
-            const auto presets = DefaultCurvePresets();
+            const auto presets = curves::DefaultCurvePresets();
             ASSERT_EQ(presets.size(), 7u);
             EXPECT_EQ(presets[0].name, "Constant");
-            EXPECT_EQ(EvaluateCurve(presets[0].curve, 0.5f), 1.0f);
-            EXPECT_FLOAT_EQ(EvaluateCurve(presets[1].curve, 0.3f), 0.3f) << "linear";
-            EXPECT_FLOAT_EQ(EvaluateCurve(presets[2].curve, 0.3f), 0.7f) << "linear, falling";
-            EXPECT_LT(EvaluateCurve(presets[3].curve, 0.5f), 0.5f) << "ease in starts slow";
-            EXPECT_GT(EvaluateCurve(presets[4].curve, 0.5f), 0.5f) << "ease out starts fast";
-            EXPECT_FLOAT_EQ(EvaluateCurve(presets[5].curve, 0.5f), 0.5f);
-            EXPECT_FLOAT_EQ(EvaluateCurve(presets[6].curve, 0.25f), 1.0f - 0.15625f);
-            for (const CurvePreset& preset : presets)
+            EXPECT_EQ(curves::EvaluateCurve(presets[0].curve, 0.5f), 1.0f);
+            EXPECT_FLOAT_EQ(curves::EvaluateCurve(presets[1].curve, 0.3f), 0.3f) << "linear";
+            EXPECT_FLOAT_EQ(curves::EvaluateCurve(presets[2].curve, 0.3f), 0.7f) << "linear, falling";
+            EXPECT_LT(curves::EvaluateCurve(presets[3].curve, 0.5f), 0.5f) << "ease in starts slow";
+            EXPECT_GT(curves::EvaluateCurve(presets[4].curve, 0.5f), 0.5f) << "ease out starts fast";
+            EXPECT_FLOAT_EQ(curves::EvaluateCurve(presets[5].curve, 0.5f), 0.5f);
+            EXPECT_FLOAT_EQ(curves::EvaluateCurve(presets[6].curve, 0.25f), 1.0f - 0.15625f);
+            for (const curves::CurvePreset& preset : presets)
             {
                 EXPECT_EQ(preset.curve.keys.front().time, 0.0f) << preset.name;
                 EXPECT_EQ(preset.curve.keys.back().time, 1.0f) << preset.name;
@@ -220,20 +221,20 @@ namespace tachyon
         class CurveEdits : public ::testing::Test
         {
         protected:
-            CurveView view;
-            std::vector<CurveEdit> edits;
+            curves::CurveView view;
+            std::vector<curves::CurveEdit> edits;
             uint32_t nextID = 100;
 
             void SetUp() override
             {
-                view.channels = { CurveChannel{ .name = "R", .color = CurveChannelColor::Red,
-                                                .curve = Updated({ Key(0.0f, 0.0f, CurveTangentMode::Auto, 1),
-                                                                   Key(0.5f, 0.8f, CurveTangentMode::Auto, 2),
-                                                                   Key(1.0f, 1.0f, CurveTangentMode::Auto, 3) }) },
-                                  CurveChannel{ .name = "G", .color = CurveChannelColor::Green,
-                                                .curve = Updated({ Key(0.0f, 1.0f, CurveTangentMode::Auto, 4),
-                                                                   Key(1.0f, 0.0f, CurveTangentMode::Auto, 5) }) } };
-                view.onEdit = [this](const CurveEdit& edit) { edits.push_back(edit); };
+                view.channels = { curves::CurveChannel{ .name = "R", .color = curves::CurveChannelColor::Red,
+                                                .curve = Updated({ Key(0.0f, 0.0f, curves::CurveTangentMode::Auto, 1),
+                                                                   Key(0.5f, 0.8f, curves::CurveTangentMode::Auto, 2),
+                                                                   Key(1.0f, 1.0f, curves::CurveTangentMode::Auto, 3) }) },
+                                  curves::CurveChannel{ .name = "G", .color = curves::CurveChannelColor::Green,
+                                                .curve = Updated({ Key(0.0f, 1.0f, curves::CurveTangentMode::Auto, 4),
+                                                                   Key(1.0f, 0.0f, curves::CurveTangentMode::Auto, 5) }) } };
+                view.onEdit = [this](const curves::CurveEdit& edit) { edits.push_back(edit); };
             }
             ID Make() { return Id(nextID++); }
         };
@@ -241,10 +242,10 @@ namespace tachyon
         TEST_F(CurveEdits, AddingAKey)
         {
             const ID key = Make();
-            const CurveEdit add = AddCurveKeyEdit(view, 1, 0.25f, 0.6f, key);
+            const curves::CurveEdit add = curves::AddCurveKeyEdit(view, 1, 0.25f, 0.6f, key);
             ASSERT_EQ(add.changes.size(), 1u);
             EXPECT_EQ(add.changes[0].channel, 1);
-            CommitCurveEdit(view, add);
+            curves::CommitCurveEdit(view, add);
             ASSERT_EQ(edits.size(), 1u);
             EXPECT_EQ(view.revision, 1u);
             const auto& keys = view.channels[1].curve.keys;
@@ -252,72 +253,72 @@ namespace tachyon
             EXPECT_EQ(keys[1].stableID, key) << "in time order";
             EXPECT_EQ(keys[1].value, 0.6f);
 
-            ApplyCurveEdit(view, add, /*undo*/ true);
+            curves::ApplyCurveEdit(view, add, /*undo*/ true);
             EXPECT_EQ(view.channels[1].curve.keys.size(), 2u);
-            ApplyCurveEdit(view, add);
+            curves::ApplyCurveEdit(view, add);
             EXPECT_EQ(view.channels[1].curve.keys.size(), 3u);
 
-            EXPECT_TRUE(AddCurveKeyEdit(view, 1, 0.25f + 1e-6f, 0.1f, Make()).empty()) << "one there already";
-            EXPECT_TRUE(AddCurveKeyEdit(view, 5, 0.3f, 0.1f, Make()).empty());
-            EXPECT_TRUE(AddCurveKeyEdit(view, -1, 0.3f, 0.1f, Make()).empty());
+            EXPECT_TRUE(curves::AddCurveKeyEdit(view, 1, 0.25f + 1e-6f, 0.1f, Make()).empty()) << "one there already";
+            EXPECT_TRUE(curves::AddCurveKeyEdit(view, 5, 0.3f, 0.1f, Make()).empty());
+            EXPECT_TRUE(curves::AddCurveKeyEdit(view, -1, 0.3f, 0.1f, Make()).empty());
             view.channels[0].visible = false;
-            EXPECT_TRUE(AddCurveKeyEdit(view, 0, 0.3f, 0.1f, Make()).empty()) << "a hidden channel";
+            EXPECT_TRUE(curves::AddCurveKeyEdit(view, 0, 0.3f, 0.1f, Make()).empty()) << "a hidden channel";
         }
 
         // A key is kept in the range's time; in its values too with clampValues.
         TEST_F(CurveEdits, AddedKeysStayInTheRange)
         {
-            EXPECT_TRUE(AddCurveKeyEdit(view, 1, 3.0f, 5.0f, Make()).empty()) << "held to 1, where there's a key";
-            EXPECT_EQ(AddCurveKeyEdit(view, 1, 0.75f, 5.0f, Make()).changes[0].to.keys[1].value, 5.0f) << "values free";
+            EXPECT_TRUE(curves::AddCurveKeyEdit(view, 1, 3.0f, 5.0f, Make()).empty()) << "held to 1, where there's a key";
+            EXPECT_EQ(curves::AddCurveKeyEdit(view, 1, 0.75f, 5.0f, Make()).changes[0].to.keys[1].value, 5.0f) << "values free";
             view.clampValues = true;
-            EXPECT_EQ(AddCurveKeyEdit(view, 1, 0.75f, 5.0f, Make()).changes[0].to.keys[1].value, 1.0f);
-            EXPECT_EQ(AddCurveKeyEdit(view, 1, 0.75f, -5.0f, Make()).changes[0].to.keys[1].value, 0.0f);
+            EXPECT_EQ(curves::AddCurveKeyEdit(view, 1, 0.75f, 5.0f, Make()).changes[0].to.keys[1].value, 1.0f);
+            EXPECT_EQ(curves::AddCurveKeyEdit(view, 1, 0.75f, -5.0f, Make()).changes[0].to.keys[1].value, 0.0f);
             view.range = { -2.0f, 2.0f, -1.0f, 3.0f };
-            EXPECT_EQ(AddCurveKeyEdit(view, 1, -3.0f, 0.5f, Make()).changes[0].to.keys.front().time, -2.0f);
-            EXPECT_EQ(AddCurveKeyEdit(view, 1, 3.0f, 0.5f, Make()).changes[0].to.keys.back().time, 2.0f);
-            EXPECT_EQ(AddCurveKeyEdit(view, 1, 0.25f, 5.0f, Make()).changes[0].to.keys[1].value, 3.0f);
+            EXPECT_EQ(curves::AddCurveKeyEdit(view, 1, -3.0f, 0.5f, Make()).changes[0].to.keys.front().time, -2.0f);
+            EXPECT_EQ(curves::AddCurveKeyEdit(view, 1, 3.0f, 0.5f, Make()).changes[0].to.keys.back().time, 2.0f);
+            EXPECT_EQ(curves::AddCurveKeyEdit(view, 1, 0.25f, 5.0f, Make()).changes[0].to.keys[1].value, 3.0f);
         }
 
         // With fps set, an added key lands on the frame nearest.
         TEST_F(CurveEdits, AddedKeysLandOnFrames)
         {
             view.fps = 10.0f;
-            EXPECT_FLOAT_EQ(AddCurveKeyEdit(view, 1, 0.43f, 0.5f, Make()).changes[0].to.keys[1].time, 0.4f);
-            EXPECT_FLOAT_EQ(SnapToFrame(view, 0.46f), 0.5f);
-            EXPECT_TRUE(AddCurveKeyEdit(view, 1, 0.04f, 0.5f, Make()).empty()) << "frame 0, where there's a key";
+            EXPECT_FLOAT_EQ(curves::AddCurveKeyEdit(view, 1, 0.43f, 0.5f, Make()).changes[0].to.keys[1].time, 0.4f);
+            EXPECT_FLOAT_EQ(curves::SnapToFrame(view, 0.46f), 0.5f);
+            EXPECT_TRUE(curves::AddCurveKeyEdit(view, 1, 0.04f, 0.5f, Make()).empty()) << "frame 0, where there's a key";
             view.fps = 0.0f;
-            EXPECT_EQ(SnapToFrame(view, 0.46f), 0.46f);
+            EXPECT_EQ(curves::SnapToFrame(view, 0.46f), 0.46f);
         }
 
         // The selected keys go from every channel; what's gone isn't selected any more.
         TEST_F(CurveEdits, DeletingTheSelectedKeys)
         {
             view.selectedKeys = { Id(2), Id(5) };
-            const CurveEdit edit = DeleteSelectedCurveKeysEdit(view);
+            const curves::CurveEdit edit = curves::DeleteSelectedCurveKeysEdit(view);
             ASSERT_EQ(edit.changes.size(), 2u);
-            CommitCurveEdit(view, edit);
+            curves::CommitCurveEdit(view, edit);
             EXPECT_EQ(view.channels[0].curve.keys.size(), 2u);
             EXPECT_EQ(view.channels[1].curve.keys.size(), 1u);
             EXPECT_TRUE(view.selectedKeys.empty());
-            ApplyCurveEdit(view, edit, true);
+            curves::ApplyCurveEdit(view, edit, true);
             EXPECT_EQ(view.channels[0].curve.keys.size(), 3u);
-            EXPECT_TRUE(DeleteSelectedCurveKeysEdit(view).empty()) << "nothing selected";
+            EXPECT_TRUE(curves::DeleteSelectedCurveKeysEdit(view).empty()) << "nothing selected";
         }
 
         TEST_F(CurveEdits, TangentModes)
         {
             view.selectedKeys = { Id(2) };
-            CommitCurveEdit(view, SetCurveTangentModeEdit(view, CurveTangentMode::Flat));
-            EXPECT_EQ(view.channels[0].curve.keys[1].tangents, CurveTangentMode::Flat);
+            curves::CommitCurveEdit(view, curves::SetCurveTangentModeEdit(view, curves::CurveTangentMode::Flat));
+            EXPECT_EQ(view.channels[0].curve.keys[1].tangents, curves::CurveTangentMode::Flat);
             EXPECT_EQ(view.channels[0].curve.keys[1].outSlope, 0.0f);
-            EXPECT_EQ(view.channels[0].curve.keys[0].tangents, CurveTangentMode::Auto) << "only the selected";
-            EXPECT_TRUE(SetCurveTangentModeEdit(view, CurveTangentMode::Flat).empty()) << "already";
+            EXPECT_EQ(view.channels[0].curve.keys[0].tangents, curves::CurveTangentMode::Auto) << "only the selected";
+            EXPECT_TRUE(curves::SetCurveTangentModeEdit(view, curves::CurveTangentMode::Flat).empty()) << "already";
 
             // Free from another mode: each side keeps the slope it had.
-            CommitCurveEdit(view, SetCurveTangentModeEdit(view, CurveTangentMode::Auto));
+            curves::CommitCurveEdit(view, curves::SetCurveTangentModeEdit(view, curves::CurveTangentMode::Auto));
             const float slope = view.channels[0].curve.keys[1].outSlope;
-            CommitCurveEdit(view, SetCurveTangentModeEdit(view, CurveTangentMode::Free));
-            EXPECT_EQ(view.channels[0].curve.keys[1].tangents, CurveTangentMode::Free);
+            curves::CommitCurveEdit(view, curves::SetCurveTangentModeEdit(view, curves::CurveTangentMode::Free));
+            EXPECT_EQ(view.channels[0].curve.keys[1].tangents, curves::CurveTangentMode::Free);
             EXPECT_EQ(view.channels[0].curve.keys[1].inSlope, slope);
             EXPECT_EQ(view.channels[0].curve.keys[1].outSlope, slope);
         }
@@ -326,26 +327,26 @@ namespace tachyon
         TEST_F(CurveEdits, Interpolation)
         {
             view.selectedKeys = { Id(1), Id(4) };
-            CommitCurveEdit(view, SetCurveInterpolationEdit(view, CurveInterpolation::Constant));
-            EXPECT_EQ(view.channels[0].curve.keys[0].interpolation, CurveInterpolation::Constant);
-            EXPECT_EQ(view.channels[1].curve.keys[0].interpolation, CurveInterpolation::Constant) << "on every channel";
-            EXPECT_EQ(view.channels[0].curve.keys[1].interpolation, CurveInterpolation::Bezier) << "only the selected";
-            EXPECT_EQ(EvaluateCurve(view.channels[0].curve, 0.4f), 0.0f) << "a step";
-            EXPECT_TRUE(SetCurveInterpolationEdit(view, CurveInterpolation::Constant).empty()) << "already";
+            curves::CommitCurveEdit(view, curves::SetCurveInterpolationEdit(view, curves::CurveInterpolation::Constant));
+            EXPECT_EQ(view.channels[0].curve.keys[0].interpolation, curves::CurveInterpolation::Constant);
+            EXPECT_EQ(view.channels[1].curve.keys[0].interpolation, curves::CurveInterpolation::Constant) << "on every channel";
+            EXPECT_EQ(view.channels[0].curve.keys[1].interpolation, curves::CurveInterpolation::Bezier) << "only the selected";
+            EXPECT_EQ(curves::EvaluateCurve(view.channels[0].curve, 0.4f), 0.0f) << "a step";
+            EXPECT_TRUE(curves::SetCurveInterpolationEdit(view, curves::CurveInterpolation::Constant).empty()) << "already";
             ASSERT_EQ(edits.size(), 1u);
-            ApplyCurveEdit(view, edits[0], /*undo*/ true);
-            EXPECT_EQ(view.channels[0].curve.keys[0].interpolation, CurveInterpolation::Bezier);
+            curves::ApplyCurveEdit(view, edits[0], /*undo*/ true);
+            EXPECT_EQ(view.channels[0].curve.keys[0].interpolation, curves::CurveInterpolation::Bezier);
         }
 
         // A preset is stretched over the range, its slopes with it, with new keys.
         TEST_F(CurveEdits, APresetStretchedOverTheRange)
         {
             view.range = { 0.0f, 2.0f, 10.0f, 14.0f };
-            view.channels[1].curve.postWrap = CurveWrapMode::Loop;
-            const CurvePreset& easeOut = DefaultCurvePresets()[4];
-            const CurveEdit edit = ApplyCurvePresetEdit(view, 1, easeOut, [this] { return Make(); });
+            view.channels[1].curve.postWrap = curves::CurveWrapMode::Loop;
+            const curves::CurvePreset& easeOut = curves::DefaultCurvePresets()[4];
+            const curves::CurveEdit edit = curves::ApplyCurvePresetEdit(view, 1, easeOut, [this] { return Make(); });
             ASSERT_EQ(edit.changes.size(), 1u);
-            const Curve& to = edit.changes[0].to;
+            const curves::Curve& to = edit.changes[0].to;
             ASSERT_EQ(to.keys.size(), 2u);
             EXPECT_EQ(to.keys[0].time, 0.0f);
             EXPECT_EQ(to.keys[1].time, 2.0f);
@@ -354,23 +355,23 @@ namespace tachyon
             EXPECT_FLOAT_EQ(to.keys[0].outSlope, 2.0f * 4.0f / 2.0f) << "the slope stretched too";
             EXPECT_EQ(to.keys[0].stableID, Id(100));
             EXPECT_EQ(to.keys[1].stableID, Id(101));
-            EXPECT_EQ(to.postWrap, CurveWrapMode::Loop) << "the wrap modes stay";
-            EXPECT_TRUE(ApplyCurvePresetEdit(view, 7, easeOut, [this] { return Make(); }).empty());
+            EXPECT_EQ(to.postWrap, curves::CurveWrapMode::Loop) << "the wrap modes stay";
+            EXPECT_TRUE(curves::ApplyCurvePresetEdit(view, 7, easeOut, [this] { return Make(); }).empty());
         }
 
         TEST_F(CurveEdits, WrapModes)
         {
-            CommitCurveEdit(view, SetCurveWrapEdit(view, 0, CurveWrapMode::PingPong, CurveWrapMode::Loop));
-            EXPECT_EQ(view.channels[0].curve.preWrap, CurveWrapMode::PingPong);
-            EXPECT_EQ(view.channels[0].curve.postWrap, CurveWrapMode::Loop);
-            EXPECT_EQ(view.channels[1].curve.preWrap, CurveWrapMode::Clamp);
-            EXPECT_TRUE(SetCurveWrapEdit(view, 0, CurveWrapMode::PingPong, CurveWrapMode::Loop).empty());
-            EXPECT_TRUE(SetCurveWrapEdit(view, 2, CurveWrapMode::Loop, CurveWrapMode::Loop).empty());
+            curves::CommitCurveEdit(view, curves::SetCurveWrapEdit(view, 0, curves::CurveWrapMode::PingPong, curves::CurveWrapMode::Loop));
+            EXPECT_EQ(view.channels[0].curve.preWrap, curves::CurveWrapMode::PingPong);
+            EXPECT_EQ(view.channels[0].curve.postWrap, curves::CurveWrapMode::Loop);
+            EXPECT_EQ(view.channels[1].curve.preWrap, curves::CurveWrapMode::Clamp);
+            EXPECT_TRUE(curves::SetCurveWrapEdit(view, 0, curves::CurveWrapMode::PingPong, curves::CurveWrapMode::Loop).empty());
+            EXPECT_TRUE(curves::SetCurveWrapEdit(view, 2, curves::CurveWrapMode::Loop, curves::CurveWrapMode::Loop).empty());
         }
 
         TEST_F(CurveEdits, AnEmptyEditIsntCommitted)
         {
-            CommitCurveEdit(view, CurveEdit{});
+            curves::CommitCurveEdit(view, curves::CurveEdit{});
             EXPECT_TRUE(edits.empty());
             EXPECT_EQ(view.revision, 0u);
         }
