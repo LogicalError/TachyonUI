@@ -1198,7 +1198,9 @@ namespace tachyon
                                        WindowFlags::DefaultFlags | WindowFlags::PopupMenu, mainId);
             manager->EndFrame();
             if (!shown)
+            {
                 EXPECT_TRUE(manager->IsFading()) << "frame " << frame << ": hidden, waiting to show";
+            }
         }
         EXPECT_TRUE(shown);
         EXPECT_FALSE(manager->IsFading()) << "shown: nothing waits";

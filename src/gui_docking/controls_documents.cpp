@@ -455,7 +455,7 @@ namespace tachyon::docking
         const DocumentMove move = *context.documentMove;
         context.documentMove.reset();
         // Both sets were built last frame, so they're still there.
-        auto built = [&app, &context](const DocumentSet* set)
+        auto built = [&context](const DocumentSet* set)
             { return std::find(context.documentSetsThisFrame.begin(), context.documentSetsThisFrame.end(), set) != context.documentSetsThisFrame.end(); };
         if (!built(move.source) || (move.target && !built(move.target)) || (!move.target && !move.source->onTearOff))
             return;

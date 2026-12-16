@@ -409,8 +409,8 @@ namespace tachyon::color
         SetColorStyle(app.styleManager, ge.stopHaloColor, app.theme.GetColor("--accent-soft", color4f{ 0.42f, 0.61f, 1.0f, 0.16f }));
 
         const ColorSwatchLook look = SwatchLook(app, context);
-        const auto requestClose = [&context, &app](GradientEditorState::CloseRequest request) {
-            return [&app, request, &context]() { context.gradientEditor.closeRequest = request; };
+        const auto requestClose = [&context](GradientEditorState::CloseRequest request) {
+            return [request, &context]() { context.gradientEditor.closeRequest = request; };
         };
 
         // ---- Header ----
@@ -435,7 +435,7 @@ namespace tachyon::color
                 SetGradientPreviewStyle(app.styleManager, style, preset);
                 const bool current = SameAsPreset(g, preset);
                 const ElementRef ref = app.RegisterControl(Element{ .id = id,
-                    .eventHandler = app.MakeButtonHandler([&context, &app, preset]() {
+                    .eventHandler = app.MakeButtonHandler([&context, preset]() {
                         auto& ge = context.gradientEditor;
                         const ColorSpace space = ge.workingCopy.colorSpace;
                         ge.workingCopy = preset;
@@ -476,7 +476,7 @@ namespace tachyon::color
 
             Element spacer{ .id = app.idManager.AllocateDynamicID("ge_presets_spacer"), .styleRef = app.theme.emptyHorzStyleRef, .flags = ElementFlags::NoInput };
             app.RegisterElement(std::move(spacer), LayoutOverride{}.FlexGrow(1));
-            app.Button(app.idManager.AllocateDynamicID("ge_save_preset"), { app.theme.addIcon, "Save preset" }, [&context, &app]() {
+            app.Button(app.idManager.AllocateDynamicID("ge_save_preset"), { app.theme.addIcon, "Save preset" }, [&context]() {
                 auto& ge = context.gradientEditor;
                 ge.savedPresets.push_back(ge.workingCopy);
             }, app.theme.dialogSmallButtonStyleRef);
@@ -679,12 +679,12 @@ namespace tachyon::color
             char count[32];
             std::snprintf(count, sizeof(count), "%d / %d", ge.selectedStop + 1, int(g.stops.size()));
             app.Text(app.idManager.AllocateDynamicID("ge_stop_count"), count, styles.gradientEditorCountStyleRef, LayoutOverride{}.FlexGrow(1));
-            app.Button(app.idManager.AllocateDynamicID("ge_prev"), app.theme.chevronLeftIcon, [&context, &app]() {
+            app.Button(app.idManager.AllocateDynamicID("ge_prev"), app.theme.chevronLeftIcon, [&context]() {
                 auto& ge = context.gradientEditor;
                 ge.selectedStop = std::max(0, ge.selectedStop - 1);
             }, app.theme.dialogIconButtonStyleRef);
             app.SetTooltip("Previous stop");
-            app.Button(app.idManager.AllocateDynamicID("ge_next"), app.theme.treeArrowRight, [&context, &app]() {
+            app.Button(app.idManager.AllocateDynamicID("ge_next"), app.theme.treeArrowRight, [&context]() {
                 auto& ge = context.gradientEditor;
                 ge.selectedStop = std::min(int(ge.workingCopy.stops.size()) - 1, ge.selectedStop + 1);
             }, app.theme.dialogIconButtonStyleRef);
@@ -711,7 +711,7 @@ namespace tachyon::color
             }
             app.Text(app.idManager.AllocateDynamicID("ge_location_unit"), "%", styles.gradientEditorLocationUnitStyleRef);
             app.EndFieldBox();
-            app.Button(app.idManager.AllocateDynamicID("ge_duplicate"), app.theme.duplicateIcon, [&context, &app]() {
+            app.Button(app.idManager.AllocateDynamicID("ge_duplicate"), app.theme.duplicateIcon, [&context]() {
                 auto& ge = context.gradientEditor;
                 auto& g = ge.workingCopy;
                 const int count = int(g.stops.size());
@@ -724,7 +724,7 @@ namespace tachyon::color
                 ge.selectedStop = SortStops(g, int(g.stops.size()) - 1);
             }, app.theme.dialogSquareButtonStyleRef);
             app.SetTooltip("Duplicate the stop");
-            app.Button(app.idManager.AllocateDynamicID("ge_delete"), app.theme.deleteIcon, [&context, &app]() {
+            app.Button(app.idManager.AllocateDynamicID("ge_delete"), app.theme.deleteIcon, [&context]() {
                 auto& ge = context.gradientEditor;
                 RemoveStop(ge.workingCopy, ge.selectedStop);
                 ge.selectedStop = std::min(ge.selectedStop, int(ge.workingCopy.stops.size()) - 1);
@@ -767,7 +767,7 @@ namespace tachyon::color
                 const bool active = (g.colorSpace == tab.space);
                 if (active) app.guiStateManager.Construction().PushSelected();
                 const ColorSpace target = tab.space;
-                app.Button(tab.label, [&app, target, &context]() { context.gradientEditor.workingCopy.colorSpace = target; });
+                app.Button(tab.label, [target, &context]() { context.gradientEditor.workingCopy.colorSpace = target; });
                 if (active) app.guiStateManager.Construction().PopSelected();
             }
             app.EndButtonGroup();
@@ -776,7 +776,7 @@ namespace tachyon::color
 
         // Reverse, distribute evenly.
         app.BeginHorizontal(app.idManager.AllocateDynamicID("ge_actions"), styles.gradientEditorActionsStyleRef, LayoutOverride{}.NoShrink());
-        app.Button(app.idManager.AllocateDynamicID("ge_reverse"), { app.theme.reverseIcon, "Reverse" }, [&context, &app]() {
+        app.Button(app.idManager.AllocateDynamicID("ge_reverse"), { app.theme.reverseIcon, "Reverse" }, [&context]() {
             auto& ge = context.gradientEditor;
             auto& g = ge.workingCopy;
             const int count = int(g.stops.size());
@@ -791,7 +791,7 @@ namespace tachyon::color
                 g.stops[size_t(i)].interpolation = i + 1 < count ? blends[size_t(count - 2 - i)] : StopInterpolation::Linear;
             ge.selectedStop = count - 1 - ge.selectedStop;
         }, app.theme.dialogSmallButtonStyleRef);
-        app.Button(app.idManager.AllocateDynamicID("ge_distribute"), { app.theme.distributeIcon, "Distribute evenly" }, [&context, &app]() {
+        app.Button(app.idManager.AllocateDynamicID("ge_distribute"), { app.theme.distributeIcon, "Distribute evenly" }, [&context]() {
             auto& g = context.gradientEditor.workingCopy;
             const int count = int(g.stops.size());
             for (int i = 0; i < count; i++)
@@ -823,7 +823,7 @@ namespace tachyon::color
                 const bool sel = (i == ge.selectedStop);
                 if (sel) app.guiStateManager.Construction().PushSelected();
                 app.RegisterElement(Element{ .id = rowID,
-                    .eventHandler = app.MakeButtonHandler([&app, i, &context]() { context.gradientEditor.selectedStop = i; }),
+                    .eventHandler = app.MakeButtonHandler([i, &context]() { context.gradientEditor.selectedStop = i; }),
                     .styleRef = styles.gradientEditorTableRowStyleRef, .state = app.guiStateManager.GetCurrentState(rowID) },
                     LayoutOverride{}.NoShrink());
                 VERIFY(app.elementStorage.BeginChildren());

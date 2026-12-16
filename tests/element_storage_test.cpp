@@ -945,7 +945,9 @@ namespace tachyon
             for (uint64_t id : ids)
             {
                 if (opened > 0)
+                {
                     ASSERT_TRUE(storage.BeginChildren() == ElementStorageResult::Success);
+                }
                 Put(id);
                 ++opened;
             }

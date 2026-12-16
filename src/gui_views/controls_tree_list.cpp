@@ -243,7 +243,7 @@ namespace tachyon::views
         // Escape cancels the rename; everything else goes to the text box handler.
         tachyon::EventHandler textHandler = MakeTextBoxHandler(app.guiStateManager);
         tachyon::EventHandler editHandler =
-            [&context, &app, inner = std::move(textHandler)](tachyon::ElementEvent&& event) -> bool
+            [&context, inner = std::move(textHandler)](tachyon::ElementEvent&& event) -> bool
             {
                 if (event.type == tachyon::EventType::KeyDown &&
                     event.state.lastKey == tachyon::KeyCode::Escape)

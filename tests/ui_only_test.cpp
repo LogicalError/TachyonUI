@@ -55,7 +55,9 @@ namespace
         const Result<void> result = app.Initialize();
         EXPECT_FALSE(result);
         if (!result)
+        {
             EXPECT_NE(result.GetError().message.find("gui_backend_default"), std::string::npos) << result.GetError().message;
+        }
         app.Cleanup();
     }
 

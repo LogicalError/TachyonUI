@@ -390,8 +390,8 @@ namespace tachyon::color
                                                         std::clamp(cp.originalColor.b, 0.f, 1.f), cp.originalColor.a });
 
         const ColorSwatchLook look = SwatchLook(app, context);
-        const auto requestClose = [&context, &app](ColorPickerState::CloseRequest request) {
-            return [&app, request, &context]() { context.picker.closeRequest = request; };
+        const auto requestClose = [&context](ColorPickerState::CloseRequest request) {
+            return [request, &context]() { context.picker.closeRequest = request; };
         };
 
         // ---- Header: title and close ----
@@ -488,7 +488,7 @@ namespace tachyon::color
                 .styleRef = styles.colorPickerSquareStyleRef },
                 LayoutOverride{});
             VERIFY(app.elementStorage.AddCustomDraw(squareRef,
-                [&app, quad = cp.svQuadColor, white = cp.whiteColor, outline = cp.outlineColor, squareX, squareY,
+                [quad = cp.svQuadColor, white = cp.whiteColor, outline = cp.outlineColor, squareX, squareY,
                  radius = float(app.styleManager.Px(6)), ring = float(app.styleManager.Px(6)), width = float(app.styleManager.Px(2)), edge = float(app.styleManager.Px(1))]
                 (CustomDrawContext& ctx)
                 {
@@ -544,7 +544,7 @@ namespace tachyon::color
                 Element preview{ .id = previewID, .styleRef = styles.colorPickerPreviewStyleRef, .flags = ElementFlags::NoInput };
                 const ElementRef previewRef = app.RegisterElement(std::move(preview), LayoutOverride{}.FlexGrow(1));
                 VERIFY(app.elementStorage.AddCustomDraw(previewRef,
-                    [&app, look, newColor = cp.newColor, original = cp.originalStyle, radius = float(app.styleManager.Px(5))](CustomDrawContext& ctx)
+                    [look, newColor = cp.newColor, original = cp.originalStyle, radius = float(app.styleManager.Px(5))](CustomDrawContext& ctx)
                     {
                         const IntRect r = ctx.ElementInnerRect();
                         ColorSwatchLook preview = look;
@@ -576,7 +576,7 @@ namespace tachyon::color
                     const bool active = (tab.space == ColorSpace::sRGB) ? rgb : (cp.activeSpace == tab.space);
                     if (active) app.guiStateManager.Construction().PushSelected();
                     const ColorSpace target = tab.space;
-                    app.Button(tab.label, [&context, &app, target, rgb]() {
+                    app.Button(tab.label, [&context, target, rgb]() {
                         auto& cp = context.picker;
                         if (target != ColorSpace::sRGB || !rgb)   // RGB keeps its Linear choice
                             cp.activeSpace = target;
@@ -754,7 +754,7 @@ namespace tachyon::color
                         }
                     };
                     app.RegisterControl(Element{ .id = app.idManager.AllocateDynamicID("cp_eyedropper"),
-                        .eventHandler = [&context, &app, pick](ElementEvent&& event) -> bool
+                        .eventHandler = [&context, pick](ElementEvent&& event) -> bool
                         {
                             auto& state = context.picker;
                             switch (event.type)
@@ -799,7 +799,7 @@ namespace tachyon::color
                 if (!allowHDR) app.guiStateManager.Construction().PopDisabled();
                 app.SetTooltip(allowHDR ? "Brightness over 1" : "This color has no HDR range");
                 const bool linear = (cp.activeSpace == ColorSpace::LinearRGB);
-                app.Checkbox(app.idManager.AllocateDynamicID("cp_linear"), linear, "Linear", [&context, &app](bool on) {
+                app.Checkbox(app.idManager.AllocateDynamicID("cp_linear"), linear, "Linear", [&context](bool on) {
                     context.picker.activeSpace = on ? ColorSpace::LinearRGB : ColorSpace::sRGB;
                 });
                 app.SetTooltip("Edit the RGB channels in linear light");
@@ -813,7 +813,7 @@ namespace tachyon::color
         app.BeginVertical(app.idManager.AllocateDynamicID("cp_swatches"), styles.colorPickerSwatchesStyleRef, LayoutOverride{}.NoShrink());
         {
             const color4f current{ curR, curG, curB, cp.a };
-            auto pick = [&context, &app](const color4f& c) {
+            auto pick = [&context](const color4f& c) {
                 auto& cp = context.picker;
                 ColorConvert::RGBtoHSV(std::clamp(c.r, 0.f, 1.f), std::clamp(c.g, 0.f, 1.f), std::clamp(c.b, 0.f, 1.f), cp.h, cp.s, cp.v);
                 cp.a = c.a;
@@ -866,7 +866,7 @@ namespace tachyon::color
             {
                 // Left-click picks it, right-click removes it.
                 swatch(app.idManager.GetSubID(swatchRange, uint32_t(i)), palette[size_t(i)].color, false,
-                    [&context, &app, i, pick](ElementEvent&& event) -> bool {
+                    [&context, i, pick](ElementEvent&& event) -> bool {
                         if (event.type != EventType::MouseDown) return false;
                         auto& palette = context.picker.palette;
                         if (i >= int(palette.size())) return false;
@@ -876,7 +876,7 @@ namespace tachyon::color
                     });
                 app.SetTooltip("Click to use, right-click to remove");
             }
-            app.Button(app.idManager.AllocateDynamicID("color_picker_add_swatch"), app.theme.addIcon, [&context, &app]() {
+            app.Button(app.idManager.AllocateDynamicID("color_picker_add_swatch"), app.theme.addIcon, [&context]() {
                 auto& cp = context.picker;
                 auto [r, g, b] = ColorConvert::HSVtoRGB(cp.h, cp.s, cp.v);
                 const color4f c{ r, g, b, cp.a };
@@ -911,7 +911,7 @@ namespace tachyon::color
             app.Text(app.idManager.AllocateDynamicID("cp_status"), allowHDR ? "HDR \xC2\xB7 float \xC2\xB7" : "sRGB \xC2\xB7 8-bit \xC2\xB7",
                  app.theme.dialogStatusStyleRef);
             app.Button(app.idManager.AllocateDynamicID("cp_range"), cp.byteRange ? "0\xE2\x80\x93" "255" : "0\xE2\x80\x93" "1",
-                   [&app, &context]() { auto& cp = context.picker; cp.byteRange = !cp.byteRange; },
+                   [&context]() { auto& cp = context.picker; cp.byteRange = !cp.byteRange; },
                    styles.colorPickerRangeStyleRef);
             app.SetTooltip("Show the values 0-255 or 0-1");
             app.EndHorizontal();

@@ -358,7 +358,7 @@ namespace tachyon::curves
                 if (view.data.handles[h].color.a > 0.0f)
                     handleFills[h] = app.AppColorStyle(app.idManager.GetSubID(fillsID, uint32_t(h)), view.data.handles[h].color);
         }
-        VERIFY(app.elementStorage.AddCustomDraw(plotRef, [=, &app, handleFills = std::move(handleFills), &styles](CustomDrawContext& ctx)
+        VERIFY(app.elementStorage.AddCustomDraw(plotRef, [=, handleFills = std::move(handleFills), &styles](CustomDrawContext& ctx)
         {
             const IntRect inner = ctx.ElementInnerRect();
             const PlotGrid::Frame f = FrameOf(v, inner);
