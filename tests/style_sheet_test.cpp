@@ -760,8 +760,10 @@ namespace tachyon
 
                 const color4b selected = style->states[ElementState::Selected].backgroundColor.GetFirstColor();
                 if (selected.a != 0)
+                {
                     EXPECT_EQ(style->states[ElementState::Selected | ElementState::Hover].backgroundColor.GetFirstColor(), selected)
                         << palette << " ." << name << ": a hovered selected row keeps the selection's color";
+                }
             }
         }
     }

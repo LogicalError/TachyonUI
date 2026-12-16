@@ -154,7 +154,7 @@ namespace tachyon
     inline float IntersectPlane(const Ray& ray, float3 point, float3 normal)
     {
         const float denom = Dot(ray.direction, normal);
-        if (std::fabs(denom) < 1e-6f)
+        if (denom > -1e-6f && denom < 1e-6f)
             return std::nanf("");
         return Dot(point - ray.origin, normal) / denom;
     }
@@ -166,7 +166,7 @@ namespace tachyon
         const float3 w = point - ray.origin;
         const float b = Dot(direction, ray.direction);
         const float denom = 1.0f - b * b;
-        if (std::fabs(denom) < 1e-6f)
+        if (denom > -1e-6f && denom < 1e-6f)
             return std::nanf("");
         return (b * Dot(ray.direction, w) - Dot(direction, w)) / denom;
     }

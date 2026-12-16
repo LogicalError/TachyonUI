@@ -339,8 +339,10 @@ namespace tachyon
                 const float start = float(n) * 0.005f;
                 EXPECT_EQ(transitions.IsRunning(element(n)), 0.071f - start < kHoverIn) << n;
                 if (transitions.IsRunning(element(n)))
+                {
                     EXPECT_NEAR(Amount(transitions.Resolve(element(n), kBox, ElementState::Hover, 0.071f), ElementState::Hover),
                                 Easing::EaseOut((0.071f - start) / kHoverIn), 1e-4f) << n;
+                }
             }
         }
 

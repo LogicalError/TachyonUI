@@ -793,16 +793,6 @@ namespace tachyon
 
     void GUITheme::ComputeRowMetrics(StyleManager& styleManager, ITextSystem& textSystem)
     {
-        // "Mg" (ascender + descender) in `style`, with its padding and border.
-        auto measure = [&](StyleRef style) -> int32_t {
-            const TextID probeID = textSystem.RegisterText(
-                ID::Invalid(), "Mg", style, ElementState::None);
-            const auto m = textSystem.GetTextMeasurement(probeID);
-            const LayoutStyle* ls = styleManager.GetLayoutStyle(style.layoutStyleIndex);
-            int32_t h = m.minHeight;
-            if (ls) h += ls->padding.Vertical() + ls->borderWidths.Vertical();
-            return std::max<int32_t>(1, h);
-        };
         // Vector component labels share one width, the widest name with its padding and border.
         axisLabelWidth = 1;
         for (const char* name : { "X", "Y", "Z", "W", "R", "G", "B", "A" })

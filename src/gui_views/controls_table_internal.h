@@ -139,7 +139,7 @@ namespace tachyon::views
                                         bool isMiddle, bool fitContent = false);
     /// Follow with the row loop and CloseTableBodySection. `sampleViewport` records the
     /// viewport size for next frame (primary section only).
-    void OpenTableBodySection(GUIApplication& app, Context& context, TableEmit& emit, tachyon::ID sectionID, tachyon::StyleRef sectionStyle,
+    void OpenTableBodySection(GUIApplication& app, TableEmit& emit, tachyon::ID sectionID, tachyon::StyleRef sectionStyle,
                               tachyon::LayoutOverride&& layout, bool sampleViewport);
     /// Emits sizers and the section's H scrollbar (the rightmost section also gets the
     /// shared V scrollbar). suppressHorzScrollbar is for fit-content sections.

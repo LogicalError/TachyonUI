@@ -494,7 +494,7 @@ namespace tachyon::views
     }
 
 
-    void OpenTableBodySection(GUIApplication& app, Context& context, TableEmit& emit, tachyon::ID sectionID, tachyon::StyleRef sectionStyle,
+    void OpenTableBodySection(GUIApplication& app, TableEmit& emit, tachyon::ID sectionID, tachyon::StyleRef sectionStyle,
                                               tachyon::LayoutOverride&& layout, bool sampleViewport)
     {
         auto bsRes = app.elementStorage.Add(
@@ -512,7 +512,7 @@ namespace tachyon::views
         TableState* statePtr = emit.userState;
         [[maybe_unused]]
         auto cdResult = app.elementStorage.AddPostLayout(bsRes.ref,
-            [&context, &app, statePtr, sampleViewport](tachyon::PostLayoutContext& plctx)
+            [&app, statePtr, sampleViewport](tachyon::PostLayoutContext& plctx)
             {
                 const auto innerRect = plctx.ElementInnerRect();
                 const int2 contentSize = plctx.GetContentSize(plctx.Ref());
@@ -1507,7 +1507,7 @@ namespace tachyon::views
                 // Body rows are emitted before headers so the sticky header paints on top
                 // (grid rows are explicit, so only paint order changes). The rightmost
                 // section samples the viewport.
-                OpenTableBodySection(app, context, emit, bodyID,
+                OpenTableBodySection(app, emit, bodyID,
                                      fitContent ? styles.tableFitContentBodyStyleRef
                                                 : styles.tableScrollableBodyStyleRef,
                                      fitContent ? tachyon::LayoutOverride{}.Width(Pixels{ sectionFixedWidth })

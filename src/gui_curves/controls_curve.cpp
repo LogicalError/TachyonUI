@@ -761,7 +761,7 @@ namespace tachyon::curves
         {
             const CurveKey key = view.data.channels[size_t(selChannel)].curve.keys[size_t(selKey)];
             const CurveRange shown = ShownOf(view);
-            auto setKey = [&app, v, selChannel, id = key.stableID](float time, float value) {
+            auto setKey = [v, selChannel, id = key.stableID](float time, float value) {
                 const std::vector<Curve> before = CurvesOf(v);
                 v.data.channels[size_t(selChannel)].curve = before[size_t(selChannel)];
                 std::unordered_set<ID> only{ id };
@@ -1164,7 +1164,7 @@ namespace tachyon::curves
             const VisualBoxStyleIndex readoutBox = styles.curveReadoutStyleRef.visualBoxStyleIndex;
             const VisualBoxStyleIndex boxSelect = styles.curveBoxSelectStyleRef.visualBoxStyleIndex;
             const int2 readoutPad{ app.styleManager.Px(6), app.styleManager.Px(2) };
-            VERIFY(app.elementStorage.AddCustomDraw(plotRef, [=, &app, &styles](CustomDrawContext& ctx)
+            VERIFY(app.elementStorage.AddCustomDraw(plotRef, [=, &styles](CustomDrawContext& ctx)
             {
                 const IntRect outer = ctx.ElementRect(), inner = ctx.ElementInnerRect();
                 const CurvePlot plot{ inner, ShownOf(v) };

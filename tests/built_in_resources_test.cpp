@@ -37,7 +37,7 @@ namespace
         static const std::vector<detail::EmbeddedFile> files = []
         {
             std::vector<detail::EmbeddedFile> all;
-            const auto add = [&all](std::span<const detail::EmbeddedFile> backend) { all.insert(all.end(), backend.begin(), backend.end()); };
+            [[maybe_unused]] const auto add = [&all](std::span<const detail::EmbeddedFile> backend) { all.insert(all.end(), backend.begin(), backend.end()); };
 #if TACHYON_VULKAN
             add(detail::VulkanShaderFiles());
 #endif
@@ -135,7 +135,9 @@ namespace
                 const uint32_t opcode = words[i] & 0xFFFFu, count = words[i] >> 16;
                 ASSERT_GT(count, 0u) << file.key;
                 if (opcode == kOpCapability && count == 2)
+                {
                     EXPECT_EQ(std::ranges::count(kNarrow, words[i + 1]), 0) << file.key << " declares capability " << words[i + 1];
+                }
                 i += count;
             }
         }

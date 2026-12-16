@@ -249,7 +249,9 @@ namespace
                        : app.align == 2 ? middle
                                         : float(app.onScreen.x) + float(app.onScreen.w) * 0.5f;   // its middle on the screen
         if (app.align == 4)
+        {
             ASSERT_NE(app.onScreen, app.fieldRect) << "the canvas is panned and zoomed";
+        }
         EXPECT_NEAR(float(peak), std::floor(at) - float(app.tooltipLaid.x), 1.0f);
         // One pixel wide: strong in the middle, faint either side, nothing above it.
         EXPECT_GT(cover(peak, tip), 0.6f);
