@@ -336,6 +336,68 @@ namespace tachyon
             EXPECT_FALSE(slowReClickStartsRename(true));
         }
 
+        // Clicking elsewhere ends a rename with the new name, as Enter does: another row, or the
+        // table's empty space.
+        TEST_F(VirtualTreeViewTest, ClickingElsewhereKeepsTheNewName)
+        {
+            auto renameThenClick = [&](bool onAnotherRow) {
+                BuildFlatTree(/*n*/2);
+                std::string name;   // a rename starts from the row's text, "Branch"
+                rows[0].renameBuffer = &name;
+                state = {};
+                viewsContext.rename.Cancel();
+
+                auto render = [&] {
+                    app.BeginRootWindow();
+                    views::VirtualTreeView(app, viewsContext, treeID, rows, visibleIdx, state, StyleRef{}, LayoutOverride{}.Size(400, 150));
+                    app.EndRootWindow();
+                };
+                app.Frame(render);
+                const tachyon::ID row0 = state.RowIDForIndex(0), row1 = state.RowIDForIndex(1);
+                app.ClickAt(app.CenterOf(row0));
+                app.Frame(render);
+                app.InjectKey(KeyCode::F2);
+                app.Frame(render);
+                app.Frame(render);
+                EXPECT_TRUE(viewsContext.rename.isActive) << "F2 starts the rename";
+                app.InjectText("x");
+                app.Frame(render);
+
+                const tachyon::IntRect table = app.GetElementRect(treeID);
+                app.ClickAt(onAnotherRow ? app.CenterOf(row1) : tachyon::int2{ table.x + table.w / 2, table.y + table.h - 5 });
+                app.Frame(render);
+                app.Frame(render);
+                EXPECT_FALSE(viewsContext.rename.isActive);
+                return name;
+            };
+            EXPECT_EQ(renameThenClick(true), "Branchx") << "a click on another row";
+            EXPECT_EQ(renameThenClick(false), "Branchx") << "a click on the empty space";
+        }
+
+        // StartRename, for a "Rename" menu item, on a tree row.
+        TEST_F(VirtualTreeViewTest, StartRenameStartsARowsRename)
+        {
+            BuildFlatTree(/*n*/2);
+            std::string name;
+            rows[1].renameBuffer = &name;
+            auto render = [&] {
+                app.BeginRootWindow();
+                views::VirtualTreeView(app, viewsContext, treeID, rows, visibleIdx, state, StyleRef{}, LayoutOverride{}.Size(400, 150));
+                app.EndRootWindow();
+            };
+            app.Frame(render);
+            EXPECT_FALSE(views::StartRename(viewsContext, state, state.RowIDForIndex(0))) << "a row without a rename buffer";
+            ASSERT_TRUE(views::StartRename(viewsContext, state, state.RowIDForIndex(1)));
+            app.Frame(render);
+            app.Frame(render);
+            app.InjectText("x");
+            app.Frame(render);
+            app.InjectKey(KeyCode::Return);
+            app.Frame(render);
+            EXPECT_FALSE(viewsContext.rename.isActive);
+            EXPECT_EQ(name, "Branchx");
+        }
+
         // A gap between two rows has one drop line: below a row and above the next is the same
         // place when the next row is where the drop goes, so it's the next row's Before.
         TEST_F(VirtualTreeViewTest, AGapBetweenRowsHasOneDropLine)

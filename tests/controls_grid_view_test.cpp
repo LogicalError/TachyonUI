@@ -433,6 +433,94 @@ namespace tachyon
             EXPECT_EQ(names[1], "beta") << "Escape must discard the edit";
         }
 
+        // A grid without multi-select: F2 renames the selected item, and so does a slow second
+        // click on it.
+        TEST_F(GridViewRenameTest, ASingleSelectionGridRenamesOnF2AndASlowSecondClick)
+        {
+            int selected = -1;
+            auto frame = [&] {
+                app.Frame([&] {
+                    app.BeginRootWindow();
+                    if (views::BeginGridView(app, viewsContext, gridID, &selected, views::GetStyles(app, viewsContext).gridViewStyleRef,
+                                             nullptr, nullptr, LayoutOverride{}.Size(400, 300)))
+                    {
+                        for (int i = 0; i < 4; ++i)
+                            views::GridViewItem(app, viewsContext, ids[i], names[i], ElementState::None, &names[i],
+                                                StyleRef{}, LayoutOverride{}.Size(80, 80));
+                        views::EndGridView(app, viewsContext);
+                    }
+                    app.EndRootWindow();
+                });
+            };
+            frame();
+            app.ClickAt(app.CenterOf(ids[2]));
+            frame();
+            ASSERT_EQ(selected, 2);
+            app.InjectKey(KeyCode::F2);
+            frame();
+            EXPECT_TRUE(viewsContext.rename.isActive);
+            EXPECT_EQ(viewsContext.rename.targetID, ids[2]) << "F2";
+            app.InjectKey(KeyCode::Escape);
+            frame();
+            frame();
+            ASSERT_FALSE(viewsContext.rename.isActive);
+
+            viewsContext.gridItemClickTracker.lastID        = ids[2];
+            viewsContext.gridItemClickTracker.lastTimeNanos = SteadyClockNowNanos() - 1'000'000'000;   // a second later
+            app.ClickAt(app.CenterOf(ids[2]));
+            frame();
+            EXPECT_TRUE(viewsContext.rename.isActive);
+            EXPECT_EQ(viewsContext.rename.targetID, ids[2]) << "a slow second click";
+        }
+
+        // StartRename, for a "Rename" menu item: the rename F2 starts.
+        TEST_F(GridViewRenameTest, StartRenameStartsTheSameRename)
+        {
+            EmitFrame();
+            EXPECT_FALSE(views::StartRename(viewsContext, app.idManager.CreateStaticID())) << "no such item";
+            ASSERT_TRUE(views::StartRename(viewsContext, ids[3]));
+            EmitFrame();
+            EmitFrame();
+            EXPECT_EQ(app.guiStateManager.Interaction().GetFocusedID(), ids[3]);
+            app.InjectText("x");
+            EmitFrame();
+            app.InjectKey(KeyCode::Return);
+            EmitFrame();
+            EXPECT_EQ(names[3], "deltax");
+        }
+
+        // Clicking another item ends the rename with the new name, as Enter does.
+        TEST_F(GridViewRenameTest, ClickingAnotherItemKeepsTheNewName)
+        {
+            StartRenameOnItem1();
+            app.InjectText("x");
+            EmitFrame();
+            ASSERT_TRUE(viewsContext.rename.isActive);
+
+            app.ClickAt(app.CenterOf(ids[2]));
+            EmitFrame();
+            EmitFrame();
+            EXPECT_FALSE(viewsContext.rename.isActive);
+            EXPECT_EQ(names[1], "betax");
+            EXPECT_TRUE(multi.selectedIDs.count(ids[2])) << "the click still selects the item";
+        }
+
+        // So does clicking the grid's empty space.
+        TEST_F(GridViewRenameTest, ClickingEmptySpaceKeepsTheNewName)
+        {
+            StartRenameOnItem1();
+            app.InjectText("x");
+            EmitFrame();
+            ASSERT_TRUE(viewsContext.rename.isActive);
+
+            const IntRect grid = app.GetElementRect(gridID);
+            app.ClickAt({ grid.x + grid.w / 2, grid.y + grid.h - 10 });
+            EmitFrame();
+            EmitFrame();
+            EXPECT_FALSE(viewsContext.rename.isActive);
+            EXPECT_EQ(names[1], "betax");
+        }
+
         // ---------------------------------------------------------------------
         // VirtualGridView viewport tracking - files-panel shaped structure.
         // ---------------------------------------------------------------------

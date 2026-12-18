@@ -352,8 +352,17 @@ namespace tachyon
         void OnMouseScroll(ID /*windowId*/, int2 /*screenPos*/, float2 /*scrollOffset*/, KeyModifier /*mods*/) override {}
         void OnTextComposition(ID /*windowId*/, std::string_view /*text*/, int32_t /*cursor*/) override {}
 
-        void SwitchTextEditor(ID /*from*/, ID to) override
+        void SwitchTextEditor(ID from, ID to) override
         {
+            // As the real text system: a field the focus leaves commits its edit, which its
+            // next RegisterEditableText hands over. An untouched field commits nothing.
+            if (from != ID::Invalid() && from != to)
+                if (auto it = m_pendingEdits.find(Hash::Calculate(from)); it != m_pendingEdits.end())
+                {
+                    PendingEdit& pe = it->second;
+                    if (!pe.inserts.empty() || pe.backspaces > 0 || pe.deletes > 0)
+                        pe.commit = true;
+                }
             m_activeEditor = to;
         }
 

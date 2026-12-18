@@ -639,14 +639,12 @@ namespace tachyon::views
                 {
                     state->onRowDoubleClick(rowID);
                     state->internal.rowClickTracker.Reset();
-                    if (!context.rename.firstFrame) context.rename.Cancel();
                     return true;
                 }
                 if (info && info->isOpen)
                 {
                     info->isOpen.Toggle();
                     state->internal.rowClickTracker.Reset();
-                    if (!context.rename.firstFrame) context.rename.Cancel();
                     return true;
                 }
             }
@@ -655,18 +653,15 @@ namespace tachyon::views
             // renameable row -> rename.
             // Off with drag-and-drop (it would fire before the drag threshold);
             // F2 and Ctrl+Shift+Click still work.
-            if (hasRename && wasSelected && sameDbl
-                && dblMs >= std::max(500.0f, DoubleClickMilliseconds()) && dblMs < 3000.0f
-                && !dragDropEnabled)
+            if (hasRename && wasSelected && clickInfo.IsSlowSecondClick() && !dragDropEnabled)
             {
                 context.rename.Start(rowID, info->renameBuf, info->renameSeed);
                 state->internal.rowClickTracker.Reset();
                 return true;
             }
 
-            // Plain click cancels rename (not on its activation frame).
-            if (!context.rename.firstFrame) context.rename.Cancel();
-
+            // A rename in progress ends with its new name: the click takes the focus from its
+            // field (TreeItemRenameCheck).
             TakeFocus(app.guiStateManager, containerID);
             app.guiStateManager.Interaction().SetClicked(rowID);
 

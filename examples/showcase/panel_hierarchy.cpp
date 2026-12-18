@@ -682,13 +682,18 @@ namespace tachyon
             state.cellStyle        = hierarchyVizCellStyleRef;
             state.rowStyle         = views::GetStyles(*this, viewsContext).listRowStyleRef;   // rounded, no stripes
             state.commandMode      = hierarchyMode;   // Delete
-            // On a row: add under it, and delete it, or the whole selection when it's part of it.
-            // Below the rows: add to the scene.
+            // On a row: add under it, rename it, and delete it, or the whole selection when it's
+            // part of it. Below the rows: add to the scene.
             state.contextMenu      = [this, &p](int row) {
                 const tachyon::ID node = p.NodeAtRow(row);
                 HierarchyAddMenuItems(p, node);
                 if (node == tachyon::ID::Invalid()) return;
                 MenuSeparator();
+                // The rows shown while searching are copies, which can't be renamed.
+                views::TableState&  shown = p.ShownState();
+                const tachyon::ID   rowID = shown.RowIDInRange(row);
+                if (const views::TableState::TreeRowInfo* info = shown.FindTreeRow(rowID); info && info->renameBuf)
+                    MenuItem("Rename", [this, &shown, rowID] { views::StartRename(viewsContext, shown, rowID); });
                 const CommandManager::Command* del = commandManager.GetCommand(hierarchyDelete);
                 std::vector<tachyon::ID> nodes = p.RowIsSelected(row) ? p.SelectedNodes() : std::vector<tachyon::ID>{ node };
                 DestructiveMenuItem({ showcase.deleteIcon, "Delete" },

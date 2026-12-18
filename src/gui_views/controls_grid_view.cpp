@@ -23,6 +23,10 @@ namespace tachyon::views
         context.gridViewState.selectedIndex = selectedIndex;
         context.gridViewState.multiSelect   = multiSelect;
         context.gridViewState.dragDrop      = dragDrop;
+        // A slow second click on a selected item renames it, as in the virtual grid. One
+        // tracker serves every such grid: a click elsewhere ends a pair of clicks anyway.
+        context.gridViewState.clickTracker       = &context.gridItemClickTracker;
+        context.gridViewState.pendingRenameClick = &context.gridPendingRenameClick;
 
         if (multiSelect)
             multiSelect->orderedItemIDs.clear();
@@ -45,14 +49,25 @@ namespace tachyon::views
 
                 case tachyon::EventType::KeyDown:
                 {
-                    // F2 - rename the last-clicked item (multi-select grids).
-                    if (event.state.lastKey == tachyon::KeyCode::F2 && multiSelect)
+                    // F2 renames the selected item: the last one clicked with multi-select.
+                    if (event.state.lastKey == tachyon::KeyCode::F2)
                     {
-                        auto it = context.gridItemRenameByID.find(multiSelect->lastClickedID);
+                        tachyon::ID target = tachyon::ID::Invalid();
+                        if (multiSelect)
+                            target = multiSelect->lastClickedID;
+                        else if (selIdx && *selIdx >= 0)
+                        {
+                            // The items are the grid's children, in order.
+                            const ElementRef containerRef = app.elementStorage.FindElementRefByID(id);
+                            const auto       children     = app.elementStorage.GetChildRange(containerRef);
+                            if (uint32_t(*selIdx) < children.Size())
+                                target = app.elementStorage.GetElementUnsafe(
+                                    ElementRef{ containerRef.depth + 1, children.begin + uint32_t(*selIdx) }).id;
+                        }
+                        auto it = context.gridItemRenameByID.find(target);
                         if (it != context.gridItemRenameByID.end() && it->second.renameBuf)
                         {
-                            context.rename.Start(multiSelect->lastClickedID,
-                                                 it->second.renameBuf, it->second.renameSeed);
+                            context.rename.Start(target, it->second.renameBuf, it->second.renameSeed);
                             return true;
                         }
                         break;
@@ -149,15 +164,6 @@ namespace tachyon::views
             info.renameSeed.assign(text);
         }
 
-        // Drop the rename when its editor lost focus (click-away cancel).
-        if (renameBuffer && context.rename.isActive &&
-            context.rename.targetID == id &&
-            !context.rename.firstFrame &&
-            app.guiStateManager.Interaction().GetFocusedID() != id)
-        {
-            context.rename.Cancel();
-        }
-
         // Renaming: the cell becomes [icon, one-line inline editor], laid out like the
         // item's icon placement. Not selectable / draggable while editing.
         if (renameBuffer && context.rename.isActive && context.rename.targetID == id)
@@ -252,10 +258,7 @@ namespace tachyon::views
                     if (clickTracker && pendingRename)
                     {
                         const auto clickInfo = clickTracker->Update(id);
-                        *pendingRename = (canRename && wasSelected && !ctrl && !shift
-                                          && clickInfo.sameAsPrevious
-                                          && clickInfo.elapsedMs >= std::max(500.0f, DoubleClickMilliseconds())
-                                          && clickInfo.elapsedMs < 3000.0f)
+                        *pendingRename = (canRename && wasSelected && !ctrl && !shift && clickInfo.IsSlowSecondClick())
                                        ? id : tachyon::ID::Invalid();
                         // A double-click opens it (once selected, below); a third click starts over.
                         if (onOpen && *onOpen && !ctrl && !shift && clickInfo.sameAsPrevious

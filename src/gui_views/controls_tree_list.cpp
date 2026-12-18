@@ -237,8 +237,16 @@ namespace tachyon::views
     bool TreeItemRenameCheck(GUIApplication& app, Context& context, tachyon::ID bodyID, std::string* renameBuffer, StyleRef textStyle)
     {
         bool modified = false;
-        app.guiStateManager.Interaction().SetFocusID(bodyID);
-        app.guiStateManager.TextEditorFocus().Set(bodyID);
+        // A click elsewhere took the focus. The editor committed its text as it lost the focus;
+        // the field is built once more, without taking the focus back, to hand that text to
+        // renameBuffer, and the rename ends with the new name, as with Enter.
+        const bool focusLeft = !context.rename.firstFrame &&
+                               app.guiStateManager.Interaction().GetFocusedID() != bodyID;
+        if (!focusLeft)
+        {
+            app.guiStateManager.Interaction().SetFocusID(bodyID);
+            app.guiStateManager.TextEditorFocus().Set(bodyID);
+        }
 
         // Escape cancels the rename; everything else goes to the text box handler.
         tachyon::EventHandler textHandler = MakeTextBoxHandler(app.guiStateManager);
@@ -264,7 +272,7 @@ namespace tachyon::views
         // previous deactivation leaves a stale pending_text_committed.
         if (context.rename.firstFrame)
             context.rename.firstFrame = false;
-        else if (modified)
+        else if (modified || focusLeft)
             context.rename.Cancel();
 
         return modified;

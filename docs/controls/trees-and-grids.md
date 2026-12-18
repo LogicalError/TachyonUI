@@ -142,9 +142,10 @@ Text(std::to_string(assetSelection.selectedIDs.size()) + " selected");
 
 - `GridViewItem` returns `true` in the frame after the user clicked the item.
 - `renameBuffer` lets the user rename the item in place:
-  - F2, Ctrl+Shift+Click or a slow second click starts it.
-  - Enter keeps the new name.
-  - Escape, or clicking elsewhere, cancels.
+  - F2, Ctrl+Shift+Click or a slow second click on the selected item starts it.
+  - `views::StartRename(viewsContext, itemID)` starts it too, for a "Rename" menu item.
+  - Enter keeps the new name, and so does clicking elsewhere.
+  - Escape keeps the old one.
 - `IsRenaming()` says whether a rename field is open.
 - The CSS classes:
   - `grid-view`

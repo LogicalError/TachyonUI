@@ -284,8 +284,9 @@ What it does:
   clears them.
   - `selectedFrameIDs` has the selected ones.
   - A change calls `onSelectionChanged`, as one to the nodes does.
-- **Renaming:** a double-click on its title puts a field there. Enter keeps the new title,
-  as does clicking elsewhere; Escape keeps the old one.
+- **Renaming:** a double-click on its title puts a field there, and so do F2 and a slow
+  second click on it while it is the one thing selected. Enter keeps the new title, as does
+  clicking elsewhere; Escape keeps the old one.
   - `RenameFrame(view, frame)` starts the same, for a "Rename" menu item.
 - **Its menu:** `onFrameContextMenu(frame)` builds it, as `onNodeContextMenu` does a node's.
   A right click on the title opens it and selects the frame. So does the Menu key with only
@@ -542,8 +543,9 @@ The user:
   elsewhere or Escape drops it. `StartTransition(view, node)` does the same from a key or a
   menu of yours.
 - clicks an arrow to select it (`selectedTransitionIDs`); Shift adds, Ctrl toggles.
-- double-clicks an arrow to edit its label, in a field right where the label is; Enter keeps
-  it, Escape doesn't.
+- double-clicks an arrow to edit its label, in a field right where the label is; F2 and a
+  slow second click do the same on the one arrow selected. Enter keeps it, as does clicking
+  elsewhere; Escape doesn't.
 - frames the selection with Home (`FrameSelectedNodes`), which takes in the states a selected
   transition joins.
 - right-clicks an arrow for its menu: Rename, Delete transition, then
