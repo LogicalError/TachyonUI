@@ -572,13 +572,21 @@ namespace tachyon::nodes
                             if (const std::optional<ID> t = TransitionAt(view, NodeViewScreenToNodePos(view, event.state.screenPos),
                                                                          transitionReach, transitionGap, transitionLoop))
                             {
-                                if (view.state.transitionClicks.IsDoubleClick(*t))
+                                const bool shift = (event.state.modifiers & KeyModifier::Shift)   != KeyModifier::None;
+                                const bool ctrl  = (event.state.modifiers & KeyModifier::Control) != KeyModifier::None;
+                                // A double-click relabels it, as does a slow second click on the
+                                // one transition selected. An arrow can't be dragged: the press does.
+                                const DoubleClickTracker::Result clicks = view.state.transitionClicks.Update(*t);
+                                const bool doubleClick = clicks.sameAsPrevious && clicks.elapsedMs < DoubleClickMilliseconds();
+                                const bool slowClick   = !shift && !ctrl && clicks.IsSlowSecondClick() &&
+                                                         view.state.selectedTransitionIDs.size() == 1 &&
+                                                         view.state.selectedTransitionIDs.contains(*t);
+                                if (doubleClick || slowClick)
                                 {
+                                    view.state.transitionClicks.Reset();
                                     RenameTransition(view, TransitionIndex(view, *t));
                                     return true;
                                 }
-                                const bool shift = (event.state.modifiers & KeyModifier::Shift)   != KeyModifier::None;
-                                const bool ctrl  = (event.state.modifiers & KeyModifier::Control) != KeyModifier::None;
                                 if (shift)
                                     view.state.selectedTransitionIDs.insert(*t);
                                 else if (ctrl)
@@ -921,6 +929,23 @@ namespace tachyon::nodes
                             case KeyCode::Home:
                                 FrameSelectedNodes(view);
                                 return true;
+                            case KeyCode::F2:
+                            {
+                                // Renames the one frame or transition selected.
+                                const auto& frames      = view.state.selectedFrameIDs;
+                                const auto& transitions = view.state.selectedTransitionIDs;
+                                if (!view.state.selectedNodeIDs.empty() || frames.size() + transitions.size() != 1)
+                                    return false;
+                                if (frames.size() == 1)
+                                {
+                                    for (int f = 0; f < (int)view.graph.frames.size(); ++f)
+                                        if (view.graph.frames[size_t(f)].stableID == *frames.begin())
+                                            RenameFrame(view, f);
+                                }
+                                else
+                                    RenameTransition(view, TransitionIndex(view, *transitions.begin()));
+                                return true;
+                            }
                             case KeyCode::Plus: case KeyCode::Equals: case KeyCode::KeyPadPlus:
                                 ZoomNodeView(view, 1.1f);
                                 return true;
@@ -1753,17 +1778,23 @@ namespace tachyon::nodes
                                     CommitNodeViewEdit(view, CollapseFrameEdit(view, index, !view.graph.frames[size_t(index)].collapsed));
                                     return true;
                                 }
-                                if (view.state.frameDoubleClick.IsDoubleClick(frameID))
+                                const DoubleClickTracker::Result clicks = view.state.frameDoubleClick.Update(frameID);
+                                if (clicks.sameAsPrevious && clicks.elapsedMs < DoubleClickMilliseconds())
                                 {
-                                    view.state.renamingFrame = frameID;
-                                    view.state.renameText    = view.graph.frames[size_t(index)].title;
-                                    view.state.renameFocused = false;
+                                    view.state.frameDoubleClick.Reset();
+                                    RenameFrame(view, index);
                                     return true;
                                 }
                                 // Selected as a node is: Shift adds it, Ctrl toggles it, a plain
                                 // click on one not selected selects it alone.
                                 const bool shift = (event.state.modifiers & KeyModifier::Shift)   != KeyModifier::None;
                                 const bool ctrl  = (event.state.modifiers & KeyModifier::Control) != KeyModifier::None;
+                                // A slow second click on the one thing selected renames it, on the
+                                // release: the press may still become a move.
+                                const bool renameOnRelease = !shift && !ctrl && clicks.IsSlowSecondClick() &&
+                                                             view.state.selectedNodeIDs.empty() &&
+                                                             view.state.selectedFrameIDs.size() == 1 &&
+                                                             view.state.selectedFrameIDs.contains(frameID);
                                 if (shift)
                                     view.state.selectedFrameIDs.insert(frameID);
                                 else if (ctrl)
@@ -1776,6 +1807,7 @@ namespace tachyon::nodes
                                     view.state.selectedFrameIDs = { frameID };
                                 }
                                 press(event, FrameEdges::None);
+                                drag.renameOnRelease = renameOnRelease;
                                 return true;
                             }
                             case EventType::MouseMove:
@@ -1803,7 +1835,11 @@ namespace tachyon::nodes
                                 if (drag.press.Release(event) == PointerDrag::Ended::Drag)
                                     finish();
                                 else
+                                {
+                                    if (drag.renameOnRelease)
+                                        RenameFrame(view, frameIndex(frameID));
                                     view.state.frameDrag = {};
+                                }
                                 return true;
                             }
                             case EventType::KeyDown:

@@ -44,8 +44,8 @@ namespace tachyon::views
         int*    selectedIndex = nullptr;
         MultiSelectState* multiSelect = nullptr;
         ItemDragDropConfig* dragDrop = nullptr;
-        /// Slow-re-click rename state in the user's GridViewVirtualState. Both pointers are
-        /// null in the non-virtual grid, which offers only Ctrl+Shift+Click and F2.
+        /// Slow-re-click rename state: the user's GridViewVirtualState's in the virtual grid,
+        /// the views Context's in the other.
         DoubleClickTracker* clickTracker = nullptr;
         tachyon::ID*            pendingRenameClick = nullptr;   ///< see clickTracker
         const std::function<void(tachyon::ID)>* onOpen = nullptr;  ///< GridViewVirtualState::onOpen

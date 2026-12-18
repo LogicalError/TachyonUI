@@ -329,13 +329,6 @@ namespace tachyon::views
 
         const tachyon::ID bodyID = app.idManager.AllocateDynamicID();
 
-        if (renameBuffer && context.rename.isActive &&
-            context.rename.targetID == rowID &&
-            !context.rename.firstFrame &&
-            app.guiStateManager.Interaction().GetFocusedID() != bodyID)
-        {
-            context.rename.Cancel();
-        }
         const bool renameActive = (renameBuffer != nullptr) &&
                                   context.rename.isActive &&
                                   context.rename.targetID == rowID;

@@ -318,7 +318,9 @@ views::VirtualTable(*this, viewsContext, tableID, tableState, columns, int(visib
 - `renameBuffer` lets the user rename the item in place. Any of these starts it:
   - F2
   - Ctrl+Shift+Click
-  - a slow second click
+  - a slow second click on the selected item
+  - `views::StartRename(viewsContext, tableState, rowID)`, for a "Rename" menu item
+- Enter keeps the new name, and so does clicking elsewhere; Escape keeps the old one.
 
 ```cpp
 columns = {

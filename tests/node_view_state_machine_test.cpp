@@ -354,6 +354,31 @@ namespace tachyon
             EXPECT_EQ(edits[0].transitionChanges[0].from.label, "noise");
         }
 
+        // F2, and a slow second click on the one transition selected, relabel it too.
+        TEST_F(NodeViewStateMachineTest, F2AndASlowSecondClickRelabelATransition)
+        {
+            const ID t = Transition(sleep, patrol, "noise");
+            Settle();
+            Single();
+            app.InjectMouseMove(PathMiddle(t));
+            Frame();
+            app.ClickAt(PathMiddle(t));
+            Settle();
+            ASSERT_EQ(view.selectedTransitionIDs, std::unordered_set<ID>{ t });
+            Key(KeyCode::F2);
+            Settle();
+            EXPECT_EQ(view.renamingTransition, std::optional<ID>{ t }) << "F2";
+            Key(KeyCode::Escape);
+            Settle();
+            ASSERT_FALSE(view.renamingTransition);
+
+            view.transitionClicks.lastID        = t;
+            view.transitionClicks.lastTimeNanos = SteadyClockNowNanos() - 1'000'000'000;   // a second later
+            app.ClickAt(PathMiddle(t));
+            Settle();
+            EXPECT_EQ(view.renamingTransition, std::optional<ID>{ t }) << "a slow second click";
+        }
+
         // Labelling a fresh transition: typing keeps the caret in view, and that scrolls nothing
         // either, so the states stay where their arrows are.
         TEST_F(NodeViewStateMachineTest, TypingALabelMovesNoState)

@@ -5,6 +5,7 @@
 #include <gui_core/input/gui_input_enums.h>   // DoubleClickMilliseconds
 #include <gui_core/state/gui_drag_drop_state.h>   // DragVisualizer
 
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <unordered_set>
@@ -79,7 +80,17 @@ namespace tachyon
         int64_t lastTimeNanos = 0;   ///< steady-clock ns; see SteadyClockNowNanos()
 
         /// Whether this click hit the same item as the previous one, and the time since it.
-        struct Result { bool sameAsPrevious; float elapsedMs; };
+        struct Result
+        {
+            bool  sameAsPrevious;
+            float elapsedMs;
+            /// A second click on the same item, after a double-click would have ended and within
+            /// 3 s: on a selected item that can be renamed, it starts the rename.
+            bool IsSlowSecondClick() const
+            {
+                return sameAsPrevious && elapsedMs >= std::max(500.0f, DoubleClickMilliseconds()) && elapsedMs < 3000.0f;
+            }
+        };
 
         /// Records a click on `id` and compares it with the previous click.
         Result Update(tachyon::ID id)

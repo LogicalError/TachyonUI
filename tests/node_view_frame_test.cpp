@@ -502,6 +502,66 @@ namespace tachyon
             EXPECT_EQ(edits.size(), 2u);
         }
 
+        // F2 renames the one frame selected; with nothing or more than it selected, nothing.
+        TEST_F(NodeViewFrameTest, F2RenamesTheOneSelectedFrame)
+        {
+            Settle();
+            const StyleRef fieldStyle = nodes::GetStyles(app, nodesContext).nodeFrameRenameStyleRef;
+            Key(KeyCode::F2);
+            EXPECT_TRUE(WithStyle(fieldStyle).empty()) << "nothing selected";
+
+            Click(Middle(TitleOf("Notes")));
+            ASSERT_EQ(view.selectedFrameIDs.size(), 1u);
+            Key(KeyCode::F2);
+            Settle();
+            const std::vector<ID> fields = WithStyle(fieldStyle);
+            ASSERT_EQ(fields.size(), 1u);
+            EXPECT_EQ(app.TextOf(fields[0]), "Notes");
+            Key(KeyCode::Escape);
+            Settle();
+
+            Click(Middle(TitleOf("Lighting")));
+            Single();
+            app.ClickAt(Middle(TitleOf("Notes")), MouseButtons::Left, KeyModifier::Shift);
+            Settle();
+            ASSERT_EQ(view.selectedFrameIDs.size(), 2u);
+            Key(KeyCode::F2);
+            Settle();
+            EXPECT_TRUE(WithStyle(fieldStyle).empty()) << "two selected";
+        }
+
+        // A slow second click on the title of the frame selected renames it, on the release; one
+        // that moves the frame doesn't.
+        TEST_F(NodeViewFrameTest, ASlowSecondClickRenamesTheSelectedFrame)
+        {
+            Settle();
+            const StyleRef fieldStyle = nodes::GetStyles(app, nodesContext).nodeFrameRenameStyleRef;
+            const int2 at = Middle(TitleOf("Notes"));
+            Click(at);
+            ASSERT_EQ(view.selectedFrameIDs.size(), 1u);
+
+            view.frameDoubleClick.lastTimeNanos -= 1'000'000'000;   // the second click comes a second later
+            app.ClickAt(at);
+            Settle();
+            const std::vector<ID> fields = WithStyle(fieldStyle);
+            ASSERT_EQ(fields.size(), 1u);
+            EXPECT_EQ(app.TextOf(fields[0]), "Notes");
+            Key(KeyCode::Escape);
+            Settle();
+
+            const int2 from = Middle(TitleOf("Notes"));
+            view.frameDoubleClick.lastID        = view.frames[1].stableID;
+            view.frameDoubleClick.lastTimeNanos = SteadyClockNowNanos() - 1'000'000'000;
+            app.InjectMouseMove(from);
+            app.InjectMouseDown(from);
+            Frame();
+            app.InjectMouseMove({ from.x + 40, from.y + 40 }, MouseButtons::Left);
+            Frame();
+            app.InjectMouseUp({ from.x + 40, from.y + 40 });
+            Settle();
+            EXPECT_TRUE(WithStyle(fieldStyle).empty()) << "a move renames nothing";
+        }
+
         // RenameFrame, for a menu's "Rename": the field as a double-click gives it.
         TEST_F(NodeViewFrameTest, RenameFrameStartsTheSameRename)
         {

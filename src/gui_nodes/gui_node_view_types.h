@@ -316,6 +316,9 @@ namespace tachyon::nodes
         /// them, by index, as they were.
         std::vector<std::pair<int, NodeFrame>>     frames;
         std::vector<std::pair<int, tachyon::int2>> nodes;
+        /// A slow second click on the title of the one selected frame: renamed on the release,
+        /// unless the press became a move.
+        bool renameOnRelease = false;
     };
 
     /// Internal: a list per node, all in one array, refilled each frame in the storage it has.

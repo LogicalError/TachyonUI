@@ -144,6 +144,8 @@ namespace tachyon::views
         std::unordered_map<ID, int> listItemIndexByID;
         /// The grid items' rename buffers by ID, likewise.
         std::unordered_map<ID, GridItemRenameInfo> gridItemRenameByID;
+        DoubleClickTracker gridItemClickTracker;                     ///< internal: BeginGridView's slow second click
+        ID                 gridPendingRenameClick = ID::Invalid();   ///< internal: the item it renames on mouse up
 
         /// Between a Begin and its End only: the list or tree, the grid, the table being built
         /// (and the tables around it, innermost last). Handlers run later, so they hold
@@ -282,6 +284,26 @@ namespace tachyon::views
     /// Whether an inline rename editor (a grid item's, a tree row's) is open; an app that
     /// sorts by name re-sorts once it closes.
     inline bool IsRenaming(const Context& context) { return context.rename.isActive; }
+
+    /// Starts renaming grid item `itemID`, as F2 does: for a "Rename" menu item. False when it
+    /// can't be renamed: it has no renameBuffer, or wasn't shown last frame.
+    inline bool StartRename(Context& context, ID itemID)
+    {
+        const auto it = context.gridItemRenameByID.find(itemID);
+        if (it == context.gridItemRenameByID.end() || it->second.renameBuf == nullptr)
+            return false;
+        context.rename.Start(itemID, it->second.renameBuf, it->second.renameSeed);
+        return true;
+    }
+    /// As above, for row `rowID` of the table or tree view `state` belongs to (a TreeCell's).
+    inline bool StartRename(Context& context, const TableState& state, ID rowID)
+    {
+        const TableState::TreeRowInfo* row = state.FindTreeRow(rowID);
+        if (row == nullptr || row->renameBuf == nullptr)
+            return false;
+        context.rename.Start(rowID, row->renameBuf, row->renameSeed);
+        return true;
+    }
 
     /// generateItem(index, itemID) must emit exactly one cell, typically GridViewItem(app, context, itemID, ...).
     /// itemID is a stable ranged sub-ID (index = id.value.subRangeParts.index), used for
