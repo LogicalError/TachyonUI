@@ -4043,8 +4043,9 @@
     color: var(--tooltip-muted);
     font-size: var(--font-size-tooltip);
 }
-/* "Strength  float  0.75": a pin's name, its type and its value. */
-.tooltip-pin-row {
+/* A line of a few parts in a tooltip of a few lines: "Publish  Ctrl P", a text and its
+   shortcut chip; "Strength  float  0.75", a pin's name, its type and its value. */
+.tooltip-row {
     display: flex;
     flex-direction: row;
     flex-wrap: nowrap;

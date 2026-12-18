@@ -781,7 +781,7 @@ namespace tachyon
         tooltipErrorTextStyleRef          = registerCSS("tooltip-error-text");
         tooltipLinesStyleRef              = registerCSS("tooltip-lines");
         tooltipNoteStyleRef               = registerCSS("tooltip-note");
-        tooltipPinRowStyleRef             = registerCSS("tooltip-pin-row");
+        tooltipRowStyleRef                = registerCSS("tooltip-row");
         tooltipPinTypeStyleRef            = registerCSS("tooltip-pin-type");
         tooltipPinValueStyleRef           = registerCSS("tooltip-pin-value");
         shortcutButtonStyleRef            = registerCSS("shortcut-button");

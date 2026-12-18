@@ -185,7 +185,7 @@ namespace tachyon
             Label("Disabled");
             BeginDisabled();
             Button("Publish", [] {}, LayoutOverride{}.NoGrow().NoShrink());
-            SetDisabledTooltip("Publish to asset store", "Sign in to enable publishing");
+            SetTooltip("Publish to asset store", "Sign in to enable publishing", {});
             EndDisabled();
         });
         add("Opacity", [this]() {

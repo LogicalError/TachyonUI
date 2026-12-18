@@ -84,7 +84,7 @@ void NodeText(GUIApplication& app, Context& context, std::string_view text);
   - With none of the three set, there's no tooltip.
 
 A wired input's tooltip also names the source, for example "from Noise.Value". Tooltip
-classes: `tooltip-lines`, `tooltip-pin-row`, `tooltip-pin-type`, `tooltip-pin-value`,
+classes: `tooltip-lines`, `tooltip-row`, `tooltip-pin-type`, `tooltip-pin-value`,
 `tooltip-note`.
 
 `NodeText` draws text aligned to the row's sockets:

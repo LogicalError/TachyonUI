@@ -12,12 +12,13 @@ void SetTooltip(ID targetID, std::string_view text, std::string_view shortcut);
 void SetTooltip(ID targetID, IconID icon, std::string_view text, std::string_view shortcut);
 void SetTooltip(std::string_view text);           // the control just drawn
 void SetTooltip(std::string_view text, std::string_view shortcut);
+void SetTooltip(ID targetID, std::string_view text, std::string_view note, std::string_view shortcut);
+void SetTooltip(ID targetID, IconID icon, std::string_view text, std::string_view note, std::string_view shortcut);
+void SetTooltip(std::string_view text, std::string_view note, std::string_view shortcut);
 void SetTooltip(ID targetID, const PropertyHelp& help);
 void SetTooltip(const PropertyHelp& help);        // the control just drawn
 void SetErrorTooltip(ID targetID, std::string_view message);
 void SetErrorTooltip(std::string_view message);   // the control just drawn
-void SetDisabledTooltip(ID targetID, std::string_view text, std::string_view reason);
-void SetDisabledTooltip(std::string_view text, std::string_view reason);
 bool BeginTooltip(ID targetID);
 bool BeginTooltip();                              // the control just drawn
 void EndTooltip();
@@ -28,6 +29,9 @@ void EndTooltip();
   - It shows at once when Tab moves the keyboard focus to the target.
 - `shortcut` is the key that does the same thing, shown in a small box after the text.
   - `CommandButton` fills it in from its command.
+- `note` is a second, muted line under the text, left out when empty.
+  - the shortcut chip stays after the text, on the first line
+  - for example, why a disabled control is disabled
 - A `GUIContent` with a tooltip also sets one.
 - No tooltip shows while a mouse button is held down. A press, a key, scrolling or an
   open menu hides it.
@@ -159,19 +163,19 @@ EndInvalid();
 
 - A disabled control still shows its tooltip.
   - Under the pointer it isn't hovered: it's `InteractionState::GetHoveredDisabledID`.
-- `SetDisabledTooltip` adds the reason it's disabled, on a second, muted line.
-  - When the control is enabled, it's an ordinary tooltip.
+- Pass the reason it's disabled as `SetTooltip`'s `note`: a second, muted line.
+  - The note shows whenever it's given, so pass it only while the control is disabled.
 - A tooltip declared inside `BeginDisabled` isn't itself disabled. The same goes for
   `BeginSelected` and `BeginInvalid`.
 - The CSS classes: `tooltip-lines` for the box with several lines, `tooltip-note` for the
-  muted line.
+  muted line, `tooltip-row` for the text and its shortcut chip when both lines show.
 - The muted line's color is `--tooltip-muted`.
 
 ```cpp
-BeginDisabled();
+if (!signedIn) BeginDisabled();
 Button("Publish", [this] { Publish(); });
-SetDisabledTooltip("Publish to asset store", "Sign in to enable publishing");
-EndDisabled();
+SetTooltip("Publish to asset store", signedIn ? "" : "Sign in to enable publishing", {});
+if (!signedIn) EndDisabled();
 ```
 
 Node pins have their own tooltips: see [Node view](node-view.md).

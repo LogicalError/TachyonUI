@@ -83,15 +83,39 @@ namespace tachyon
 
     void GUIApplication::SetTooltip(ID targetID, IconID icon, std::string_view text, std::string_view shortcut)
     {
-        if (!OpenTooltip(targetID))
+        SetTooltip(targetID, icon, text, {}, shortcut);
+    }
+
+    void GUIApplication::SetTooltip(ID targetID, std::string_view text, std::string_view note, std::string_view shortcut)
+    {
+        SetTooltip(targetID, IconID::Invalid, text, note, shortcut);
+    }
+
+    void GUIApplication::SetTooltip(ID targetID, IconID icon, std::string_view text, std::string_view note, std::string_view shortcut)
+    {
+        const bool twoLines = !note.empty();
+        if (!OpenTooltip(targetID, twoLines ? TooltipBox::Lines : TooltipBox::Plain))
             return;
-        const ID textID = idManager.AllocateDynamicID();
-        RegisterElement(tachyon::Element{ .id = textID, .iconID = icon, .styleRef = theme.tooltipTextStyleRef }, text, LayoutOverride{});
+        // Two lines with a shortcut: the text and its chip share the first line, a row of its own
+        // in the column of lines. Otherwise the box itself lays them out.
+        const bool row = twoLines && !shortcut.empty();
+        if (row)
+        {
+            RegisterElement(tachyon::Element{ .id = idManager.AllocateDynamicID(), .styleRef = theme.tooltipRowStyleRef,
+                                              .flags = ElementFlags::NoInput }, LayoutOverride{});
+            VERIFY(elementStorage.BeginChildren());
+        }
+        RegisterElement(tachyon::Element{ .id = idManager.AllocateDynamicID(), .iconID = icon, .styleRef = theme.tooltipTextStyleRef }, text, LayoutOverride{});
         // The shortcut that does the same, in a chip after the text.
         if (!shortcut.empty())
             RegisterElement(tachyon::Element{ .id = idManager.AllocateDynamicID(), .styleRef = theme.tooltipShortcutStyleRef,
                                               .flags = ElementFlags::NoInput },
                             shortcut, LayoutOverride{});
+        if (row)
+            VERIFY(elementStorage.EndChildren());
+        if (twoLines)
+            RegisterElement(tachyon::Element{ .id = idManager.AllocateDynamicID(), .styleRef = theme.tooltipNoteStyleRef,
+                                              .flags = ElementFlags::NoInput }, note, LayoutOverride{});
         CloseTooltip();
     }
 
@@ -133,25 +157,6 @@ namespace tachyon
             return;
         RegisterElement(tachyon::Element{ .id = idManager.AllocateDynamicID(), .styleRef = theme.tooltipErrorTextStyleRef,
                                           .flags = ElementFlags::NoInput }, message, LayoutOverride{});
-        CloseTooltip();
-    }
-
-    void GUIApplication::SetDisabledTooltip(ID targetID, std::string_view text, std::string_view reason)
-    {
-        const ElementRef ref = elementStorage.FindElementRefByID(targetID);
-        const bool disabled = ref.IsValid() && (elementStorage.GetElementUnsafe(ref).state & ElementState::Disabled) != ElementState::None;
-        if (!disabled || reason.empty())
-        {
-            SetTooltip(targetID, text);
-            return;
-        }
-        if (!OpenTooltip(targetID, TooltipBox::Lines))
-            return;
-        if (!text.empty())
-            RegisterElement(tachyon::Element{ .id = idManager.AllocateDynamicID(), .styleRef = theme.tooltipTextStyleRef,
-                                              .flags = ElementFlags::NoInput }, text, LayoutOverride{});
-        RegisterElement(tachyon::Element{ .id = idManager.AllocateDynamicID(), .styleRef = theme.tooltipNoteStyleRef,
-                                          .flags = ElementFlags::NoInput }, reason, LayoutOverride{});
         CloseTooltip();
     }
 

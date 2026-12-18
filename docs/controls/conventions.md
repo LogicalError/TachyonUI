@@ -109,7 +109,7 @@ They are defined in `src/gui_core/layout/gui_constraints.h`.
   - no input
   - menu items can't be chosen
   - the tooltip still shows
-  - `SetDisabledTooltip` gives the reason
+  - `SetTooltip(text, reason, shortcut)` gives the reason on a second line
 - `BeginSelected()` / `EndSelected()`:
   - drawn as selected
   - menu items show a check mark
@@ -138,7 +138,7 @@ EndShownState();
 ```cpp
 BeginDisabled();
 Button("Export", [this] { Export(); });
-SetDisabledTooltip("Export the scene", "Open a scene first");
+SetTooltip("Export the scene", "Open a scene first", {});
 EndDisabled();
 
 BeginInvalid();

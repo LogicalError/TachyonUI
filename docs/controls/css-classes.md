@@ -101,7 +101,8 @@ Button("Delete", onDelete, theme.GetStyle("my-danger-button"));  // your own cla
 - Short lines, such as a disabled reason or a node pin:
   - the tooltip: `tooltip-lines`
   - a muted line: `tooltip-note`
-  - a pin's first line: `tooltip-pin-row`, with `tooltip-pin-type` and `tooltip-pin-value`
+  - a line of a few parts, such as a text and its shortcut chip, or a pin's first line: `tooltip-row`
+  - a pin's type and value: `tooltip-pin-type` and `tooltip-pin-value`
 
 ## Where the classes are defined
 

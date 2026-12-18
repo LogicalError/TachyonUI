@@ -301,7 +301,7 @@ namespace tachyon
         StyleRef tooltipErrorTextStyleRef {}; ///< its message
         StyleRef tooltipLinesStyleRef {};     ///< a tooltip of a few lines: a disabled control's, a pin's
         StyleRef tooltipNoteStyleRef {};      ///< a muted line: why it's disabled, where a pin's value comes from
-        StyleRef tooltipPinRowStyleRef {};    ///< a pin's first line: its name, type and value
+        StyleRef tooltipRowStyleRef {};       ///< a line of a few parts: a text and its shortcut chip; a pin's name, type and value
         StyleRef tooltipPinTypeStyleRef {};   ///< ... its type, muted and monospace
         StyleRef tooltipPinValueStyleRef {};  ///< ... its value, monospace, at the end
         StyleRef labelHelpStyleRef {};        ///< a Label() with property help: underlined, dotted
