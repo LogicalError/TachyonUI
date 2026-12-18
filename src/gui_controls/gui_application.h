@@ -732,6 +732,13 @@ namespace tachyon
         void SetTooltip(ID targetID, IconID icon, std::string_view text, std::string_view shortcut);
         /// As above, for the last control.
         inline void SetTooltip(std::string_view text, std::string_view shortcut) { SetTooltip(elementStorage.GetLastItemID(), text, shortcut); }
+        /// As above, with a second, muted line under the text, left out when empty: for example
+        /// why a disabled control is disabled. The shortcut chip stays after the text.
+        void SetTooltip(ID targetID, std::string_view text, std::string_view note, std::string_view shortcut);
+        /// As above, with an icon.
+        void SetTooltip(ID targetID, IconID icon, std::string_view text, std::string_view note, std::string_view shortcut);
+        /// As above, for the last control.
+        inline void SetTooltip(std::string_view text, std::string_view note, std::string_view shortcut) { SetTooltip(elementStorage.GetLastItemID(), text, note, shortcut); }
         /// A property's help on targetID, in a larger tooltip: its title, description and footer.
         /// A label given help (Label, DragLabel) is underlined, dotted.
         void SetTooltip(ID targetID, const PropertyHelp& help);
@@ -742,11 +749,6 @@ namespace tachyon
         void SetErrorTooltip(ID targetID, std::string_view message);
         /// As above, for the last control.
         inline void SetErrorTooltip(std::string_view message) { SetErrorTooltip(elementStorage.GetLastItemID(), message); }
-        /// A text tooltip that, while targetID is disabled, also says why, on a second, muted
-        /// line. A disabled control shows its tooltip, though it takes no input.
-        void SetDisabledTooltip(ID targetID, std::string_view text, std::string_view reason);
-        /// As above, for the last control.
-        inline void SetDisabledTooltip(std::string_view text, std::string_view reason) { SetDisabledTooltip(elementStorage.GetLastItemID(), text, reason); }
 
         /// A tooltip with any content on targetID: build it while this returns true.
         /// EndTooltip is called either way.

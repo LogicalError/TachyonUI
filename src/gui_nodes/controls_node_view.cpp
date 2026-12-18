@@ -31,7 +31,7 @@ namespace tachyon::nodes
                                                       .flags = ElementFlags::NoInput }, text, LayoutOverride{});
             };
             // "Strength  float  0.75"
-            app.RegisterElement(tachyon::Element{ .id = app.idManager.AllocateDynamicID(), .styleRef = app.theme.tooltipPinRowStyleRef,
+            app.RegisterElement(tachyon::Element{ .id = app.idManager.AllocateDynamicID(), .styleRef = app.theme.tooltipRowStyleRef,
                                               .flags = ElementFlags::NoInput }, LayoutOverride{});
             VERIFY(app.elementStorage.BeginChildren());
             line(prop.name, app.theme.tooltipTextStyleRef);

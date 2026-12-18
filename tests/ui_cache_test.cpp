@@ -169,7 +169,7 @@ namespace tachyon
                     {
                         app.BeginDisabled();
                         app.Button(disabledID, "Publish", [] {});
-                        app.SetDisabledTooltip("Publish to asset store", "Sign in to enable publishing");
+                        app.SetTooltip("Publish to asset store", "Sign in to enable publishing", {});
                         app.EndDisabled();
                     }
                     app.EndCached();

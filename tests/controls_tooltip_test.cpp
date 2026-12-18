@@ -1288,7 +1288,7 @@ namespace tachyon
                 app.BeginDisabled();
                 app.Button("Publish", [&] { ++clicks; });
                 button = app.elementStorage.GetLastItemID();
-                app.SetDisabledTooltip("Publish to asset store", "Sign in to enable publishing");
+                app.SetTooltip("Publish to asset store", "Sign in to enable publishing", {});
                 app.Button("Share", [] {});
                 next = app.elementStorage.GetLastItemID();
                 app.EndDisabled();
@@ -1313,20 +1313,52 @@ namespace tachyon
             EXPECT_EQ(clicks, 0);
         }
 
-        // Disabled with no reason given: a plain tooltip.
-        TEST_F(ControlsTooltipTest, ADisabledControlWithoutAReasonHasAPlainTooltip)
+        // No second line given: a plain tooltip, its shortcut in a chip after the text.
+        TEST_F(ControlsTooltipTest, ATooltipWithoutASecondLineIsPlain)
         {
             PointAt(app, [&] {
                 app.BeginDisabled();
                 app.Button("Publish", [] {});
                 const ID button = app.elementStorage.GetLastItemID();
-                app.SetDisabledTooltip("Publish to asset store", "");
+                app.SetTooltip("Publish to asset store", "", "Ctrl P");
                 app.EndDisabled();
                 return button;
             });
-            const ID text = app.FindByText("Publish to asset store");
+            const ID text = app.FindByText("Publish to asset store"), chip = app.FindByText("Ctrl P");
             ASSERT_NE(text, ID::Invalid());
-            EXPECT_EQ(StyleOf(app, BoxOf(app, text)), app.theme.tooltipStyleRef);
+            ASSERT_NE(chip, ID::Invalid());
+            const ID box = BoxOf(app, text);
+            EXPECT_EQ(StyleOf(app, box), app.theme.tooltipStyleRef);
+            EXPECT_EQ(ChildrenOf(app, box), (std::vector<ID>{ text, chip }));
+        }
+
+        // A second line keeps the shortcut: the text and its chip on the first line, the second
+        // line, muted, under them.
+        TEST_F(ControlsTooltipTest, ATooltipsSecondLineKeepsTheShortcut)
+        {
+            PointAt(app, [&] {
+                app.BeginDisabled();
+                app.Button("Publish", [] {});
+                const ID button = app.elementStorage.GetLastItemID();
+                app.SetTooltip("Publish to asset store", "Sign in to enable publishing", "Ctrl P");
+                app.EndDisabled();
+                return button;
+            });
+            const ID text = app.FindByText("Publish to asset store"), chip = app.FindByText("Ctrl P"),
+                     note = app.FindByText("Sign in to enable publishing");
+            ASSERT_NE(text, ID::Invalid());
+            ASSERT_NE(chip, ID::Invalid());
+            ASSERT_NE(note, ID::Invalid());
+            const ID box = BoxOf(app, text);
+            EXPECT_EQ(StyleOf(app, box), app.theme.tooltipLinesStyleRef);
+            const std::vector<ID> lines = ChildrenOf(app, box);
+            ASSERT_EQ(lines.size(), 2u);
+            EXPECT_EQ(StyleOf(app, lines[0]), app.theme.tooltipRowStyleRef);
+            EXPECT_EQ(ChildrenOf(app, lines[0]), (std::vector<ID>{ text, chip })) << "the chip after the text";
+            EXPECT_EQ(lines[1], note) << "the second line under them";
+            EXPECT_EQ(StyleOf(app, chip), app.theme.tooltipShortcutStyleRef);
+            EXPECT_EQ(StyleOf(app, note), app.theme.tooltipNoteStyleRef);
+            EXPECT_TRUE(app.guiStateManager.Construction().IsBalanced());
         }
 
         // A press held on another control: a disabled one it's dragged over isn't pointed at.
@@ -1400,19 +1432,22 @@ namespace tachyon
             EXPECT_EQ(app.GetElementRect(b).y, app.GetElementRect(a).Max(1));
         }
 
-        // Enabled, it's a plain tooltip: no reason.
-        TEST_F(ControlsTooltipTest, AnEnabledControlLeavesTheReasonOut)
+        // The second line shows whenever it's given, on an enabled control too: the caller
+        // decides what it says.
+        TEST_F(ControlsTooltipTest, AnEnabledControlShowsTheSecondLineItIsGiven)
         {
             PointAt(app, [&] {
                 app.Button("Publish", [] {});
                 const ID button = app.elementStorage.GetLastItemID();
-                app.SetDisabledTooltip("Publish to asset store", "Sign in to enable publishing");
+                app.SetTooltip("Publish to asset store", "Last published today", {});
                 return button;
             });
-            const ID text = app.FindByText("Publish to asset store");
+            const ID text = app.FindByText("Publish to asset store"), note = app.FindByText("Last published today");
             ASSERT_NE(text, ID::Invalid());
-            EXPECT_EQ(StyleOf(app, BoxOf(app, text)), app.theme.tooltipStyleRef);
-            EXPECT_EQ(app.FindByText("Sign in to enable publishing"), ID::Invalid());
+            ASSERT_NE(note, ID::Invalid());
+            const ID box = BoxOf(app, text);
+            EXPECT_EQ(StyleOf(app, box), app.theme.tooltipLinesStyleRef);
+            EXPECT_EQ(ChildrenOf(app, box), (std::vector<ID>{ text, note }));
         }
 
         // A control in a disabled row: its own tooltip, though the row took the hit. Without
